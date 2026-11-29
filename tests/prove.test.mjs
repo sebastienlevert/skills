@@ -118,6 +118,26 @@ test('a partial upload, changed body or wrong author cannot count as complete pu
   }
 });
 
+test('media inside code examples or hidden comments does not count as a rendered attachment', (t) => {
+  for (const wrap of [
+    (embed) => `\`\`\`markdown\n\n${embed}\n\n\`\`\``,
+    (embed) => `~~~~\n${embed}\n~~~~`,
+    (embed) => `<!-- ${embed} -->`,
+    (embed) => `\`${embed}\``,
+    (embed) => `\`\n${embed}\n\``,
+    (embed) => `> \`\`\`\n> ${embed}\n> \`\`\``,
+    (embed) => `    ${embed}`,
+    (embed) => `<pre>${embed}</pre>`,
+    (embed) => `\\${embed}`,
+  ]) {
+    const value = fixture(t, true);
+    const embed = `![Observed final state](${assetUrl})`;
+    value.remote.comment.body = value.remote.comment.body.replace(embed, wrap(embed));
+    value.proof.publication.bodySha256 = hash(value.remote.comment.body);
+    assert.equal(checkProof(value.proof, value.options).status, 'blocked');
+  }
+});
+
 test('record paths cannot read outside authorized roots, including via a linked folder', (t) => {
   const value = fixture(t);
   value.proof.inputs[0].path = '../evidence/check.txt';

@@ -105,6 +105,10 @@ captured file digest; inaccessible or mismatched media cannot pass. The checker
 supports canonical same-host GitHub
 `user-attachments` URLs; an alternative artifact host needs manual verification
 and remains a checker limitation, not permission for an unverified green result.
+Keep media in ordinary Markdown paragraphs, not code examples or HTML.
+Fenced/indented code, inline code, HTML code blocks and hidden comments do not
+count as displayed media. This conservative check is not a full Markdown renderer;
+inspect the actual PR presentation as well.
 
 These are integrity checks, **not independent behavioral verification**. A hash,
 file header, claimed `pass`, signed local file or comment does not establish

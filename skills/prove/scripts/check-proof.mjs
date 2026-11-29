@@ -73,6 +73,28 @@ function publicationUrl(value, target) {
   } catch { return false; }
 }
 
+function mediaMarkdown(body) {
+  const withoutHidden = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .replace(/<(pre|code)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
+  let fence = null;
+  return withoutHidden.split(/\r?\n/).map((source) => {
+    const line = source.replace(/^(?: {0,3}>[ \t]?)+/, '');
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence.character && marker[1].length >= fence.length && !marker[2].trim()) {
+        fence = null;
+      }
+      return '';
+    }
+    if (marker) {
+      fence = { character: marker[1][0], length: marker[1].length };
+      return '';
+    }
+    if (/^(?: {4}|\t)/.test(line)) return '';
+    return line;
+  }).join('\n').replace(/(`+)[\s\S]*?\1/g, '');
+}
+
 export function checkProof(proof, { root, artifacts, headSha, baseSha, phase = 'captured',
   remote, login } = {}) {
   const issues = [];
@@ -193,6 +215,7 @@ export function checkProof(proof, { root, artifacts, headSha, baseSha, phase = '
     if (/(?:file:\/\/|https?:\/\/(?:localhost|127\.0\.0\.1)|[a-z]:\\|!\[[^\]]*\]\((?!https:\/\/))/i.test(comment.body)) {
       fail('Comment contains local or unsupported media references');
     }
+    const markdown = mediaMarkdown(comment.body);
     for (const asset of assets.values()) {
       if (!hostedUrl(asset.url, proof.target.host)) continue;
       if (!Array.isArray(remote.media) ||
@@ -201,8 +224,8 @@ export function checkProof(proof, { root, artifacts, headSha, baseSha, phase = '
       }
       const escaped = asset.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const present = asset.kind === 'image' ?
-        new RegExp(`!\\[[^\\]]+\\]\\(${escaped}\\)`).test(comment.body) :
-        comment.body.split(/\n\s*\n/).some((paragraph) => paragraph.trim() === asset.url);
+        new RegExp(`(?<!\\\\)!\\[[^\\]]+\\]\\(${escaped}\\)`).test(markdown) :
+        markdown.split(/\n\s*\n/).some((paragraph) => paragraph.trim() === asset.url);
       if (!present) fail(`Asset ${asset.id} is missing or incorrectly embedded`);
     }
   }
