@@ -121,6 +121,9 @@ test('unknown model/effort is transparent; reported mismatch keeps the slot unti
   const b = value.prepare('b');
   assert.deepEqual(value.state.tasks[1].reported, { model: null, effort: null });
   assert(b.payload.prompt.includes('No child agents'));
+  returnTask(value.state, 'b', { agentId: 'native-b', status: 'completed', commit: value.state.tasks[1].baseline,
+    summary: 'No source change needed', model: 'gpt-6.1-luna', source: 'Synthetic host completion' });
+  assert.deepEqual(value.state.tasks[1].reported, { model: 'gpt-6.1-luna', effort: null });
 });
 
 test('parallel isolated writers integrate serially and preserve both scoped outputs', (t) => {

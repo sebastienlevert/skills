@@ -191,6 +191,22 @@ export function prepareTask(state, key) {
       'No child agents, CLI sessions, push, PR publication, approval or merge. Return scoped commits/evidence, limitations and actual settings only if host-reported.' };
 }
 
+function reportedSettings(state, task, receipt) {
+  if ([receipt.model, receipt.effort].some((value) => value !== undefined && value !== null && !text(value))) {
+    throw new Error('Invalid host-reported settings');
+  }
+  if ((receipt.model !== undefined || receipt.effort !== undefined) && !text(receipt.source)) {
+    throw new Error('Reported settings need their host receipt source');
+  }
+  task.reported = {
+    model: typeof receipt.model === 'string' ? receipt.model : task.reported?.model ?? null,
+    effort: typeof receipt.effort === 'string' ? receipt.effort : task.reported?.effort ?? null,
+  };
+  const request = state.models[task.role].request;
+  return (task.reported.model && request.model && task.reported.model !== request.model) ||
+    (task.reported.effort && request.reasoning_effort && task.reported.effort !== request.reasoning_effort);
+}
+
 export function bindTask(state, key, receipt) {
   const task = taskOf(state, key);
   if (state.status !== 'active' || task.status !== 'prepared' || !object(receipt) ||
@@ -199,13 +215,8 @@ export function bindTask(state, key, receipt) {
   task.agentId = receipt.agentId;
   task.executionPending = true;
   task.receiptSource = receipt.source;
-  task.reported = {
-    model: typeof receipt.model === 'string' ? receipt.model : null,
-    effort: typeof receipt.effort === 'string' ? receipt.effort : null,
-  };
   const requested = state.models[task.role].request;
-  const mismatch = (task.reported.model && requested.model && task.reported.model !== requested.model) ||
-    (task.reported.effort && requested.reasoning_effort && task.reported.effort !== requested.reasoning_effort);
+  const mismatch = reportedSettings(state, task, receipt);
   task.status = mismatch ? 'blocked' : 'running';
   if (mismatch) task.blocker = 'Host-reported settings differ from the explicit request; do not silently substitute';
   return { taskId: key, status: task.status, requested, reported: task.reported,
@@ -236,6 +247,10 @@ export function returnTask(state, key, receipt) {
     !['completed', 'failed', 'cancelled'].includes(receipt.status)) throw new Error('Invalid task completion receipt');
   task.summary = receipt.summary;
   task.executionPending = false;
+  if (reportedSettings(state, task, receipt)) {
+    task.status = 'blocked';
+    task.blocker = 'Host-reported settings differ from the explicit request; do not silently substitute';
+  }
   if (receipt.status !== 'completed') {
     task.status = receipt.status; return { taskId: key, status: task.status };
   }
