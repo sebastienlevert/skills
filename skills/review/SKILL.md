@@ -6,6 +6,8 @@ description: >
   "review my changes", "re-review", or an explicitly requested PR sweep. Applies
   architecture and implementation lenses plus change-specific checks, prioritizes
   compatibility and proportionate complexity, and consolidates actionable findings.
+  Substantial independent review work may automatically route through the native
+  [swarm](../swarm/SKILL.md) controller; small or coupled traces stay direct.
   Read-only by default; posting, approval, and recurring sweeps require an explicit
   request. Does not fix code or merge PRs.
 ---
@@ -75,10 +77,13 @@ supports a useful review. On PowerShell, quote the entire `--flag=value` token.
 
 Always consider **Architecture** and **Implementation** as lenses, not mandatory
 subagents. Select additional lenses only where the changed surface warrants them.
-Handle a small coherent review directly. Delegate only substantial independent
-work when the host/user permits it; bound each scope and avoid duplicate reading.
-Never launch a workflow, a fixed persona cast, or multiple model families merely
-because this skill was loaded. Honor explicit model choices and host defaults.
+Handle small or coupled reviews directly. For substantial independent review
+work, [swarm](../swarm/SKILL.md) may coordinate bounded native tasks when host
+policy permits; the controller owns the current-head/base review and consolidates
+findings. Workers return scoped evidence only and do not publish, approve, merge,
+or start nested swarms. Never launch a workflow, a fixed persona cast, or multiple
+model families merely because this skill was loaded. Honor explicit model choices
+and host defaults.
 
 | Lens | Evidence to examine |
 |---|---|

@@ -28,6 +28,11 @@ instead of duplicating its procedures in this file.
 | Assess PR readiness without publishing | `pr`, assessment mode |
 | Research a question or write an outcome-driven HTML paper | `research-brief`, `paper` |
 
+For substantial independent implementation, research, review, or proof work,
+the relevant owner skill may route execution through `swarm` automatically.
+Keep simple or coupled work direct; `swarm` is an execution strategy, not a new
+delivery stage or permission grant.
+
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.

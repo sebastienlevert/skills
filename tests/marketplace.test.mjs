@@ -36,6 +36,7 @@ function editJson(directory, path, edit) {
 test('all native catalogs resolve the same toolkit and discover bundled skills', () => {
   const result = validateMarketplace(root);
   assert(result.skills.includes('implement'));
+  assert(result.skills.includes('swarm'));
   assert(result.skills.includes('new-issue'));
   assert(result.skills.includes('prove'));
   assert(result.skills.includes('resolve'));
@@ -43,10 +44,10 @@ test('all native catalogs resolve the same toolkit and discover bundled skills',
   assert(result.skills.includes('skill-eval'));
 });
 
-test('ship and its independent PR owners are discoverable with complete local contracts', () => {
+test('ship, PR owners, and swarm are discoverable with complete local contracts', () => {
   const result = validateMarketplace(root);
   assert(!result.skills.includes('prepare-pr'), 'readiness must be owned by pr, not a duplicate skill');
-  for (const name of ['ship', 'pr', 'review', 'watch', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'factory']) {
+  for (const name of ['ship', 'pr', 'review', 'watch', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'factory', 'swarm']) {
     assert(result.skills.includes(name), `${name} must be discoverable`);
     const file = join(root, 'skills', name, 'SKILL.md');
     const text = readFileSync(file, 'utf8');
@@ -55,6 +56,18 @@ test('ship and its independent PR owners are discoverable with complete local co
       assert(readFileSync(resolve(dirname(file), target), 'utf8').trim(), `${name}: broken local contract ${target}`);
     }
   }
+});
+
+test('eligible owner skills discover and route substantial independent work to swarm', () => {
+  const result = validateMarketplace(root);
+  assert(result.skills.includes('swarm'));
+  for (const name of ['implement', 'research-brief', 'review', 'prove']) {
+    const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.match(text, /substantial independent/i, `${name} must state swarm eligibility`);
+    assert.match(text, /\[swarm\]\(\.\.\/swarm\/SKILL\.md\)/, `${name} must link to the swarm contract`);
+  }
+  const agents = readFileSync(join(root, 'skills', 'init-toolkit', 'assets', 'AGENTS.md'), 'utf8');
+  assert.match(agents, /substantial independent implementation, research, review, or proof work,[\s\S]*`swarm` automatically/i);
 });
 
 test('rejects compatibility-manifest version drift', (t) => {

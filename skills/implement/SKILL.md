@@ -6,8 +6,11 @@ description: >
   the smallest complete change in scoped edit batches, run focused then functional
   checks before a final unit-validation gate, then push and open a draft PR. Reuse the
   same worktree and PR for follow-ups. Use for "implement this",
-  "implement issue", or an explicitly requested implementation task. Never merge,
-  ready a draft, overwrite unrelated work, or substitute a plan for delivery.
+  "implement issue", or an explicitly requested implementation task. For
+  substantial independent implementation work, automatically route through the
+  native [swarm](../swarm/SKILL.md) controller; keep small or coupled changes
+  direct. Never merge, ready a draft, overwrite unrelated work, or substitute a
+  plan for delivery.
 ---
 
 # Implement
@@ -22,6 +25,12 @@ worktree/branch, validate the exact changed tree, self-review, push the branch,
 and create a **draft PR**. A task is not delivered just because code exists locally.
 Never push directly to the base branch, force-push without permission, ready a
 draft, enable auto-merge, or merge.
+
+For substantial independent implementation tasks, [swarm](../swarm/SKILL.md)
+may coordinate scoped native-host workers. Small or coupled changes stay direct.
+Workers do not start nested swarms or publish independently; the controller
+owns serial integration and the current-candidate validation and delivery
+required by this skill.
 
 ## 1. Resolve the authorized task
 
