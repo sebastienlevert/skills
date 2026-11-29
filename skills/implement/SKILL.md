@@ -16,8 +16,9 @@ description: >
 # Implement
 
 Deliver the requested behavior, not a broad refactor or a manual handover.
-Work in the current authorized session unless the user specifically requests a
-handoff or delegation. Do not spawn another CLI, choose fixed models, approve
+Work in the current authorized session; scoped native workers can follow the
+swarm strategy below. A separate session or handoff needs explicit authority.
+Do not spawn another CLI, choose fixed models, approve
 permissions, or invent a workflow merely because this skill was loaded.
 
 **Required delivery rules:** refresh latest remote state, use a dedicated task

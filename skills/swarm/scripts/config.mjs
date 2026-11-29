@@ -53,7 +53,7 @@ export function loadConfig(root, { userFile = join(homedir(), '.copilot', 'workl
     if (!file || !existsSync(file)) return undefined;
     const bytes = readFileSync(file);
     if (bytes.length > 64 * 1024) throw new Error('Swarm configuration exceeds 64 KiB');
-    return JSON.parse(bytes);
+    try { return JSON.parse(bytes); } catch { throw new Error('Invalid swarm configuration JSON'); }
   };
   if (configFile && !existsSync(configFile)) throw new Error('Requested swarm configuration is missing');
   return mergeConfig(read(userFile), read(repoFile), read(configFile));
@@ -99,7 +99,7 @@ export function resolveModels(config, catalog) {
     return [role, { selector: settings.model, request,
       selection: family ? 'Latest numeric full-family version in the live catalog; not a measured capability ranking.' :
         selected ? 'Explicit catalog model.' : 'Inherited host selection.',
-      capabilityEvidence: selected?.efforts ? 'reported_by_catalog' : 'effort_support_unknown_until_host_admission',
+      capabilityEvidence: selected?.efforts ? 'reported_by_catalog' : 'effort_capability_not_reported_by_catalog',
       execution: 'requested_not_yet_reported' }];
   }));
 }

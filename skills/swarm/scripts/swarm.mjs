@@ -19,8 +19,10 @@ const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', ti
 const readJson = (path) => {
   const bytes = readFileSync(path);
   if (bytes.length > 1024 * 1024) throw new Error('Swarm record exceeds 1 MiB');
-  return JSON.parse(bytes);
+  try { return JSON.parse(bytes); } catch { throw new Error('Invalid swarm JSON record'); }
 };
+const contractKeys = ['id', 'title', 'outcome', 'role', 'dependsOn', 'readPaths', 'writePaths', 'checks'];
+const contractOf = (task) => Object.fromEntries(contractKeys.map((key) => [key, task[key]]));
 const clean = (path) => !git(path, ['status', '--porcelain', '--untracked-files=all']);
 const common = (path) => realpathSync(resolve(path, git(path, ['rev-parse', '--git-common-dir'])));
 const region = (path) => typeof path === 'string' && path.length <= 512 &&
@@ -34,7 +36,8 @@ export function validatePlan(plan) {
     !plan.tasks.length || plan.tasks.length > 64) throw new Error('A checkout and 1-64 scoped tasks are required');
   const tasks = new Map();
   for (const task of plan.tasks) {
-    if (!object(task) || !id(task.id) || tasks.has(task.id) || !text(task.title) || !text(task.outcome) ||
+    if (!object(task) || Object.keys(task).some((key) => !contractKeys.includes(key)) ||
+      !id(task.id) || tasks.has(task.id) || !text(task.title) || !text(task.outcome) ||
       !roles.includes(task.role) || !Array.isArray(task.dependsOn) || task.dependsOn.length > 64 ||
       !Array.isArray(task.readPaths) || task.readPaths.length > 100 || !task.readPaths.every(region) ||
       !Array.isArray(task.writePaths) || task.writePaths.length > 100 || !task.writePaths.every(region) ||
@@ -74,7 +77,7 @@ function validateState(state) {
     !state.tasks.every((task) => statuses.has(task.status)) || !object(state.models)) {
     throw new Error('Invalid swarm state');
   }
-  validatePlan({ root: state.root, tasks: state.tasks });
+  validatePlan({ root: state.root, tasks: state.tasks.map(contractOf) });
   validateConfig(state.config);
   if (!Number.isSafeInteger(state.config.maxConcurrency) || !Number.isSafeInteger(state.launches) ||
     state.launches < 0 || roles.some((role) => !object(state.models[role]) || !object(state.models[role].request))) {
@@ -104,8 +107,9 @@ export function initLedger(path, plan, config, catalog) {
   if (!clean(root)) throw new Error('Canonical checkout must be clean');
   const branch = git(root, ['symbolic-ref', '--short', 'HEAD']);
   const headSha = git(root, ['rev-parse', 'HEAD']);
-  const effective = mergeConfig(config), models = resolveModels(effective, catalog);
+  const effective = mergeConfig(config);
   if (effective.enabled === 'off') throw new Error('Swarm is disabled');
+  const models = resolveModels(effective, catalog);
   const state = { version: 1, runId: randomUUID(), root, branch, headSha, revision: 0,
     status: 'active', config: effective, models, launches: 0, tasks: plan.tasks.map((task) => ({
       ...task, status: 'pending', baseline: null, worktree: null, agentId: null, reported: null,
@@ -162,6 +166,25 @@ export function claimTask(state, key) {
       task.worktree.path, task.baseline] };
 }
 
+export function revisePlan(state, plan) {
+  validateState(state); validatePlan(plan);
+  if (state.status !== 'active' || state.tasks.some(inFlight) || realpathSync(plan.root) !== state.root) {
+    throw new Error('Revision needs the same active checkout and no in-flight work');
+  }
+  canonical(state);
+  const incoming = new Map(plan.tasks.map((task) => [task.id, task]));
+  for (const task of state.tasks.filter((item) => item.status !== 'pending')) {
+    if (!incoming.has(task.id) || JSON.stringify(contractOf(task)) !== JSON.stringify(contractOf(incoming.get(task.id)))) {
+      throw new Error('Started/settled task contracts must remain unchanged');
+    }
+  }
+  state.tasks = plan.tasks.map((task) => {
+    const existing = state.tasks.find((item) => item.id === task.id && item.status !== 'pending');
+    return existing ?? { ...task, status: 'pending', baseline: null, worktree: null, agentId: null, reported: null };
+  });
+  return { status: 'revised', launches: state.launches, taskCount: state.tasks.length };
+}
+
 function worker(state, task, expectedHead) {
   if (!task.worktree || realpathSync(task.worktree.path) !== task.worktree.path ||
     common(task.worktree.path) !== common(state.root) || !clean(task.worktree.path) ||
@@ -202,6 +225,7 @@ function reportedSettings(state, task, receipt) {
     model: typeof receipt.model === 'string' ? receipt.model : task.reported?.model ?? null,
     effort: typeof receipt.effort === 'string' ? receipt.effort : task.reported?.effort ?? null,
   };
+  if (typeof receipt.model === 'string' || typeof receipt.effort === 'string') task.settingsSource = receipt.source;
   const request = state.models[task.role].request;
   return (task.reported.model && request.model && task.reported.model !== request.model) ||
     (task.reported.effort && request.reasoning_effort && task.reported.effort !== request.reasoning_effort);
@@ -287,6 +311,12 @@ export function integrateTask(state, key, checkpoint = () => {}) {
   task.status = 'integrating';
   task.integrationPending = true;
   checkpoint();
+  try { canonical(state); }
+  catch {
+    task.status = 'blocked'; task.integrationPending = false;
+    task.blocker = 'Canonical checkout changed before integration; preserve outside work and reconcile';
+    return { taskId: key, status: task.status };
+  }
   if (task.commits.length) {
     try { git(state.root, ['cherry-pick', ...task.commits]); }
     catch {
@@ -352,7 +382,7 @@ export function statusOf(state) {
     readyForValidation: state.tasks.every((task) => task.status === 'integrated'),
     models: state.models, tasks: state.tasks.map((task) => ({
       id: task.id, status: task.status, agentId: task.agentId, requested: state.models[task.role].request,
-      reported: task.reported, blocker: task.blocker ?? null,
+      reported: task.reported, settingsSource: task.settingsSource ?? null, blocker: task.blocker ?? null,
     })) };
 }
 
@@ -377,6 +407,7 @@ function main() {
       if (command === 'return' && values.receipt) return returnTask(state, task, readJson(values.receipt));
       if (command === 'release' && values.receipt) return releaseReservation(state, task, readJson(values.receipt));
       if (command === 'integrate') return integrateTask(state, task, checkpoint);
+      if (command === 'revise' && values.plan) return revisePlan(state, readJson(values.plan));
       if (command === 'reconcile' && values.receipt) return reconcileIntegration(state, task, readJson(values.receipt));
       if (command === 'pause') { state.status = 'paused'; return { status: state.status }; }
       if (command === 'close') {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, mergeConfig, resolveModels } from '../skills/swarm/scripts/config.mjs';
 import { bindTask, claimTask, initLedger, integrateTask, prepareTask, reconcileIntegration,
-  releaseReservation, returnTask, statusOf, updateLedger, validatePlan } from '../skills/swarm/scripts/swarm.mjs';
+  releaseReservation, returnTask, revisePlan, statusOf, updateLedger, validatePlan } from '../skills/swarm/scripts/swarm.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), '../skills/swarm/scripts/swarm.mjs');
 const catalog = [
@@ -74,6 +74,7 @@ test('explicit/inherited role settings and personal/project/run precedence remai
   assert.equal(config.maxConcurrency, 2);
   assert.deepEqual(resolveModels(config, catalog).implementation.request, {});
   assert.equal(resolveModels(config, catalog).review.request.model, 'gpt-6.2-sol');
+  assert.throws(() => initLedger(join(value.directory, 'disabled.json'), value.plan, { enabled: 'off' }, []), /disabled/);
   assert.throws(() => mergeConfig({ maxConcurrency: 0 }), /Invalid/);
   assert.throws(() => mergeConfig({ roles: { arbitrary: { model: 'sol' } } }), /Invalid/);
 });
@@ -124,6 +125,7 @@ test('unknown model/effort is transparent; reported mismatch keeps the slot unti
   returnTask(value.state, 'b', { agentId: 'native-b', status: 'completed', commit: value.state.tasks[1].baseline,
     summary: 'No source change needed', model: 'gpt-6.1-luna', source: 'Synthetic host completion' });
   assert.deepEqual(value.state.tasks[1].reported, { model: 'gpt-6.1-luna', effort: null });
+  assert.equal(statusOf(value.state).tasks[1].settingsSource, 'Synthetic host completion');
 });
 
 test('parallel isolated writers integrate serially and preserve both scoped outputs', (t) => {
@@ -193,6 +195,20 @@ test('an owned conflict checkpoint can be reconciled after semantic correction a
   assert.equal(statusOf(value.state).active, 0);
 });
 
+test('canonical changes during verification are rechecked before the integration write', (t) => {
+  const value = fixture(t);
+  const a = value.prepare('a');
+  writeFileSync(join(a.cwd, 'a.txt'), 'Worker edit\n');
+  const commit = value.commit(a.cwd);
+  returnTask(value.state, 'a', { agentId: 'native-a', status: 'completed', commit, summary: 'Owned edit' });
+  const result = integrateTask(value.state, 'a', () => {
+    writeFileSync(join(value.root, 'b.txt'), 'Outside edit during verification\n');
+  });
+  assert.equal(result.status, 'blocked');
+  assert.equal(value.git(value.root, 'rev-parse', 'HEAD'), value.base);
+  assert.equal(readFileSync(join(value.root, 'b.txt'), 'utf8'), 'Outside edit during verification\n');
+});
+
 test('controller ownership, ledger revisions and uncertain reservations block duplicate execution', (t) => {
   const value = fixture(t);
   assert.throws(() => initLedger(join(value.directory, 'second.json'), value.plan, {}, catalog), /EEXIST/);
@@ -218,6 +234,42 @@ test('paused runs and configured total-agent limits stop new dispatch rather tha
   assert.throws(() => claimTask(value.state, 'b'), /total-agent/);
 });
 
+test('lead tasks can revise pending work without changing accepted contracts or resetting the budget', (t) => {
+  const lead = task('lead', { role: 'coordinator', writePaths: [] });
+  const value = fixture(t, [lead], { maxTotalAgents: 2 });
+  value.prepare('lead');
+  assert.throws(() => revisePlan(value.state, { root: value.root, tasks: [lead, task('a')] }), /in-flight/);
+  returnTask(value.state, 'lead', { agentId: 'native-lead', status: 'completed', summary: 'Graph planned' });
+  integrateTask(value.state, 'lead');
+  const next = { root: value.root, tasks: [lead, task('a', { dependsOn: ['lead'] }), task('b', { dependsOn: ['lead'] })] };
+  assert.equal(revisePlan(value.state, next).launches, 1);
+  assert.equal(value.state.tasks[0].status, 'integrated');
+  assert.throws(() => revisePlan(value.state, { root: value.root, tasks: [
+    { ...lead, outcome: 'Changed accepted decision' }, task('a'),
+  ] }), /unchanged/);
+  claimTask(value.state, 'a');
+  releaseReservation(value.state, 'a', { status: 'not_started', source: 'Synthetic rejection' });
+  assert.throws(() => claimTask(value.state, 'b'), /total-agent/);
+});
+
+test('simultaneous CLI claims cannot bypass the ledger revision or concurrency bound', async (t) => {
+  const value = fixture(t, [task('a'), task('b')], { maxConcurrency: 1 });
+  const claim = (key) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, 'claim', value.file, key, '--revision', '0'],
+      { stdio: ['ignore', 'pipe', 'pipe'] });
+    let output = '';
+    child.stdout.on('data', (bytes) => { output += bytes; });
+    child.stderr.on('data', () => {});
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, output }));
+  });
+  const results = await Promise.all([claim('a'), claim('b')]);
+  assert.deepEqual(results.map((result) => result.code).sort(), [0, 1]);
+  const state = JSON.parse(readFileSync(value.file, 'utf8'));
+  assert.equal(state.tasks.filter((item) => item.status === 'reserved').length, 1);
+  assert.equal(state.launches, 1);
+});
+
 test('CLI uses the same guards and closing a settled run permits a fresh controller', (t) => {
   const value = fixture(t);
   const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
@@ -229,5 +281,11 @@ test('CLI uses the same guards and closing a settled run permits a fresh control
   assert.equal(run('release', value.file, 'a', '--revision', '1', '--receipt', receipt).status, 0);
   assert.equal(run('close', value.file, '--revision', '2').status, 0);
   assert.equal(existsSync(`${value.file}.lock`), false);
-  assert.doesNotThrow(() => initLedger(join(value.directory, 'new.json'), value.plan, {}, catalog));
+  const nextFile = join(value.directory, 'new.json');
+  assert.doesNotThrow(() => initLedger(nextFile, value.plan, {}, catalog));
+  const planFile = join(value.directory, 'revised-plan.json');
+  writeFileSync(planFile, JSON.stringify({ root: value.root, tasks: [task('a'), task('b'), task('c')] }));
+  const revised = run('revise', nextFile, '--revision', '0', '--plan', planFile);
+  assert.equal(revised.status, 0, revised.stdout);
+  assert.equal(JSON.parse(revised.stdout).taskCount, 3);
 });
