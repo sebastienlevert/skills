@@ -1,1 +1,5 @@
 node_modules/
+vally-results/
+evals/workloom/.generated/
+test-results/
+playwright-report/

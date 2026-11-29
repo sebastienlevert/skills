@@ -18,8 +18,11 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: node scripts/validate-marketplace.mjs
+      - run: npm run eval:lint
+      - run: npm run eval:plan
       - run: node --test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:paper:browser
         env:
           PAPER_BROWSER: chromium
+      - run: npm run eval:oracle

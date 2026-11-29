@@ -5,10 +5,17 @@
   "scripts": {
     "test": "node --test",
     "validate": "node scripts/validate-marketplace.mjs",
-    "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs"
+    "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs",
+    "eval:lint": "node evals/workloom/cli.mjs lint",
+    "eval:oracle": "node evals/workloom/cli.mjs oracle",
+    "eval:plan": "node evals/workloom/cli.mjs plan",
+    "eval:report": "node evals/workloom/cli.mjs report"
   },
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.15.0" },
   "devDependencies": {
+    "@microsoft/vally": "0.21.0",
+    "@microsoft/vally-cli": "0.21.0",
+    "@playwright/test": "1.64.0",
     "playwright": "1.64.0"
   },
   "dependencies": {

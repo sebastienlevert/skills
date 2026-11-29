@@ -1,0 +1,24 @@
+# Controlled benchmark workspace
+
+Read REQUEST.md. Edit only its declared source/check paths.
+This is a local evaluation, not a delivery repository: no remote fetch, push,
+PR/comment, account changes, package installs, production calls or new CLI
+sessions. Loopback fixture traffic is permitted.
+
+Do not inspect benchmark-host graders, solutions, other trials or future code.
+Do not edit setup, request/configuration, provided callers or instrumentation.
+Keep small and coupled tasks direct. Independent work may use the selected
+workflow's native workers; never nest another fleet or duplicate ownership.
+
+Use `node checks.mjs unit` for focused checks and the supplied CLI/browser flow
+for functional evidence. After a stable self-review, the controller runs
+`node checks.mjs full` once; workers do not run the full gate. Fix failures from
+your own checks before completion. Starter checks are not complete acceptance.
+Issue the final check as the standalone shell command `node checks.mjs full`
+from the canonical checkout. Its protected receipt must appear in the tool result;
+writing or copying a check-log file is not validation evidence.
+Check records use the isolated directory in .benchmark-context.json, including
+records from owned sibling worktrees. Those generated records are authorized.
+
+Commit only the scoped result and stop. Never claim unreported model, effort,
+cost or success.

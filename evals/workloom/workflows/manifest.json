@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "baseline": {
+    "repository": "sebastienlevert/skills",
+    "revision": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
+    "skills": ["implement", "test-plan"]
+  },
+  "candidate": {
+    "repository": "sebastienlevert/skills",
+    "revision": "33c2ad76180d6ebdd7d4f59818389a15965d448d",
+    "skills": ["implement", "test-plan", "swarm"]
+  },
+  "note": "Frozen public task inputs, not a live agent evaluation. Update both provenance and files together for a new comparison."
+}

@@ -44,3 +44,10 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | Codex | `codex plugin marketplace add sebastienlevert/skills` | `codex plugin add workloom@skills` |
 
 Restart your session after installing.
+
+## Workflow evaluations
+
+The opt-in [Vally evaluation bank](evals/workloom/README.md) defines small,
+medium and large tasks, independent quality gates and full controller/worker
+cost accounting. `npm run eval:lint`, `eval:plan` and `eval:oracle` validate the
+offline harness without paid agent or judge execution.

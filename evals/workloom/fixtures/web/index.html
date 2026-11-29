@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fixture task board</title></head>
+<body>
+  <h1>Task board</h1>
+  <label for="query">Search</label><input id="query">
+  <label for="status">Status</label><select id="status"><option value="all">All</option><option value="open">Open</option><option value="done">Done</option></select>
+  <button id="refresh">Refresh</button><button id="loading">Loading</button>
+  <button id="empty">Empty</button><button id="error">Error</button>
+  <section id="summary" aria-label="Loading status"></section>
+  <ul id="items"></ul>
+  <script type="module" src="app.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "enabled": false,
+  "maxConcurrency": 4,
+  "maxTotalAgents": 8,
+  "roles": {
+    "coordinator": { "model": "sol", "effort": "high", "contextTier": "inherit" },
+    "implementation": { "model": "luna", "effort": "high", "contextTier": "inherit" },
+    "research": { "model": "luna", "effort": "high", "contextTier": "inherit" },
+    "review": { "model": "luna", "effort": "high", "contextTier": "inherit" },
+    "proof": { "model": "luna", "effort": "high", "contextTier": "inherit" }
+  }
+}

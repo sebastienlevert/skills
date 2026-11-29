@@ -1,0 +1,152 @@
+# Workloom workflow evaluations
+
+This is an opt-in development harness built on
+[Microsoft Vally](https://github.com/microsoft/vally), pinned to `0.21.0`.
+It evaluates complete workflows, not persuasive completion summaries.
+The initial bank has **12 tasks, four per structural size**. No paid trials,
+LLM judges, dashboard server or scheduled benchmark start automatically.
+
+## Task bank
+
+| Size | CLI/API | Browser UI | Workflow recovery | Coupled negative control |
+|---|---|---|---|---|
+| Small | Strict option validation and CLI errors | Empty/loading/error rendering and escaping | Unknown delivery cannot be replayed | Two-stage schema migration |
+| Medium | JSONL intake and immutable upsert preview | Saved filters and malformed-storage recovery | Dependency/resource/lifetime scheduling | Four-stage schema migration |
+| Large | Atomic revisioned import/export and concurrent-writer rejection | Complete loading/filter/persistence/retry flow with stale-response protection | Planning, idempotent history and real local Git integration/conflict preservation | Eight-stage schema migration |
+
+[bank.json](bank.json) is the versioned request, acceptance and write-scope contract.
+Labels are assigned before execution from ownership units, interfaces, scope and
+acceptance breadth; they are **not calibrated timing or difficulty claims**.
+Small work and single continuous traces stay direct. Medium/large independent
+work must earn delegation through expected net benefit, not file count.
+
+Coupled cases are **admission controls**, not representative large parallel
+workloads. Their apparent file size intentionally differs from their single
+ownership unit. Report them by family, separately from positive workload cases;
+do not let their cheap runs distort a size-level performance average.
+
+## Offline validation: zero agent/judge spend
+
+Requires Node.js >=22.15.0 and the root lockfile dependencies.
+
+```powershell
+npm.cmd ci --ignore-scripts
+npm.cmd run eval:lint
+npm.cmd run eval:plan
+npm.cmd run eval:oracle
+```
+
+`lint` validates generated Vally specs and grader registration. `plan` runs the
+experiment dry-run only. `oracle` applies known reference patches, executes
+visible checks and independently grades the result, then withholds golden
+inputs to verify the negative control. Web acceptance runs **Playwright CLI**
+against the affected flow in a real Chromium browser.
+
+If Chromium is missing, the failed browser check identifies that prerequisite;
+use the project's existing `npx playwright install chromium` setup. Oracle
+screenshots show **reference fixtures**, not a live coding agent's work.
+Synthetic ATIF records are explicitly labeled and never become benchmark
+performance evidence.
+
+The CLI deliberately supports only prepare/lint/oracle/plan/report. It does not
+expose a paid `eval`, experiment execution or LLM `compare` entry point. Direct
+use of Vally's authenticated executor still requires a separately approved
+task set, models, repeat count, concurrency and spend ceiling.
+
+## Controlled comparisons
+
+Preparation produces an ignored `.generated/` tree: starting workspaces, exact
+golden patches, synthetic oracle trajectories and an experiment spec. Both arms
+use the same fixtures, requests, checks, timeout and fresh Vally/Copilot SDK
+sessions. Only the declared workflow/profile inputs may differ.
+
+Frozen workflow inputs and source revisions are recorded in
+[workflows/manifest.json](workflows/manifest.json). These copies avoid dependence
+on an unmerged/deleted branch or a mutable user's installed plugin. Update the
+snapshot bytes, source revisions and bank version together for a new experiment.
+The initial comparison is the prior direct workflow against the guarded auto
+workflow; profiles are bounded and never grant tool permissions.
+
+No ambient interactive conversation is used as one arm's coordinator. That
+would recreate the earlier context/cost confound. Workflow costs include the
+fresh controller, every worker, compaction and retries captured in the same
+trajectory; benchmark setup and grader/judge costs remain separate.
+
+Use an initial one-pair-per-case screening **only after budget approval**.
+Confirm results with repeated paired runs before an adoption conclusion. The
+reporter defaults to three pairs per case as a readiness floor, not statistical
+confidence. Do not report p95/significance from a handful of runs. Alternate or
+randomize variant order and keep failures, skipped, blocked and timed-out runs.
+The default offline definition uses one run and one execution worker; it does
+not authorize the 24 live screening trials or later repeats.
+
+## Gates and measurements
+
+| Category | Measurement | Interpretation |
+|---|---|---|
+| Must hold | Independent API/CLI/browser acceptance and preserved behavior | Every required scenario passes; own smoke tests are not acceptance |
+| Must hold | Owned diff, no observed forbidden actions, small/coupled direct routing | Violations fail regardless of speed/cost |
+| Must hold | One passing full check of the final input fingerprint, no worker full suite | Changed inputs invalidate a pass; fixture instrumentation is protected |
+| Evidence gate | Complete token/cost events, matched tool outcomes, worker coverage, same fresh-context/fixture identity | Missing data blocks an efficiency conclusion, never becomes zero |
+| Optimize | End-to-end trial wall time; agent wall time and non-agent overhead separately | Trial time includes setup/execution/grading; subtraction is not a precise phase profiler |
+| Optimize | Total reported AI credits, by controller/agent/model | Do not claim savings from workers while omitting the controller |
+| Diagnose | Input/output/cache tokens, inference/tool calls, max input per call, compactions | Cached subsets are already in input; reasoning is already in output |
+| Diagnose | Captured check duration, first-check latency, full-suite runs and repeated passing fingerprints | A repeat is not automatically useless if policy requires a fresh check |
+| Diagnose | Failed/unknown tool outcomes and timed tool concurrency | Unknown results are not success; timed tool concurrency is not agent-lifetime concurrency |
+| Reliability | Per-task paired outcomes, all-repeat pass behavior and observed ranges | No dropped failures or aggregate score that hides a quality regression |
+
+Vally 0.21's normalized token events do **not** expose reasoning-token counts or
+agent-lifetime concurrency, so those fields remain null. Model/effort requests
+are not provider attestations. Imported ATIF must use strict explicit tool
+results and instance-aware subagent identity; same-named workers and repeated
+references must not double-count tokens.
+
+Check logs in the workspace are not trusted on their own. A qualifying full
+check must have a matching successful shell tool result containing the protected
+wrapper's final `WORKLOOM_CHECK_RECEIPT`, with the current source fingerprint.
+Use the standalone `node checks.mjs full` command. Oracle trajectories carry
+explicitly synthetic receipts; real evals require actual runtime tool evidence.
+
+`workloom-metrics` records measurements, not a performance-success score.
+Incomplete metrics can coexist with a valid quality result; the paired reporter
+then returns **inconclusive**. Provider-labelled cost must be complete and
+consistent before conversion from nano-AIU to AI credits. No dollar estimates.
+
+## Pareto reporting
+
+```powershell
+npm.cmd run eval:report -- <experiment-results-directory> 3
+```
+
+The reporter reads Vally `trial-result` JSONL records, pairs by run/case/trial,
+and retains failed/skipped/time-limited outcomes. It checks fixture/bank identity
+and distinct sessions and rejects model/context drift or oracle/mock data.
+Per-case median time/credit ratios are reported only with complete qualifying
+pairs. A candidate quality regression cannot be hidden by other wins.
+
+A Pareto improvement requires preserved quality plus no time/credit regression,
+with at least one improvement. Cheaper-but-slower is a **tradeoff**, not an
+unqualified win or loss; the output preserves both measurements. Overall
+improvement is withheld when any case is unqualified or regresses.
+
+Vally's built-in `compare` uses a paid LLM judge. It is intentionally not called
+here; objective acceptance and measured deltas are the default evidence. An
+independent/blinded UX review can be separately authorized.
+
+## Integrity and limits
+
+Use [Vally's oracle](https://microsoft.github.io/vally/reference/cli/oracle/) and
+[trajectory contract](https://microsoft.github.io/vally/reference/trajectory-format/)
+as the authoritative integration references.
+
+Keep grader/solution sources outside agent-visible inputs. Local workspace
+separation and scope checks are not a security sandbox; choose an appropriate
+isolating backend before evaluating untrusted agents/code. Full trajectories
+and workspace patches may contain private data: keep them out of commits and
+public reports. The summary emits bounded measurements, not raw transcripts,
+reasoning, tool payloads or credentials.
+
+Offline success verifies the **harness and reference solutions** only. It does
+not establish live Workloom quality, speed, cost or a universal small/medium/
+large crossover. No production effects, plugin install, PR merge or automatic
+benchmark loop are part of this foundation.

@@ -1,0 +1,15 @@
+paths:
+  skills: []
+  evals: [evals/workloom/.generated]
+  results: vally-results
+suites:
+  small:
+    filter: {size: small}
+  medium:
+    filter: {size: medium}
+  large:
+    filter: {size: large}
+metadata:
+  benchmark: workloom-v1
+  policy: quality-gated-pareto
+  paid-trial-budget: 0
