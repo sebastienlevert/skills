@@ -18,10 +18,12 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [investigate](skills/investigate/SKILL.md) | Trace a failure and establish its root cause. |
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
 | [implement](skills/implement/SKILL.md) | Deliver a change through validation and a draft PR. |
+| [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
 | [factory](skills/factory/SKILL.md) | Orchestrate issue-to-PR delivery. |
 | [pr](skills/pr/SKILL.md) | Assess readiness, publish, or explicitly mark a PR ready. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
+| [skill-eval](skills/skill-eval/SKILL.md) | Compare an explicitly selected workflow with a baseline using outcomes and effort. |
 | [triage](skills/triage/SKILL.md) | Prioritize work and assess review feedback. |
 | [post-pr-comments](skills/post-pr-comments/SKILL.md) | Publish reviewed findings at their PR diff lines. |
 | [address-pr-feedback](skills/address-pr-feedback/SKILL.md) | Fix feedback and conflicts, then reply with evidence. |

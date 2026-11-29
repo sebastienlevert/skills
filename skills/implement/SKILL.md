@@ -105,6 +105,14 @@ Mandatory repository gates take precedence over this default ordering.
    be established, use conservative existing coverage, not a guessed exclusion.
    A narrowly scoped pre-edit bug reproduction is useful when it resolves
    uncertainty; do not run a full baseline suite by default.
+   For a genuinely uncertain feature, name the assumption that is cheapest to
+   test and most expensive to get wrong, then verify the smallest existing-path
+   slice before broad edits. Skip this extra step for a well-defined fix or when
+   current evidence already answers it. Do not launch a prototype, add speculative
+   features or change acceptance without explicit authority.
+   For risky state/rule behavior, state relevant preconditions, postconditions
+   and invariants in the plan. Use existing property/model tooling only where
+   warranted; label sampled/bounded/finite-model results and assumptions honestly.
 3. Reuse a supplied current plan. Keep scope and evidence in-session, not in a
    mandatory committed artifact, separate session or reviewer cast. Scope is a
    reasoned starting boundary, not a claim that every dependency is known.

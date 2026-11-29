@@ -26,7 +26,7 @@ Record these fields and persist after every meaningful transition:
 | Policy | Base Markdown/YAML presence, present blob SHAs or verified absent paths, source commit/links, applicable merge mode, validated sidecar fingerprint/result/expiry when present and eligibility gaps; no policy from PR head or invented evaluator success. |
 | Approval eligibility | Verified PR author/current identity, native contribution eligible/unavailable_self_author/blocked, and actual required independent/CODEOWNER review/sign-off gates with source evidence. Unavailable contribution is not a global readiness verdict. |
 | Evidence | Last observed head/base, review head/base/scope and finding IDs/statuses, current validation/check evidence references, verified review/approval URLs and exact commit IDs. |
-| Proof | Proven/failed/blocked/stale status, tested head/base/build and relevant inputs, acceptance scenarios/results, media/evaluation references and asset fingerprints, verified comment URL/ID, publication completeness and material limits. No raw recordings/logs in this ledger. |
+| Proof | Delivery/prototype purpose, versioned evidence-record reference and published checker result, tested head/base/build and input hashes, acceptance/results/verification levels, asset references, exact comment receipt and limits. Only current proven delivery evidence passes; no raw recordings/logs in this ledger. |
 | Resolve | Original/pushed head, fetched/integrated/latest-observed target SHAs, verified ancestry, affected validation, owned unfinished-merge checkpoint, integration concern IDs and verified reply/summary receipts/fingerprints; no raw comments/logs. |
 | Repair | Feedback IDs and dispositions, pushed fix SHAs/reply URLs/thread states, failed run/job IDs and attempted reruns, consecutive unsuccessful repair count. |
 | Merge | Candidate head/base, risk/confidence verdict and gate evidence, permitted method, owned native queue entry/admission/withdrawal status or verified merge SHA/URL. |
@@ -159,6 +159,10 @@ verified proof comment with applicable UI media. Capture-only, partial uploads,
 untested criteria and stale evidence remain incomplete. Do not create a proof
 watcher: the existing review schedule dispatches its due owner after review/
 validation are current and no repair is pending.
+Use the [evidence checker](../../prove/references/evidence-record.md) to validate
+current record/receipt integrity without rerunning tests. A prototype verdict
+or unverified claimed pass cannot unlock delivery; original acceptance and
+observed behavior still need evidence beyond structural checks.
 An integration push also dirties affected review/proof/validation/approval
 evidence. Old exact-head sign-offs are not silently current. Policy blob changes
 still pause policy-gated approval/PR merge for owner renewal; they grant no

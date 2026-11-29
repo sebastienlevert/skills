@@ -14,11 +14,13 @@ instead of duplicating its procedures in this file.
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
+| Explicitly test one product assumption with an interactive experiment | `prototype` |
 | Explicitly orchestrate the delivery lifecycle | `factory`, with the requested mode |
 | Ship a finished change, watch pending work, then hand off | `ship` |
 | Publish, watch, approve, or risk-gate merge one PR independently | `pr`, `watch`, `approve`, `merge` |
 | Plan focused verification | `test-plan` |
 | Demonstrate a completed ask with experience evidence on its PR | `prove` |
+| Explicitly compare a skill/workflow with a baseline | `skill-eval` |
 | Review changes or assess review feedback | `review`, `triage` |
 | Fix authorized PR feedback or conflicts | `address-pr-feedback` |
 | Keep a PR branch current with its target and reconcile integration comments | `resolve` |

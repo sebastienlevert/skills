@@ -24,6 +24,9 @@ strategy document.
    - The primary behavior or original bug reproduction.
    - Relevant boundaries and failure/permission paths.
    - Existing behavior or data contracts most likely to regress.
+   For an uncertain feature, prioritize the cheapest check of the most costly
+   wrong assumption. For state/rule changes, name relevant guards, transitions
+   and invariants; do not impose a fixed property count or new formal tooling.
 4. Map cases to existing test files/runners and required checks. Distinguish
    proposed tests from existing coverage, and manual verification from automation.
    Prefer verified repository-native affected selection and input-aware caching.
@@ -59,6 +62,9 @@ or invalidated checks when affected code, tests, configuration, dependencies,
 tools, fixtures, environment or relevant base integration changes, or when project
 policy requires it. If complete required validation cannot be established, plan
 the full-suite fallback rather than guessing that omitted checks would pass.
+Use [prove's verification levels](../prove/references/evidence-record.md#verification-levels)
+to distinguish inspection, observed scenarios, sampled inputs, bounded searches
+and exhaustive finite models. A plan/evidence hash is not an executed result.
 
 ## Boundaries
 
