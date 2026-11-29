@@ -170,6 +170,11 @@ human blocker. This option adds no approval, ready or merge authority.
    real screenshots or a short recording for UI, appropriate scenario/evaluation
    evidence otherwise. Save the candidate, acceptance results, inputs/assets and
    verified comment receipt. Local media or green CI alone is not delivered proof.
+   Require prove's versioned evidence record and deterministic published check:
+   `purpose: "delivery"` and result `proven`, with current acceptance/input hashes,
+   exact comment/asset receipt and disclosed limits. A checker pass verifies
+   integrity, not the truth of observations; inspect actual evidence. Prototype
+   results and local-only `captured` results never unlock ready/approval/merge.
    Failed acceptance routes to watch's scoped repair owner under the same bounded
    repair budget, then affected review/proof; missing capture/access/upload is a
    blocker, not permission for a fabricated demo or another test loop.

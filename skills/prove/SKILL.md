@@ -42,6 +42,10 @@ Map each material acceptance criterion to a scenario, expected outcome and
 observable result. Include the important error/regression path when relevant.
 Reuse trustworthy current functional checks, evaluations and media; do not add
 one command per criterion, rerun a full suite or invent edge cases for ceremony.
+Use the [focused experience matrix](references/experience-matrix.md) for UI:
+choose the affected interaction states and layout boundaries, try unfamiliar
+steps on one viewport first, and reuse one browser session. No fixed full matrix
+or polish/reviewer rounds are required.
 
 | Changed surface | Evidence |
 |---|---|
@@ -81,6 +85,14 @@ Do not manufacture a UI demonstration for a non-UI task.
 For evaluations, distinguish proposed criteria from observed results. An agent
 instruction review can establish contract consistency, not live-agent adherence;
 label that limit rather than fabricate an executed evaluation.
+Label sampled, bounded and finite-model exhaustive checks with their actual
+domain/assumptions. Do not turn a passing example into a formal application claim.
+
+Maintain the [versioned evidence record](references/evidence-record.md) from
+actual outputs, not a reconstructed success narrative. Save acceptance results,
+relevant input hashes, check artifacts and selected media in the session
+directory. Run its bundled checker before publication (`captured` phase) and
+after readback (`--published`). It performs no new scenario/test execution.
 
 ## 3. Publish strong proof on the PR
 
@@ -112,6 +124,12 @@ no local references remain, and head/base still match. A comment existing does
 not prove all uploads succeeded. Reconcile partial/uncertain delivery before
 retrying; retain successful assets and retry only identified missing evidence.
 A concurrent push leaves the published proof stale, not proof of the new head.
+After readback, record the exact body hash and hosted asset URLs. Run
+`check-proof.mjs --published` as described in the evidence contract: it uses
+read-only `gh` calls to verify the exact comment, author and current PR. Keep
+its compact result with the proof record, not raw messages or credentials.
+Missing files, stale hashes, failed criteria, absent UI embeds or an edited/
+wrong-revision comment prevent a completed proof verdict.
 
 ## 4. Record the result and stop
 
@@ -119,11 +137,16 @@ Return **proven**, **failed**, **blocked** or **stale**, with tested revision,
 acceptance results, verified proof comment URL, asset references and material
 limits. `proven` requires the applicable acceptance evidence and verified comment
 publication; verification-only returns observed results without claiming delivery.
+It also requires the checker result `proven` with `purpose: "delivery"`.
+Prototype evidence returns `prototype` and can never satisfy delivery readiness.
+The checker verifies record integrity, not observation truth; manually inspect
+the actual captures/results and original acceptance before making the claim.
 Missing UI media, an unexercised material criterion or unverifiable publication
 cannot be presented as completed proof.
 
 Within [ship](../ship/SKILL.md), save proof status, scenario/evidence fingerprints,
 tested head/base and relevant runtime inputs, assets and verified comment receipt.
+Retain the record/checker version, result and verification level/limits.
 An unchanged result is reused. Changed inputs invalidate affected proof; a new
 head requires current candidate accounting, not automatically a full rerun.
 Reuse media only when its relevant inputs and provenance remain valid, disclose
@@ -145,3 +168,6 @@ remain a precise blocker. Ship must not call stale/failed/blocked proof ready.
   a success comment that hides the gap.
 - Duplicate, partial upload or changed head: reuse/reconcile safely; no duplicate
   assets or stale proof reported as current.
+- Input/check/media tampering, missing acceptance or wrong comment: checker
+  returns stale/blocked without executing record commands or making GitHub writes.
+- Prototype capture/evaluation stays visibly labeled and never unlocks delivery.
