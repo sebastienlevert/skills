@@ -1,0 +1,389 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, openSync, closeSync, readFileSync, realpathSync,
+  renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { loadConfig, mergeConfig, resolveModels, roles, validateConfig } from './config.mjs';
+
+const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const text = (value) => typeof value === 'string' && value.trim().length > 0 && value.length <= 4096;
+const id = (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value);
+const sha = (value) => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
+const active = new Set(['reserved', 'prepared', 'running']);
+const statuses = new Set(['pending', ...active, 'returned', 'integrating', 'integrated', 'blocked', 'failed', 'cancelled']);
+const inFlight = (task) => active.has(task.status) || task.executionPending === true || task.integrationPending === true;
+const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 30_000,
+  maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const readJson = (path) => {
+  const bytes = readFileSync(path);
+  if (bytes.length > 1024 * 1024) throw new Error('Swarm record exceeds 1 MiB');
+  return JSON.parse(bytes);
+};
+const clean = (path) => !git(path, ['status', '--porcelain', '--untracked-files=all']);
+const common = (path) => realpathSync(resolve(path, git(path, ['rev-parse', '--git-common-dir'])));
+const region = (path) => typeof path === 'string' && path.length <= 512 &&
+  !isAbsolute(path) && !path.includes('\\') && !/[:*?[\]\x00-\x1f\x7f]/.test(path) &&
+  path.replace(/\/$/, '').split('/').every((part) => part && !['.', '..', '.git'].includes(part));
+const owns = (scope, path) => scope.endsWith('/') ? path.startsWith(scope) : path === scope;
+const overlaps = (a, b) => a === b || owns(a, b) || owns(b, a);
+
+export function validatePlan(plan) {
+  if (!object(plan) || !text(plan.root) || !Array.isArray(plan.tasks) ||
+    !plan.tasks.length || plan.tasks.length > 64) throw new Error('A checkout and 1-64 scoped tasks are required');
+  const tasks = new Map();
+  for (const task of plan.tasks) {
+    if (!object(task) || !id(task.id) || tasks.has(task.id) || !text(task.title) || !text(task.outcome) ||
+      !roles.includes(task.role) || !Array.isArray(task.dependsOn) || task.dependsOn.length > 64 ||
+      !Array.isArray(task.readPaths) || task.readPaths.length > 100 || !task.readPaths.every(region) ||
+      !Array.isArray(task.writePaths) || task.writePaths.length > 100 || !task.writePaths.every(region) ||
+      (task.role !== 'implementation' && task.writePaths.length) ||
+      !Array.isArray(task.checks) || task.checks.length > 32 || task.checks.some((check) => !text(check)) ||
+      new Set(task.dependsOn).size !== task.dependsOn.length) throw new Error('Invalid or duplicate swarm task');
+    tasks.set(task.id, task);
+  }
+  const visiting = new Set(), visited = new Set();
+  const visit = (key) => {
+    if (!tasks.has(key)) throw new Error('Unknown task dependency');
+    if (visiting.has(key)) throw new Error('Task dependencies contain a cycle');
+    if (visited.has(key)) return;
+    visiting.add(key);
+    tasks.get(key).dependsOn.forEach(visit);
+    visiting.delete(key); visited.add(key);
+  };
+  tasks.forEach((task) => visit(task.id));
+  const writers = [...tasks.values()].filter((task) => task.writePaths.length);
+  for (let i = 0; i < writers.length; i++) for (let j = i + 1; j < writers.length; j++) {
+    if (writers[i].writePaths.some((a) => writers[j].writePaths.some((b) => overlaps(a, b)))) {
+      throw new Error('Writing tasks have overlapping ownership; assign one owner');
+    }
+  }
+  return plan;
+}
+
+function ownerPath(root, branch) {
+  const key = createHash('sha256').update(branch).digest('hex');
+  return join(common(root), 'workloom-swarm', `${key}.json`);
+}
+
+function validateState(state) {
+  if (!object(state) || state.version !== 1 || !text(state.runId) || !text(state.root) ||
+    !text(state.branch) || !sha(state.headSha) || !Number.isSafeInteger(state.revision) ||
+    !['active', 'paused', 'closed'].includes(state.status) || !Array.isArray(state.tasks) ||
+    !state.tasks.every((task) => statuses.has(task.status)) || !object(state.models)) {
+    throw new Error('Invalid swarm state');
+  }
+  validatePlan({ root: state.root, tasks: state.tasks });
+  validateConfig(state.config);
+  if (!Number.isSafeInteger(state.config.maxConcurrency) || !Number.isSafeInteger(state.launches) ||
+    state.launches < 0 || roles.some((role) => !object(state.models[role]) || !object(state.models[role].request))) {
+    throw new Error('Missing swarm limits or model selections');
+  }
+  return state;
+}
+
+function atomicWrite(path, state) {
+  const temporary = `${path}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { flag: 'wx' });
+    renameSync(temporary, path);
+  } finally {
+    if (existsSync(temporary)) unlinkSync(temporary);
+  }
+}
+
+export function initLedger(path, plan, config, catalog) {
+  validatePlan(plan);
+  const root = realpathSync(plan.root), file = resolve(path);
+  const delta = relative(root, file);
+  if (delta !== '..' && !delta.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`) && !isAbsolute(delta)) {
+    throw new Error('Keep the ledger outside the source checkout');
+  }
+  if (existsSync(file)) throw new Error('Existing swarm record must be recovered, not overwritten');
+  if (!clean(root)) throw new Error('Canonical checkout must be clean');
+  const branch = git(root, ['symbolic-ref', '--short', 'HEAD']);
+  const headSha = git(root, ['rev-parse', 'HEAD']);
+  const effective = mergeConfig(config), models = resolveModels(effective, catalog);
+  if (effective.enabled === 'off') throw new Error('Swarm is disabled');
+  const state = { version: 1, runId: randomUUID(), root, branch, headSha, revision: 0,
+    status: 'active', config: effective, models, launches: 0, tasks: plan.tasks.map((task) => ({
+      ...task, status: 'pending', baseline: null, worktree: null, agentId: null, reported: null,
+    })) };
+  const owner = ownerPath(root, branch);
+  mkdirSync(dirname(owner), { recursive: true });
+  const handle = openSync(owner, 'wx');
+  try {
+    writeFileSync(handle, JSON.stringify({ runId: state.runId, ledger: file }));
+    writeFileSync(file, `${JSON.stringify(state, null, 2)}\n`, { flag: 'wx' });
+  } catch (error) {
+    unlinkSync(owner);
+    throw error;
+  } finally { closeSync(handle); }
+  return state;
+}
+
+function canonical(state) {
+  if (realpathSync(state.root) !== state.root || git(state.root, ['symbolic-ref', '--short', 'HEAD']) !== state.branch ||
+    git(state.root, ['rev-parse', 'HEAD']) !== state.headSha || !clean(state.root)) {
+    throw new Error('Canonical branch/tree changed; reconcile rather than overwrite');
+  }
+}
+
+function taskOf(state, key) {
+  const task = state.tasks.find((item) => item.id === key);
+  if (!task) throw new Error('Unknown swarm task');
+  return task;
+}
+
+export function claimTask(state, key) {
+  validateState(state);
+  if (state.status !== 'active') throw new Error('Swarm is not active');
+  const task = taskOf(state, key);
+  if (task.status !== 'pending') throw new Error('Task is already reserved or settled');
+  if (task.dependsOn.some((dependency) => taskOf(state, dependency).status !== 'integrated')) {
+    throw new Error('Task dependencies are not accepted');
+  }
+  if (state.tasks.filter(inFlight).length >= state.config.maxConcurrency) {
+    throw new Error('Swarm concurrency limit reached');
+  }
+  if (state.config.maxTotalAgents !== null && state.launches >= state.config.maxTotalAgents) {
+    throw new Error('Swarm total-agent limit reached');
+  }
+  canonical(state);
+  const path = join(dirname(state.root), `swarm-${state.runId.slice(0, 8)}-${task.id}`);
+  if (existsSync(path)) throw new Error('Worker path already exists');
+  task.baseline = state.headSha;
+  task.worktree = { path, branch: task.writePaths.length ? `swarm/${state.runId}/${task.id}` : null };
+  task.status = 'reserved';
+  state.launches++;
+  return { taskId: task.id, worktree: task.worktree, baseline: task.baseline,
+    preparation: ['git', 'worktree', 'add', ...(task.worktree.branch ? ['-b', task.worktree.branch] : ['--detach']),
+      task.worktree.path, task.baseline] };
+}
+
+function worker(state, task, expectedHead) {
+  if (!task.worktree || realpathSync(task.worktree.path) !== task.worktree.path ||
+    common(task.worktree.path) !== common(state.root) || !clean(task.worktree.path) ||
+    git(task.worktree.path, ['rev-parse', 'HEAD']) !== expectedHead) {
+    throw new Error('Worker checkout/commit does not match the assigned snapshot');
+  }
+  if (task.worktree.branch) {
+    if (git(task.worktree.path, ['symbolic-ref', '--short', 'HEAD']) !== task.worktree.branch) {
+      throw new Error('Worker branch changed');
+    }
+  } else if (git(task.worktree.path, ['rev-parse', '--abbrev-ref', 'HEAD']) !== 'HEAD') {
+    throw new Error('Read-only worker must use its detached snapshot');
+  }
+}
+
+export function prepareTask(state, key) {
+  if (state.status !== 'active') throw new Error('Swarm is not active');
+  const task = taskOf(state, key);
+  if (task.status !== 'reserved') throw new Error('Task is not reserved');
+  canonical(state); worker(state, task, task.baseline);
+  task.status = 'prepared';
+  return { taskId: task.id, request: state.models[task.role].request,
+    prompt: `Outcome: ${task.outcome}\nUse only checkout: ${task.worktree.path}\nBaseline: ${task.baseline}\n` +
+      `Read paths: ${task.readPaths.join(', ') || 'Only outcome-relevant authorized evidence'}\n` +
+      `Write paths: ${task.writePaths.join(', ') || 'None; read-only'}\n` +
+      `Checks: ${task.checks.join('; ') || 'Do not execute tests; controller owns validation'}\n` +
+      'No child agents, CLI sessions, push, PR publication, approval or merge. Return scoped commits/evidence, limitations and actual settings only if host-reported.' };
+}
+
+export function bindTask(state, key, receipt) {
+  const task = taskOf(state, key);
+  if (state.status !== 'active' || task.status !== 'prepared' || !object(receipt) ||
+    !text(receipt.agentId) || !text(receipt.source) ||
+    state.tasks.some((item) => item.agentId === receipt.agentId)) throw new Error('Invalid or duplicate native agent receipt');
+  task.agentId = receipt.agentId;
+  task.executionPending = true;
+  task.receiptSource = receipt.source;
+  task.reported = {
+    model: typeof receipt.model === 'string' ? receipt.model : null,
+    effort: typeof receipt.effort === 'string' ? receipt.effort : null,
+  };
+  const requested = state.models[task.role].request;
+  const mismatch = (task.reported.model && requested.model && task.reported.model !== requested.model) ||
+    (task.reported.effort && requested.reasoning_effort && task.reported.effort !== requested.reasoning_effort);
+  task.status = mismatch ? 'blocked' : 'running';
+  if (mismatch) task.blocker = 'Host-reported settings differ from the explicit request; do not silently substitute';
+  return { taskId: key, status: task.status, requested, reported: task.reported,
+    settingsVerified: Boolean(task.reported.model && task.reported.effort), agentId: task.agentId };
+}
+
+function commitsFor(state, task, commit) {
+  worker(state, task, commit);
+  git(task.worktree.path, ['merge-base', '--is-ancestor', task.baseline, commit]);
+  const rows = git(task.worktree.path, ['rev-list', '--reverse', '--parents', `${task.baseline}..${commit}`]);
+  const commits = rows ? rows.split('\n').map((line) => line.split(' ')) : [];
+  if (commits.length > 64 || commits.some((parts) => parts.length !== 2)) {
+    throw new Error('Worker returned rewritten/merged or oversized history');
+  }
+  for (const [key] of commits) {
+    const paths = git(task.worktree.path, ['diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', key]);
+    if (paths && paths.split('\n').some((path) => !task.writePaths.some((scope) => owns(scope, path)))) {
+      throw new Error('Worker commit exceeds owned write paths, including reverted/renamed changes');
+    }
+  }
+  return commits.map(([key]) => key);
+}
+
+export function returnTask(state, key, receipt) {
+  const task = taskOf(state, key);
+  if (!['running', 'blocked'].includes(task.status) || !object(receipt) ||
+    receipt.agentId !== task.agentId || !text(receipt.summary) ||
+    !['completed', 'failed', 'cancelled'].includes(receipt.status)) throw new Error('Invalid task completion receipt');
+  task.summary = receipt.summary;
+  task.executionPending = false;
+  if (receipt.status !== 'completed') {
+    task.status = receipt.status; return { taskId: key, status: task.status };
+  }
+  if (task.status === 'blocked') return { taskId: key, status: 'blocked', reason: task.blocker };
+  if (task.writePaths.length) {
+    if (!sha(receipt.commit)) throw new Error('Worker must return an actual commit');
+    task.commits = commitsFor(state, task, receipt.commit);
+    task.commit = receipt.commit;
+  } else {
+    worker(state, task, task.baseline);
+    task.commits = [];
+  }
+  task.status = 'returned';
+  return { taskId: key, status: task.status, commit: task.commit ?? null };
+}
+
+export function releaseReservation(state, key, receipt) {
+  const task = taskOf(state, key);
+  if (!['reserved', 'prepared'].includes(task.status) || task.agentId ||
+    !object(receipt) || receipt.status !== 'not_started' || !text(receipt.source)) {
+    throw new Error('Uncertain or running delivery cannot be released');
+  }
+  task.status = 'failed';
+  task.blocker = 'Native execution was confirmed not started; no automatic replay';
+  task.releaseSource = receipt.source;
+  return { taskId: key, status: task.status };
+}
+
+export function integrateTask(state, key, checkpoint = () => {}) {
+  const task = taskOf(state, key);
+  if (state.status !== 'active' || task.status !== 'returned') throw new Error('Task is not ready for integration');
+  canonical(state);
+  if (task.writePaths.length) task.commits = commitsFor(state, task, task.commit);
+  task.status = 'integrating';
+  task.integrationPending = true;
+  checkpoint();
+  if (task.commits.length) {
+    try { git(state.root, ['cherry-pick', ...task.commits]); }
+    catch {
+      task.status = 'blocked'; task.blocker = 'Integration failed; preserve the owned cherry-pick checkpoint for reconciliation';
+      return { taskId: key, status: task.status };
+    }
+  }
+  state.headSha = git(state.root, ['rev-parse', 'HEAD']);
+  task.status = 'integrated';
+  task.integrationPending = false;
+  task.integratedHead = state.headSha;
+  return { taskId: key, status: task.status, headSha: state.headSha };
+}
+
+export function reconcileIntegration(state, key, receipt) {
+  const task = taskOf(state, key);
+  if (state.status !== 'active' || task.status !== 'blocked' || !task.integrationPending ||
+    !object(receipt) || !sha(receipt.commit) || !text(receipt.summary) ||
+    git(state.root, ['symbolic-ref', '--short', 'HEAD']) !== state.branch ||
+    git(state.root, ['rev-parse', 'HEAD']) !== receipt.commit || !clean(state.root)) {
+    throw new Error('No matching clean owned integration checkpoint to reconcile');
+  }
+  git(state.root, ['merge-base', '--is-ancestor', state.headSha, receipt.commit]);
+  const history = git(state.root, ['rev-list', '--reverse', '--parents', `${state.headSha}..${receipt.commit}`]);
+  const rows = history ? history.split('\n').map((line) => line.split(' ')) : [];
+  if (!rows.length || rows.length > 64 || rows.some((parts) => parts.length !== 2)) {
+    throw new Error('Unexpected history in the integration checkpoint');
+  }
+  for (const [commit] of rows) {
+    const paths = git(state.root, ['diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', commit]);
+    if (paths && paths.split('\n').some((path) => !task.writePaths.some((scope) => owns(scope, path)))) {
+      throw new Error('Reconciled integration exceeds task ownership');
+    }
+  }
+  state.headSha = receipt.commit;
+  task.status = 'integrated'; task.integrationPending = false;
+  task.integratedHead = state.headSha; task.reconciliation = receipt.summary;
+  delete task.blocker;
+  return { taskId: key, status: task.status, headSha: state.headSha };
+}
+
+export function updateLedger(path, revision, change) {
+  const file = resolve(path), lock = `${file}.lock`;
+  const handle = openSync(lock, 'wx');
+  try {
+    const state = validateState(readJson(file));
+    if (state.revision !== revision) throw new Error('Stale ledger revision');
+    const owner = readJson(ownerPath(state.root, state.branch));
+    if (owner.runId !== state.runId || owner.ledger !== file) throw new Error('Canonical controller ownership changed');
+    const persist = () => { state.revision++; atomicWrite(file, state); };
+    const result = change(state, persist);
+    persist();
+    return { revision: state.revision, ...result };
+  } finally {
+    closeSync(handle); unlinkSync(lock);
+  }
+}
+
+export function statusOf(state) {
+  validateState(state);
+  return { runId: state.runId, revision: state.revision, status: state.status, headSha: state.headSha,
+    concurrency: state.config.maxConcurrency, active: state.tasks.filter(inFlight).length,
+    readyForValidation: state.tasks.every((task) => task.status === 'integrated'),
+    models: state.models, tasks: state.tasks.map((task) => ({
+      id: task.id, status: task.status, agentId: task.agentId, requested: state.models[task.role].request,
+      reported: task.reported, blocker: task.blocker ?? null,
+    })) };
+}
+
+function main() {
+  try {
+    const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+      plan: { type: 'string' }, catalog: { type: 'string' }, config: { type: 'string' },
+      receipt: { type: 'string' }, revision: { type: 'string' },
+    } });
+    const [command, file, task] = positionals;
+    if (command === 'init' && file && values.plan && values.catalog) {
+      const plan = readJson(values.plan);
+      const state = initLedger(file, plan, loadConfig(plan.root, { configFile: values.config }), readJson(values.catalog));
+      console.log(JSON.stringify(statusOf(state))); return;
+    }
+    if (command === 'status' && file) { console.log(JSON.stringify(statusOf(readJson(file)))); return; }
+    if (!file || !/^(?:0|[1-9]\d*)$/.test(values.revision ?? '')) throw new Error('A state path and exact --revision are required');
+    const result = updateLedger(file, Number(values.revision), (state, checkpoint) => {
+      if (command === 'claim') return claimTask(state, task);
+      if (command === 'prepare') return prepareTask(state, task);
+      if (command === 'bind' && values.receipt) return bindTask(state, task, readJson(values.receipt));
+      if (command === 'return' && values.receipt) return returnTask(state, task, readJson(values.receipt));
+      if (command === 'release' && values.receipt) return releaseReservation(state, task, readJson(values.receipt));
+      if (command === 'integrate') return integrateTask(state, task, checkpoint);
+      if (command === 'reconcile' && values.receipt) return reconcileIntegration(state, task, readJson(values.receipt));
+      if (command === 'pause') { state.status = 'paused'; return { status: state.status }; }
+      if (command === 'close') {
+        if (state.tasks.some(inFlight)) {
+          throw new Error('Native execution or integration is still unsettled');
+        }
+        state.status = 'closed';
+        checkpoint();
+        unlinkSync(ownerPath(state.root, state.branch));
+        return { status: state.status, readyForValidation: state.tasks.every((item) => item.status === 'integrated') };
+      }
+      throw new Error('Unknown command or missing receipt');
+    });
+    console.log(JSON.stringify(result));
+    if (result.status === 'blocked') process.exitCode = 1;
+  } catch (error) {
+    console.log(JSON.stringify({ status: 'blocked',
+      reason: error.code === 'EEXIST' ? 'Existing controller/reservation lock or path; reconcile rather than duplicate' :
+        error.message.startsWith('Command failed') ? 'Git operation failed; inspect the owned state without destructive cleanup' :
+          error.message }));
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
