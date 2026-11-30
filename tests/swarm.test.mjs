@@ -118,15 +118,21 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /Work there in place/);
   assert.match(result.prompt, /Do not commit, push/);
   assert.match(result.prompt, /never the full suite/);
-  assert.match(result.prompt, /at most 150 words/);
-  assert.ok(result.prompt.length < 1500);
+  assert.match(result.prompt, /each acceptance criterion with the test or command/);
+  assert.ok(result.prompt.length < 1700);
   const review = briefTask({ ...brief, role: 'review' }, mergeConfig(), catalog);
   assert.match(review.prompt, /Do not modify files/);
   assert.equal(briefTask(brief, mergeConfig({ roles: { implementation: { model: 'inherit' } } }), catalog)
     .costArbitrage, false);
   for (const invalid of [{ ...brief, role: 'coordinator' }, { ...brief, checkout: 'relative' },
-    { ...brief, protected: ['../escape'] }, { ...brief, extra: true }, { ...brief, id: 'Bad Id' }]) {
+    { ...brief, protected: ['../escape'] }, { ...brief, id: 'Bad Id' }]) {
     assert.throws(() => briefTask(invalid, mergeConfig(), catalog), /Invalid|brief/);
+  }
+  assert.throws(() => briefTask({ ...brief, readPaths: [] }, mergeConfig(), catalog), /unknown key\(s\) readPaths; allowed/);
+  for (const args of [[], ['--help']]) {
+    const help = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.equal(help.status, 0);
+    assert.match(JSON.parse(help.stdout).commands.brief, /--catalog/);
   }
   assert.throws(() => briefTask(brief, mergeConfig({ enabled: 'off' }), catalog), /disabled/);
   assert.equal(statusOf(value.state).active, 0);
