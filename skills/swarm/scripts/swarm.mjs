@@ -94,7 +94,7 @@ const briefKeys = ['id', 'role', 'checkout', 'outcome', 'acceptance', 'constrain
 const lines = (value, max) => value === undefined ? [] : Array.isArray(value) && value.length <= max &&
   value.every(text) ? value : null;
 
-export function briefTask(brief, config, catalog) {
+export function briefTask(brief, config, catalog, { repair } = {}) {
   if (object(brief)) {
     const unknown = Object.keys(brief).filter((key) => !briefKeys.includes(key));
     if (unknown.length) throw new Error(`Invalid delegation brief: unknown key(s) ${unknown.join(', ')}; allowed ${briefKeys.join(', ')}`);
@@ -104,6 +104,11 @@ export function briefTask(brief, config, catalog) {
     !isAbsolute(brief.checkout) || !existsSync(brief.checkout)) {
     throw new Error('Invalid delegation brief: needs slug id, outcome text and an existing absolute checkout');
   }
+  if (repair !== undefined && (typeof repair !== 'string' || !repair.trim())) {
+    throw new Error('Invalid delegation brief: repair findings must be non-empty text');
+  }
+  const findings = repair === undefined ? ''
+    : repair.replace(/\r\n/g, '\n').trim().split('\n').slice(0, 40).join('\n').slice(0, 4000);
   const role = brief.role ?? 'implementation';
   const fields = Object.fromEntries(['acceptance', 'constraints', 'checks', 'protected']
     .map((key) => [key, lines(brief[key], key === 'protected' ? 100 : 32)]));
@@ -120,20 +125,34 @@ export function briefTask(brief, config, catalog) {
   const prompt = `Scoped native worker: ${brief.id} (${role}).\n` +
     (writer ? `You own this whole change in checkout: ${checkout}. Work there in place.\n`
       : `Read-only investigation in checkout: ${checkout}. Do not modify files.\n`) +
-    `Outcome: ${brief.outcome}\n` + list('Acceptance', fields.acceptance) +
+    `Outcome: ${brief.outcome}\n` +
+    (findings ? 'Repair pass: a previous attempt left the findings below. Fix them within the same outcome ' +
+      `without widening scope.\nFindings:\n${findings}\n` : '') +
+    list('Acceptance', fields.acceptance) +
     list('Constraints', fields.constraints) + list('Protected (do not modify)', fields.protected) +
     list('Focused checks', fields.checks, 'run the narrowest relevant existing tests') +
     (writer ? 'Map the affected code, callers and existing tests yourself, then make one coherent edit batch ' +
-      'following repository conventions and instructions; finish the change, do not stop at a plan. '
+      'following repository conventions and instructions; finish the change, do not stop at a plan. ' +
+      'Before returning, review your complete diff as a strict reviewer (correctness; security such as paths, ' +
+      'links and malformed input; compatibility; docs; missed consumers), fix what you find with focused tests, ' +
+      'and confirm git status shows nothing under protected paths. '
       : 'Investigate only what the outcome needs. ') +
+    'Constraints and protected paths are binding: never work around them (for example, with a tool that ' +
+    'rewrites a protected directory as a side effect); if one blocks the outcome, report it instead. ' +
     'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
     'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
     (writer ? 'Return at most 200 words: files changed; each acceptance criterion with the test or command ' +
       'that evidences it; checks run with exit codes; unresolved risks. '
       : 'Return at most 250 words of findings with file references and confidence. ') +
     'Actual model/effort are unknown unless the host reports them.';
-  return { route: 'delegate', taskId: brief.id, role, request: selection.request,
-    selection: selection.selection, costArbitrage: Boolean(selection.request.model), prompt };
+  const controller = writer
+    ? 'Pass request and prompt unchanged to one synchronous task; its return is final, do not poll. ' +
+      'Then run the final gate and git diff --stat. Accept when the gate passes and the return covers every ' +
+      'acceptance criterion. For a failure or specific concern, rerun brief with --repair <findings file> once. ' +
+      'Do not read source or edit delegated files yourself.'
+    : 'Pass request and prompt unchanged to one synchronous task; use its findings without rereading sources.';
+  return { route: 'delegate', taskId: brief.id, role, repair: Boolean(findings), request: selection.request,
+    selection: selection.selection, costArbitrage: Boolean(selection.request.model), prompt, controller };
 }
 
 function ownerPath(root, branch) {
@@ -532,7 +551,7 @@ export function statusOf(state) {
 const usage = {
   status: 'usage',
   commands: {
-    brief: 'brief <brief.json> --catalog <models.json> [--config <override.json>]  -> one-owner {request, prompt}; no ledger',
+    brief: 'brief <brief.json> --catalog <models.json> [--repair <findings.txt>] [--config <override.json>]  -> one-owner {request, prompt, controller}; no ledger',
     route: 'route <plan.json> [--config <override.json>]  -> delegate | split | direct',
     init: 'init <state.json> --plan <plan.json> --catalog <models.json> [--config <override.json>]',
     dispatch: 'dispatch <state.json> --revision N  -> prepared split requests',
@@ -552,7 +571,7 @@ function main() {
     const { values, positionals } = parseArgs({ allowPositionals: true, options: {
       plan: { type: 'string' }, catalog: { type: 'string' }, config: { type: 'string' },
       receipt: { type: 'string' }, receipts: { type: 'string' }, revision: { type: 'string' },
-      close: { type: 'boolean' }, verbose: { type: 'boolean' },
+      close: { type: 'boolean' }, verbose: { type: 'boolean' }, repair: { type: 'string' },
     } });
     const [command, file, task] = positionals;
     if (command === 'route' && file) {
@@ -562,7 +581,8 @@ function main() {
     if (command === 'brief' && file && values.catalog) {
       const brief = readJson(file);
       console.log(JSON.stringify(briefTask(brief, loadConfig(brief.checkout, { configFile: values.config }),
-        readJson(values.catalog)))); return;
+        readJson(values.catalog), { repair: values.repair === undefined ? undefined
+          : readFileSync(values.repair, 'utf8') }))); return;
     }
     if (command === 'init' && file && values.plan && values.catalog) {
       const plan = readJson(values.plan);

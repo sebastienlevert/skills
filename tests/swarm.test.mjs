@@ -119,7 +119,17 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /Do not commit, push/);
   assert.match(result.prompt, /never the full suite/);
   assert.match(result.prompt, /each acceptance criterion with the test or command/);
-  assert.ok(result.prompt.length < 1700);
+  assert.match(result.prompt, /review your complete diff as a strict reviewer/);
+  assert.match(result.prompt, /nothing under protected paths[\s\S]*binding: never work around them/);
+  assert.doesNotMatch(result.prompt, /Repair pass/);
+  assert.match(result.controller, /do not poll[\s\S]*--repair[\s\S]*Do not read source or edit/);
+  assert.ok(result.prompt.length < 2000);
+  const repair = briefTask(brief, mergeConfig(), catalog,
+    { repair: Array.from({ length: 50 }, (_, index) => `finding ${index + 1}`).join('\r\n') });
+  assert.equal(repair.repair, true);
+  assert.match(repair.prompt, /Repair pass[\s\S]*finding 40\n/);
+  assert.doesNotMatch(repair.prompt, /finding 41/);
+  assert.throws(() => briefTask(brief, mergeConfig(), catalog, { repair: '  ' }), /repair findings/);
   const review = briefTask({ ...brief, role: 'review' }, mergeConfig(), catalog);
   assert.match(review.prompt, /Do not modify files/);
   assert.equal(briefTask(brief, mergeConfig({ roles: { implementation: { model: 'inherit' } } }), catalog)
@@ -145,6 +155,12 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
     '--catalog', join(value.directory, 'catalog.json')], { encoding: 'utf8' });
   assert.equal(cli.status, 0, cli.stdout);
   assert.equal(JSON.parse(cli.stdout).request.model, 'gpt-6.1-luna');
+  writeFileSync(join(value.directory, 'findings.txt'), 'gate: hard-linked target accepted\n');
+  const repairCli = spawnSync(process.execPath, [script, 'brief', join(value.directory, 'brief.json'),
+    '--catalog', join(value.directory, 'catalog.json'), '--repair', join(value.directory, 'findings.txt')],
+  { encoding: 'utf8' });
+  assert.equal(repairCli.status, 0, repairCli.stdout);
+  assert.match(JSON.parse(repairCli.stdout).prompt, /Findings:\ngate: hard-linked target accepted/);
 });
 
 test('one batched settle binds, returns and serially integrates parallel writers, then closes', (t) => {

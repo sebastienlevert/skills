@@ -40,8 +40,8 @@ commit and delivery. **When you delegate, the worker performs sections 3 and 4
 and stages 1-2 of section 5** (scoping, test plan, edits, focused checks and
 functional verification): go from section 2 straight to the brief without
 reading source, tests or the test-plan skill. Then resume at stage 3 of section
-5 under the swarm controller budget, which replaces the complete-diff read: final
-gate first, then the diff stat and at most three risky hunks. Do not
+5 under the swarm controller budget, which replaces the complete-diff read: the
+final gate and the diff stat, with any concern sent to a repair worker. Do not
 add a planning lead because settings are unreported; workers do not start
 nested swarms or publish.
 
