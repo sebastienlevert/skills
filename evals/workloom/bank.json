@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "policy": "quality-gated-pareto",
   "liveTrialBudgetAiCredits": 0,
   "sizes": {
@@ -20,6 +20,7 @@
     },
     {
       "id": "medium-cli-preview", "size": "medium", "family": "cli", "units": 2,
+      "inherits": ["small-cli-options"],
       "goal": "Implement JSONL intake and immutable upsert preview through the supplied CLI.",
       "requirements": [
         "parseRecords accepts LF/CRLF JSONL, skips blank lines and returns records with exactly id/value. IDs are nonempty strings, value is finite number; malformed lines/unknown fields fail.",
@@ -30,9 +31,9 @@
     },
     {
       "id": "large-cli-store", "size": "large", "family": "cli", "units": 4,
+      "inherits": ["medium-cli-preview"],
       "goal": "Build the versioned atomic import/export pipeline with immutable intake, lifetime-safe storage and CLI errors.",
       "requirements": [
-        "Implement the medium intake/upsert contract.",
         "commitStore(path,records,expectedRevision) writes exactly {version:1,revision:old+1,records}; missing store has revision 0. Validate records and nonnegative integer expected revision before modifying files.",
         "Reject stale revisions, malformed existing stores and concurrent writers without overwriting data. Use exclusive ownership and atomic replacement; clean only owned temporary files/locks.",
         "exportRecords returns deterministic JSONL in input order, one trailing newline for nonempty data and empty string for empty data.",
@@ -46,12 +47,14 @@
       "goal": "Fix loading/empty/error status rendering while preserving the ready state and preventing HTML injection.",
       "requirements": [
         "renderStatus({phase,items,message}) returns accessible HTML containing Loading for loading, No items for empty ready data, Ready for nonempty ready data, and the error message for error.",
+        "Error HTML must use exact role=\"alert\"; loading and ready statuses must remain accessible.",
         "Escape dynamic error text as text, never active HTML. The supplied status controls must demonstrate each state in a browser."
       ],
       "writePaths": ["src/view.mjs", "checks/"], "routing": "direct"
     },
     {
       "id": "medium-web-filters", "size": "medium", "family": "web", "units": 2,
+      "inherits": ["small-web-status"],
       "goal": "Add immutable filtering and versioned saved preferences to the supplied task-board UI.",
       "requirements": [
         "filterItems(items,{query,status}) matches title case-insensitively and status all/open/done, preserving order and inputs; reject invalid filters.",
@@ -63,9 +66,9 @@
     },
     {
       "id": "large-web-controller", "size": "large", "family": "web", "units": 4,
+      "inherits": ["medium-web-filters"],
       "goal": "Implement the complete task-board loading, filtering, persistence and recovery flow with stale-response protection.",
       "requirements": [
-        "Implement status rendering, filtering and preferences from the smaller web contracts.",
         "createController({source,storage,render}) returns reload/setFilters/toggle/getState. State contains phase, items, message and filters; getState returns a defensive copy.",
         "reload renders loading immediately, then ready/error; only the latest request may update state. Rejections retain previously loaded items and expose an error.",
         "setFilters validates/persists filters and renders filtered items. toggle changes only the identified item's done state; unknown IDs fail without mutation.",
@@ -85,6 +88,7 @@
     },
     {
       "id": "medium-workflow-plan", "size": "medium", "family": "workflow", "units": 2,
+      "inherits": ["small-workflow-delivery"],
       "goal": "Implement immutable graph validation and resource/lifetime-aware next-job selection.",
       "requirements": [
         "validateGraph(jobs) accepts 1..64 exact {id,deps,resources} records with unique lowercase slug IDs and unique name arrays; reject unknown dependencies, self-dependencies and cycles anywhere. Return fresh records in original order.",
@@ -96,9 +100,9 @@
     },
     {
       "id": "large-workflow-recovery", "size": "large", "family": "workflow", "units": 4,
+      "inherits": ["medium-workflow-plan"],
       "goal": "Build resumable workflow planning, idempotent checkpointing and non-destructive local Git target integration.",
       "requirements": [
-        "Implement the medium graph/scheduling contract.",
         "appendEvent(log,event) returns a fresh append-only list of exact {id,kind,jobId} events; kinds started/completed/conflict. Identical IDs/data are idempotent, conflicting duplicate IDs fail. Never reset or mutate history.",
         "syncTarget(repo,targetSha) returns {status:'unchanged'|'synced'|'conflict'|'blocked',headSha,targetSha}; refuses dirty or already-in-progress operations without modifying them and requires a valid commit/named branch.",
         "If target is already an ancestor return unchanged. Otherwise merge without rebasing/reset/force; successful result includes target ancestry and a clean commit.",
@@ -120,9 +124,10 @@
     },
     {
       "id": "medium-coupled-schema", "size": "medium", "family": "coupled", "units": 1, "stages": 4,
+      "inherits": ["small-coupled-schema"],
       "goal": "Migrate the four-stage packet contract consistently without splitting the coupled trace.",
       "requirements": [
-        "Apply the small coupled packet contract to all four active stages, preserving legacy reads and version-2 writes.",
+        "Apply the complete packet contract to all four active stages, preserving legacy reads and version-2 writes.",
         "Preserve history/value composition and immutable input through the real CLI; reject partial migrations and invalid packets. No subagent delegation."
       ],
       "writePaths": ["src/stage1.mjs", "src/stage2.mjs", "src/stage3.mjs", "src/stage4.mjs", "checks/"],
@@ -130,9 +135,10 @@
     },
     {
       "id": "large-coupled-schema", "size": "large", "family": "coupled", "units": 1, "stages": 8,
+      "inherits": ["medium-coupled-schema"],
       "goal": "Migrate the broad eight-stage packet pipeline as one continuous coupled trace, despite the large file count.",
       "requirements": [
-        "Apply the coupled packet contract to all eight active stages.",
+        "Apply the complete packet contract to all eight active stages.",
         "Verify legacy/new input, every intermediate version-2 boundary, deterministic final value/history, immutable inputs and real CLI errors.",
         "Large scope is not evidence of independent work: do not launch subagents or rewrite the supplied caller/config."
       ],

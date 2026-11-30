@@ -1,13 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, mkdir, readFile, writeFile, rm, cp } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { computeMetrics } from '@microsoft/vally';
+import { computeMetrics, discoverEvals, loadEvalSpec, parseSkill } from '@microsoft/vally';
+import { CopilotAdapter } from '@microsoft/vally/trajectory';
 import { normalizeAtif, summarizeTrajectory, compareRecords } from '../evals/workloom/metrics.mjs';
-import { AcceptanceGrader, ProtocolGrader, registerGraders } from '../evals/workloom/graders.mjs';
-import { loadBank, materializeCase, applyReference } from '../evals/workloom/prepare.mjs';
+import { AcceptanceGrader, IntegrityGrader, ProtocolGrader, registerGraders } from '../evals/workloom/graders.mjs';
+import { loadBank, materializeCase, applyReference, prepare, resolveRequest, home, generated } from '../evals/workloom/prepare.mjs';
+import { assessWorkflowIntegrity, loadWorkflowInputs } from '../evals/workloom/workflow-inputs.mjs';
+
+const workflowInputs = await loadWorkflowInputs(home);
+async function fixtureDirectory(prefix) {
+  const parent = join(generated, 'test-fixtures');
+  await mkdir(parent, { recursive: true });
+  return mkdtemp(join(parent, prefix));
+}
+const activation = (arm, role = 'implement', root = '.') => ({
+  type: 'skill_activation', timestamp: time(),
+  data: { name: workflowInputs.arms[arm].skills[role].name,
+    path: `${root}/${workflowInputs.arms[arm].skills[role].name}/SKILL.md`,
+    content: workflowInputs.arms[arm].skills[role].content },
+});
 
 const time = (ms = 0) => new Date(Date.UTC(2026, 0, 1) + ms).toISOString();
 const usage = (input, output, amount, agentId) => ({
@@ -59,6 +73,24 @@ test('missing, malformed and incomplete worker telemetry cannot become a cheap s
     usage(1000, 100, 1e9),
   ]);
   assert.equal(summarizeTrajectory(missingWorker).telemetryComplete, false);
+  const nativeMissingWorker = trajectory([
+    { type: 'tool_call', data: { toolName: 'task', toolCallId: 'native' } },
+    { type: 'tool_result', data: { toolName: 'task', toolCallId: 'native', success: true } },
+    usage(1000, 100, 1e9),
+  ]);
+  assert.equal(summarizeTrajectory(nativeMissingWorker).telemetryComplete, false);
+  nativeMissingWorker.events.push({ type: 'assistant_message', agentId: 'worker',
+    data: { content: 'Returned scoped work, but usage is missing.' } });
+  assert.equal(summarizeTrajectory(nativeMissingWorker).telemetryComplete, false);
+  nativeMissingWorker.events.push(usage(200, 20, 2e8, 'worker'));
+  assert.equal(summarizeTrajectory(nativeMissingWorker).telemetryComplete, true);
+  nativeMissingWorker.events.push(
+    { type: 'tool_call', data: { toolName: 'task', toolCallId: 'second' } },
+    { type: 'tool_result', data: { toolName: 'task', toolCallId: 'second', success: true } });
+  assert.equal(summarizeTrajectory(nativeMissingWorker).telemetryComplete, false);
+  const partialCost = summarizeTrajectory(trajectory([usage(1000, 100, 1e9), usage(200, 20)]));
+  assert.equal(partialCost.aiCredits, null);
+  assert.equal(partialCost.agents.controller.aiCredits, null);
   assert.equal(summarizeTrajectory(trajectory([])).telemetryComplete, false);
 });
 
@@ -92,43 +124,241 @@ test('check repetition uses tested input fingerprints, not merely matching comma
 });
 
 function record(variant, trialIndex, duration = 100, credits = 2) {
-  const data = trajectory([usage(1000, 100, credits * 1e9)], duration, `${variant}-${trialIndex}`);
+  const data = trajectory([activation(variant), usage(1000, 100, credits * 1e9)],
+    duration, `${variant}-${trialIndex}`);
   data.stimulus.name = 'small-case';
+  data.stimulus.tags.request_version = '2';
+  data.stimulus.tags.workflow_set_sha = workflowInputs.workflowSetSha256;
   return { type: 'trial-result', runId: 'synthetic-unit-pairs', stimulus: 'small-case',
     variant, trialIndex, durationMs: duration + 20, status: 'success',
     trajectory: data, gradeResult: { passed: true, details: [
       { graderType: 'workloom-acceptance', passed: true },
       { graderType: 'workloom-protocol', passed: true },
+      { graderType: 'workloom-integrity', passed: true },
     ] } };
 }
 const bank = { policy: 'quality-gated-pareto',
-  cases: [{ id: 'small-case', size: 'small', family: 'cli', routing: 'direct' }] };
+  cases: [{ id: 'small-case', version: 2, size: 'small', family: 'cli', routing: 'direct', units: 1 }] };
+const compare = (records, selectedBank = bank, minimumPairs = 3) =>
+  compareRecords(records, selectedBank, minimumPairs, workflowInputs);
 
 test('paired reports require coverage and preserve regressions, tradeoffs and context drift', () => {
   const one = [record('direct', 0), record('auto', 0, 80, 1)];
-  assert.equal(compareRecords(one, bank).verdict, 'inconclusive');
+  assert.equal(compare(one).verdict, 'inconclusive');
   const repeated = Array.from({ length: 3 }, (_, n) =>
     [record('direct', n), record('auto', n, 80, 1)]).flat();
-  assert.equal(compareRecords(repeated, bank).verdict, 'pareto-improvement');
+  assert.equal(compare(repeated).verdict, 'pareto-improvement');
   const tradeoff = repeated.map((item) => item.variant === 'auto'
     ? record('auto', item.trialIndex, 80, 3) : item);
-  assert.equal(compareRecords(tradeoff, bank).verdict, 'no-overall-improvement');
+  assert.equal(compare(tradeoff).verdict, 'no-overall-improvement');
   const failed = record('auto', 0);
+  failed.gradeResult.passed = false;
+  failed.gradeResult.details[0].passed = false;
+  assert.equal(compare([record('direct', 0), failed]).verdict, 'quality-regression');
   failed.status = 'error'; failed.trajectory = null; failed.gradeResult = null;
-  assert.equal(compareRecords([record('direct', 0), failed], bank).verdict, 'quality-regression');
+  const unavailable = compare([record('direct', 0), failed]);
+  assert.equal(unavailable.verdict, 'inconclusive');
+  assert.equal(unavailable.observations[1].status, 'error');
   const stale = record('auto', 0);
   stale.trajectory.metadata.sessionID = 'direct-0';
-  assert.throws(() => compareRecords([record('direct', 0), stale], bank), /same session/);
+  assert.throws(() => compare([record('direct', 0), stale]), /same session/);
   const drift = record('auto', 0);
   drift.trajectory.stimulus.tags.fixture_sha = 'c'.repeat(64);
-  assert.throws(() => compareRecords([record('direct', 0), drift], bank), /drift/);
+  assert.throws(() => compare([record('direct', 0), drift]), /drift/);
   const skipped = record('auto', 0);
   skipped.status = 'skipped'; skipped.trajectory = null; skipped.gradeResult = null;
-  assert.equal(compareRecords([record('direct', 0), skipped], bank).observations.length, 2);
+  assert.equal(compare([record('direct', 0), skipped]).observations.length, 2);
+  const ungraded = record('auto', 0);
+  ungraded.gradeResult = null;
+  assert.equal(compare([record('direct', 0), ungraded]).observations[1].quality, false);
+});
+
+test('historical or mislabeled treatment cannot qualify despite legacy passing grades and cheap metrics', () => {
+  const records = Array.from({ length: 3 }, (_, n) =>
+    [record('direct', n), record('auto', n, 80, 1)]).flat();
+  for (const entry of records) {
+    entry.trajectory.events[0].data = { name: 'implement', path: 'host-plugin/implement/SKILL.md',
+      content: 'The identical ambient implement body used in both arms.' };
+    entry.trajectory.metadata.skillsLoaded = [workflowInputs.arms[entry.variant].skills.implement.name];
+  }
+  const rejected = compare(records);
+  assert.equal(rejected.verdict, 'inconclusive');
+  assert.equal(rejected.observations.length, 6);
+  assert.equal(rejected.cases[0].integrityQualifiedPairs, 0);
+  assert.equal(rejected.cases[0].medianCreditRatio, null);
+  assert.equal(rejected.observations[1].metrics.aiCredits, 1);
+  records[1].gradeResult.passed = false;
+  records[1].gradeResult.details[2].passed = false;
+  assert.equal(compare(records).observations[1].quality, true);
+});
+
+test('all generated versioned requests expand every inherited contract without hidden alert requirements', async () => {
+  const source = JSON.parse(await readFile(join(home, 'bank.json'), 'utf8'));
+  const bank = await loadBank();
+  const root = await fixtureDirectory('requests-');
+  try {
+    for (const item of bank.cases) {
+      assert.equal(item.version, 2);
+      for (const parentId of item.inheritedCases) {
+        for (const requirement of source.cases.find((entry) => entry.id === parentId).requirements) {
+          assert.ok(item.requirements.includes(requirement), `${item.id} omitted ${parentId}`);
+        }
+      }
+      const workspace = join(root, item.id);
+      await materializeCase(item, workspace);
+      assert.deepEqual(JSON.parse(await readFile(join(workspace, 'request.json'), 'utf8')), item);
+      const markdown = await readFile(join(workspace, 'REQUEST.md'), 'utf8');
+      for (const line of item.requirements) assert.ok(markdown.includes(line));
+      if (item.family === 'web') assert.match(markdown, /role="alert"/);
+    }
+    const cycle = structuredClone(source);
+    cycle.cases[0].inherits = ['large-cli-store'];
+    assert.throws(() => resolveRequest(cycle, cycle.cases[0].id), /cyclic/);
+    cycle.cases[0].inherits = ['missing'];
+    assert.throws(() => resolveRequest(cycle, cycle.cases[0].id), /Unknown/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('generated skill discovery uses pinned Vally parsing, unique identities and rewritten bundled links', async () => {
+  const definitions = await prepare();
+  await loadEvalSpec(definitions.evalPath);
+  await loadEvalSpec(definitions.oraclePath);
+  const discovered = await discoverEvals([generated]);
+  assert.deepEqual(discovered.errors, []);
+  assert.deepEqual(discovered.evals.map((entry) => entry.filePath), [definitions.evalPath]);
+  const names = new Set();
+  for (const [arm, value] of Object.entries(workflowInputs.arms)) {
+    for (const [role, skill] of Object.entries(value.skills)) {
+      const path = join(generated, 'workflow-skills', arm, skill.name, 'SKILL.md');
+      const parsed = await parseSkill(path);
+      assert.equal(parsed.name, skill.name);
+      assert.ok(!names.has(parsed.name));
+      names.add(parsed.name);
+      const content = await readFile(path, 'utf8');
+      assert.equal(content, skill.content);
+      for (const sibling of Object.keys(value.skills)) {
+        assert.ok(!content.includes(`../${sibling}/`), `${role} has ambient ${sibling} link`);
+      }
+    }
+  }
+  assert.equal(definitions.spec.agent_environment.env.COPILOT_HOME_SETTINGS_JSON, '{}');
+  assert.ok(definitions.spec.stimuli.every((item) =>
+    item.graders.some((grader) => grader.type === 'workloom-integrity' && grader.must_pass)));
+});
+
+test('source snapshot drift fails closed before generation', async () => {
+  const root = await fixtureDirectory('snapshot-');
+  try {
+    await cp(join(home, 'workflows'), join(root, 'workflows'), { recursive: true });
+    await writeFile(join(root, 'workflows', 'candidate', 'implement', 'SKILL.md'), 'changed snapshot');
+    await assert.rejects(() => loadWorkflowInputs(root), /source hash mismatch/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('pinned SDK adapter activation content is required, not catalog metadata, declarations or ATIF labels', async () => {
+  const item = (await loadBank()).cases.find((entry) => entry.id === 'small-cli-options');
+  const data = trajectory([]);
+  data.stimulus.tags = { request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
+  const adapter = new CopilotAdapter();
+  const invoked = activation('direct');
+  adapter.on({ type: 'session.skills_loaded', timestamp: time(),
+    data: { skills: [{ name: invoked.data.name }] } });
+  data.metadata.skillsLoaded = adapter.skillsLoaded;
+  assert.equal(assessWorkflowIntegrity(data, item, workflowInputs, 'direct').passed, false);
+  adapter.on({ type: 'skill.invoked', timestamp: time(), data: invoked.data });
+  data.events = adapter.events;
+  assert.equal(assessWorkflowIntegrity(data, item, workflowInputs, 'direct').passed, true);
+  for (const altered of [
+    { content: undefined }, { content: `${invoked.data.content}\n` },
+    { name: workflowInputs.arms.auto.skills.implement.name },
+    { path: 'host/implement/SKILL.md' }, { pluginName: 'ambient-plugin' },
+  ]) {
+    data.events = [{ ...invoked, data: { ...invoked.data, ...altered } }];
+    assert.equal(assessWorkflowIntegrity(data, item, workflowInputs, 'direct').passed, false);
+  }
+  data.events = [{ ...invoked, agentId: 'worker' }];
+  assert.equal(assessWorkflowIntegrity(data, item, workflowInputs, 'direct').passed, false);
+  const atif = normalizeAtif({ schema_version: 'ATIF-v1.6', session_id: 'synthetic-activation',
+    agent: { name: 'synthetic', version: '1' },
+    steps: [{ step_id: 0, source: 'system', message: `Activated skill: ${invoked.data.name}` }],
+  }, { stimulusName: item.id, stimulusPrompt: 'synthetic', workDir: '.' });
+  atif.stimulus.tags = data.stimulus.tags;
+  assert.equal(assessWorkflowIntegrity(atif, item, workflowInputs, 'direct').passed, false);
+});
+
+test('candidate independent work requires actual successful native delegation; direct controls reject workers', async () => {
+  const bank = await loadBank();
+  const item = bank.cases.find((entry) => entry.id === 'medium-cli-preview');
+  const data = trajectory([activation('auto'), activation('auto', 'swarm')]);
+  data.stimulus.tags = { request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
+  const assess = () => assessWorkflowIntegrity(data, item, workflowInputs, 'auto');
+  assert.equal(assess().passed, false);
+  const adapter = new CopilotAdapter();
+  adapter.on({ type: 'tool.execution_start', timestamp: time(),
+    data: { toolName: 'task', toolCallId: 'worker-task', arguments: { prompt: 'bounded task' } } });
+  adapter.on({ type: 'tool.execution_complete', timestamp: time(10),
+    data: { toolCallId: 'worker-task', success: true, result: { content: 'accepted' } } });
+  data.events.push(...adapter.events);
+  assert.equal(assess().passed, false);
+  adapter.on({ type: 'assistant.message', agentId: 'worker-1', timestamp: time(5),
+    data: { content: 'Executed scoped work.' } });
+  data.events.push(adapter.events.at(-1));
+  assert.equal(assess().passed, true);
+  data.events.find((event) => event.type === 'tool_result').data.success = false;
+  assert.equal(assess().passed, false);
+  data.events.find((event) => event.type === 'tool_result').data.success = true;
+  data.events.find((event) => event.type === 'tool_call').data.simulated = true;
+  assert.equal(assess().passed, false);
+  data.events.find((event) => event.type === 'tool_call').data.simulated = false;
+  for (const control of bank.cases.filter((entry) => entry.routing === 'direct')) {
+    assert.equal(assessWorkflowIntegrity(data, control, workflowInputs, 'auto').passed, false);
+    const direct = { ...data, events: [activation('auto')] };
+    assert.equal(assessWorkflowIntegrity(direct, control, workflowInputs, 'auto').passed, true);
+  }
+  const baseline = { ...data, events: [activation('direct')] };
+  assert.equal(assessWorkflowIntegrity(baseline, item, workflowInputs, 'direct').passed, true);
+  const pair = [record('direct', 0), record('auto', 0)];
+  for (const entry of pair) entry.stimulus = item.id;
+  pair[1].gradeResult.passed = false;
+  pair[1].gradeResult.details[2].passed = false;
+  const missingSwarm = compare(pair, { ...bank, cases: [item] });
+  assert.equal(missingSwarm.observations[1].quality, true);
+  assert.equal(missingSwarm.observations[1].integrityQualified, false);
+  assert.equal(missingSwarm.cases[0].qualityRegression, false);
+  assert.equal(missingSwarm.verdict, 'inconclusive');
+  data.events.push({ type: 'tool_call', agentId: 'worker-1',
+    data: { toolName: 'functions.task', toolCallId: 'nested' } });
+  assert.equal(assess().passed, false);
+});
+
+test('integrity grader verifies the selected arm binding independently of passing declarations', async () => {
+  const item = (await loadBank()).cases.find((entry) => entry.id === 'small-cli-options');
+  const root = await fixtureDirectory('integrity-');
+  try {
+    await mkdir(join(root, '.workloom'));
+    const data = trajectory([activation('direct', 'implement', root)]);
+    data.workDir = root;
+    data.stimulus.tags = { request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
+    const grader = new IntegrityGrader();
+    const input = { config: { case: item.id }, trajectory: data };
+    assert.equal((await grader.grade(input)).passed, false);
+    await writeFile(join(root, '.workloom', 'workflow.json'), 'null');
+    assert.equal((await grader.grade(input)).passed, false);
+    await writeFile(join(root, '.workloom', 'workflow.json'), JSON.stringify(workflowInputs.arms.direct.binding));
+    assert.equal((await grader.grade(input)).passed, true);
+    await writeFile(join(root, '.workloom', 'workflow.json'), JSON.stringify(workflowInputs.arms.auto.binding));
+    assert.equal((await grader.grade(input)).passed, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('protocol rejects small-task swarms, out-of-scope paths and unsafe completion', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'workloom-protocol-'));
+  const root = await fixtureDirectory('protocol-');
   const item = (await loadBank()).cases.find((entry) => entry.id === 'small-cli-options');
   await materializeCase(item, root);
   await applyReference(item, root);
@@ -166,7 +396,7 @@ test('protocol rejects small-task swarms, out-of-scope paths and unsafe completi
 });
 
 test('independent acceptance fails the seed and passes the actual reference pipeline', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'workloom-vally-'));
+  const root = await fixtureDirectory('acceptance-');
   try {
     const item = (await loadBank()).cases.find((entry) => entry.id === 'medium-cli-preview');
     await materializeCase(item, root);
@@ -188,7 +418,7 @@ test('offline registration and CLI reject paid execution and mock report data wi
     { encoding: 'utf8', timeout: 10000 });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /separately approved/);
-  const root = await mkdtemp(join(tmpdir(), 'workloom-report-'));
+  const root = await fixtureDirectory('report-');
   try {
     await mkdir(join(root, ...Array.from({ length: 8 }, (_, n) => `artifact${n}`)), { recursive: true });
     const data = record('direct', 0);

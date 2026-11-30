@@ -1,14 +1,20 @@
 {
-  "version": 1,
+  "version": 2,
+  "requestVersion": 2,
+  "transformationVersion": 1,
   "baseline": {
     "repository": "sebastienlevert/skills",
     "revision": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
+    "sourceTreeSha256": "8b86d9053a8d7faf0f905ef3fc0b6ea1cc414d2364c7f737f9d0a142e1d1056f",
     "skills": ["implement", "test-plan"]
   },
   "candidate": {
     "repository": "sebastienlevert/skills",
-    "revision": "33c2ad76180d6ebdd7d4f59818389a15965d448d",
+    "revision": "047d24450b5feead07f9b8f75a84d970f2818f2b",
+    "commitTree": "3ff76292c553fc00e9cce4ce889898079cf53e6a",
+    "sourceTreeSha256": "1e1ff7b3511e36bf191932071749f1e9860b1312082ebf055b2f7b0141f02ff4",
     "skills": ["implement", "test-plan", "swarm"]
   },
-  "note": "Frozen public task inputs, not a live agent evaluation. Update both provenance and files together for a new comparison."
+  "sourceHashFormat": "SHA-256 of sorted /relative/path + NUL + canonical LF UTF-8 Git content, recursively. Candidate files verified from git show at the exact owner-supplied revision/tree; baseline content is unchanged.",
+  "note": "Request bank v2 and namespaced transformation v1 accompany the final candidate snapshot refresh. The 24 v1 trials selected identical ambient implement content without delegation and are invalid treatment evidence; preserve their artifacts, never relabel or pool them with v2. Product tests are owner-reported, not live benchmark evidence."
 }

@@ -1,4 +1,5 @@
 import { computeMetrics, fromAtif, validateAtifTrajectory } from '@microsoft/vally';
+import { assessWorkflowIntegrity, isTaskCall } from './workflow-inputs.mjs';
 
 const count = (value) => Number.isSafeInteger(value) && value >= 0;
 const key = (event) => event.agentId == null ? 'controller' : `subagent:${event.agentId}`;
@@ -65,12 +66,18 @@ export function summarizeTrajectory(trajectory, checks = checkReceipts(trajector
   for (const id of new Set(events.map(key))) {
     const scoped = events.filter((event) => key(event) === id);
     const values = computeMetrics(scoped);
+    const scopedUsage = scoped.filter((event) => event.type === 'token_usage');
+    const validUsage = scopedUsage.length > 0 && scopedUsage.every((event) =>
+      count(event.data?.inputTokens) && count(event.data?.outputTokens) &&
+      typeof event.data?.model === 'string' && event.data.model);
+    const validCost = validUsage && scopedUsage.every((event) => cost(event.data.cost)) &&
+      !scoped.some((event) => event.type === 'cost_unavailable');
     agents[id] = {
-      inputTokens: values.tokenUsage.inputTokens,
-      outputTokens: values.tokenUsage.outputTokens,
+      inputTokens: validUsage ? values.tokenUsage.inputTokens : null,
+      outputTokens: validUsage ? values.tokenUsage.outputTokens : null,
       inferenceCalls: values.tokenUsage.callCount,
       toolCalls: values.toolCallCount,
-      aiCredits: values.tokenUsage.cost ? values.tokenUsage.cost.amount / 1e9 : null,
+      aiCredits: validCost && values.tokenUsage.cost ? values.tokenUsage.cost.amount / 1e9 : null,
       models: Object.keys(values.tokenUsage.byModel),
     };
   }
@@ -79,8 +86,11 @@ export function summarizeTrajectory(trajectory, checks = checkReceipts(trajector
   const aiCredits = hasCost ? computed.tokenUsage.cost.amount / 1e9 : null;
   const launched = new Set(events.filter((event) => event.type === 'tool_call')
     .flatMap((event) => event.data?.launchedAgentIds ?? []));
+  for (const event of events) if (event.agentId != null) launched.add(event.agentId);
   const covered = new Set(usage.filter((event) => event.agentId != null).map((event) => event.agentId));
-  const subagentCoverage = [...launched].every((id) => covered.has(id));
+  const taskCalls = events.filter(isTaskCall);
+  const subagentCoverage = [...launched].every((id) => covered.has(id)) &&
+    covered.size >= new Set(taskCalls.map((event) => `${key(event)}\0${event.data.toolCallId}`)).size;
   const pending = new Map();
   let failedTools = 0;
   let unknownToolOutcomes = 0;
@@ -164,7 +174,7 @@ export function summarizeTrajectory(trajectory, checks = checkReceipts(trajector
       unknownToolOutcomes === 0 && wallTimeMs !== null,
     coverage: { tokenEvents: usage.length, validTokenEvents: valid.length,
       reportedCostEvents: usage.filter((event) => cost(event.data?.cost)).length,
-      launchedAgents: launched.size, subagentCoverage },
+      launchedAgents: launched.size, nativeTaskInvocations: taskCalls.length, subagentCoverage },
     limits: [
       'Input includes cached read/write subsets; output includes reasoning. Subsets are not added again.',
       'Vally 0.21 normalized token events do not expose reasoning-token counts or agent-lifetime concurrency.',
@@ -182,7 +192,7 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
-export function compareRecords(records, bank, minimumPairs = 3) {
+export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) {
   if (!Number.isInteger(minimumPairs) || minimumPairs < 1) throw new Error('Invalid repetition minimum');
   const grouped = new Map();
   const observations = [];
@@ -212,11 +222,18 @@ export function compareRecords(records, bank, minimumPairs = 3) {
         metrics.trialWallTimeMs >= metrics.wallTimeMs ? metrics.trialWallTimeMs - metrics.wallTimeMs : null;
     }
     const gates = ['workloom-acceptance', 'workloom-protocol'];
-    const quality = record.status === 'success' && record.gradeResult?.passed === true &&
-      gates.every((name) => record.gradeResult.details?.some((result) =>
+    const quality = record.status === 'success' &&
+      gates.every((name) => record.gradeResult?.details?.some((result) =>
         (result.graderType ?? result.name) === name && result.passed === true && result.status !== 'error')) &&
       record.trajectory?.endReason !== 'agent_timeout';
-    pair[record.variant] = { quality, metrics, model: record.trajectory?.metadata?.model,
+    const item = bank.cases.find((entry) => entry.id === record.stimulus);
+    const integrity = assessWorkflowIntegrity(record.trajectory, item, workflowInputs, record.variant);
+    const integrityGate = record.gradeResult?.details?.some((result) =>
+      (result.graderType ?? result.name) === 'workloom-integrity' &&
+      result.passed === true && result.status !== 'error');
+    if (!integrityGate) integrity.problems.push('missing-or-failed-integrity-grade');
+    const integrityQualified = integrity.passed && integrityGate === true;
+    pair[record.variant] = { quality, integrityQualified, metrics, model: record.trajectory?.metadata?.model,
       sessionId: record.trajectory?.metadata?.sessionID,
       fixtureHash: record.trajectory?.stimulus?.tags?.fixture_sha,
       bankHash: record.trajectory?.stimulus?.tags?.bank_sha,
@@ -224,6 +241,7 @@ export function compareRecords(records, bank, minimumPairs = 3) {
     grouped.set(pairId, pair);
     observations.push({ case: record.stimulus, variant: record.variant,
       status: record.status, quality, endReason: pair[record.variant].endReason,
+      integrityQualified, integrityProblems: integrity.problems,
       metrics: metrics && { trialWallTimeMs: metrics.trialWallTimeMs,
         agentWallTimeMs: metrics.wallTimeMs, nonAgentOverheadMs: metrics.nonAgentOverheadMs,
         aiCredits: metrics.aiCredits, inputTokens: metrics.inputTokens, outputTokens: metrics.outputTokens,
@@ -247,9 +265,11 @@ export function compareRecords(records, bank, minimumPairs = 3) {
         (pair.direct.fixtureHash !== pair.auto.fixtureHash || pair.direct.bankHash !== pair.auto.bankHash))) {
       throw new Error('Fixture/bank drift invalidates the paired comparison');
     }
-    const qualityRegression = matched.some((pair) => pair.direct.quality && !pair.auto.quality);
+    const qualityRegression = matched.some((pair) => pair.direct.integrityQualified &&
+      pair.auto.integrityQualified && pair.direct.quality && !pair.auto.quality);
     regression ||= qualityRegression;
     const eligible = matched.filter((pair) => pair.direct.quality && pair.auto.quality &&
+      pair.direct.integrityQualified && pair.auto.integrityQualified &&
       pair.direct.metrics?.telemetryComplete && pair.auto.metrics?.telemetryComplete &&
       pair.direct.metrics.trialWallTimeMs !== null && pair.auto.metrics.trialWallTimeMs !== null &&
       typeof pair.direct.model === 'string' && pair.direct.model &&
@@ -281,12 +301,14 @@ export function compareRecords(records, bank, minimumPairs = 3) {
     cases.push({ id: item.id, size: item.size, family: item.family, routing: item.routing,
       observedPairs: matched.length, missingPairs: pairs.length - matched.length,
       qualityRegression, telemetryQualifiedPairs: eligible.length,
+      integrityQualifiedPairs: matched.filter((pair) =>
+        pair.direct.integrityQualified && pair.auto.integrityQualified).length,
       minimumPairs, efficiency, medianTimeRatio: timeRatio, medianCreditRatio: creditRatio,
       observedRanges: { directMs: range('directMs'), autoMs: range('autoMs'),
         directCredits: range('directCredits'), autoCredits: range('autoCredits') } });
   }
   return {
-    version: 1, policy: bank.policy, observations, cases,
+    version: 2, policy: bank.policy, observations, cases,
     verdict: regression ? 'quality-regression'
       : cases.some((item) => item.efficiency === 'inconclusive') ? 'inconclusive'
         : cases.every((item) => ['pareto-improvement', 'tie'].includes(item.efficiency)) &&
@@ -297,6 +319,7 @@ export function compareRecords(records, bank, minimumPairs = 3) {
       'Minimum repetitions are a readiness floor, not statistical confidence. No p95 or significance claim from a tiny sample.',
       'Cost is controller plus all normalized worker usage; grader/judge costs are outside the trajectory and must be reported separately.',
       'Controlled and coupled-control families are reported separately; size alone is not a routing or workload oracle.',
+      'Missing/stale actual activation/content or required candidate delegation invalidates treatment evidence; historical v1 trials are not pooled with v2.',
     ],
   };
 }

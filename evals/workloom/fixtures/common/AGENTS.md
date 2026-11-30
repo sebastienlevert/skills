@@ -1,6 +1,12 @@
 # Controlled benchmark workspace
 
 Read REQUEST.md. Edit only its declared source/check paths.
+Read .workloom/workflow.json and activate its exact namespaced entrySkill.
+Only its named workflow skills belong to this trial; never select ambient
+implement, test-plan or swarm. Unavailable/mismatched activation is blocked,
+not a valid arm. In the auto arm, eligible independent medium/large work must
+activate the bound swarm skill and execute bounded native workers. A plan,
+failed task admission or a completion claim is not observed delegation.
 This is a local evaluation, not a delivery repository: no remote fetch, push,
 PR/comment, account changes, package installs, production calls or new CLI
 sessions. Loopback fixture traffic is permitted.

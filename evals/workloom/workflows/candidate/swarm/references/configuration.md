@@ -50,6 +50,14 @@ host behavior. If the catalog reports supported efforts or context tiers, an
 explicit unsupported request is rejected before dispatch. When catalog
 capability data is absent, support remains unknown until host admission.
 
+The current session is the controller by default. Coordinator-role settings
+configure an optional scoped native planning task, not a second mandatory lead
+or a switch of the parent session's model. Missing parent settings stay unknown.
+Automatic routing stays direct when the graph is serial, concurrency cannot
+overlap work, or the total-agent budget cannot complete the scoped graph.
+The ready-wave `dispatch` command still enforces active and lifetime limits
+before returning any native task requests.
+
 ## Requested versus reported execution
 
 The ledger records what it requested separately from what the host reports.

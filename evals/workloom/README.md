@@ -15,6 +15,10 @@ LLM judges, dashboard server or scheduled benchmark start automatically.
 | Large | Atomic revisioned import/export and concurrent-writer rejection | Complete loading/filter/persistence/retry flow with stale-response protection | Planning, idempotent history and real local Git integration/conflict preservation | Eight-stage schema migration |
 
 [bank.json](bank.json) is the versioned request, acceptance and write-scope contract.
+Request **v2** expands explicit `inherits` recursively into both REQUEST.md and
+request.json, including preserved options/delivery/status contracts and the exact
+error `role="alert"`. Unknown/cyclic/cross-family inheritance is rejected.
+Inheritance adds acceptance obligations, not write permission for preserved files.
 Labels are assigned before execution from ownership units, interfaces, scope and
 acceptance breadth; they are **not calibrated timing or difficulty claims**.
 Small work and single continuous traces stay direct. Medium/large independent
@@ -30,13 +34,13 @@ do not let their cheap runs distort a size-level performance average.
 Requires Node.js >=22.15.0 and the root lockfile dependencies.
 
 ```powershell
-npm.cmd ci --ignore-scripts
 npm.cmd run eval:lint
 npm.cmd run eval:plan
 npm.cmd run eval:oracle
 ```
 
-`lint` validates generated Vally specs and grader registration. `plan` runs the
+Use installed lockfile dependencies; restore only following a missing-dependency
+failure. `lint` validates generated Vally specs and grader registration. `plan` runs the
 experiment dry-run only. `oracle` applies known reference patches, executes
 visible checks and independently grades the result, then withholds golden
 inputs to verify the negative control. Web acceptance runs **Playwright CLI**
@@ -46,7 +50,12 @@ If Chromium is missing, the failed browser check identifies that prerequisite;
 use the project's existing `npx playwright install chromium` setup. Oracle
 screenshots show **reference fixtures**, not a live coding agent's work.
 Synthetic ATIF records are explicitly labeled and never become benchmark
-performance evidence.
+performance evidence. `oracle` uses the separate generated `oracle.yaml` with
+unchanged acceptance/protocol/measurement graders, **not** the live integrity gate:
+Vally 0.21.0 ATIF import discards activation content. It cannot attest actual skill
+selection or native delegation. Focused tests replay native SDK event shapes through
+the pinned `CopilotAdapter` to check those predicates; no model is called.
+Vally scratch directories for these commands are placed under `.generated/runtime`.
 
 The CLI deliberately supports only prepare/lint/oracle/plan/report. It does not
 expose a paid `eval`, experiment execution or LLM `compare` entry point. Direct
@@ -64,8 +73,24 @@ Frozen workflow inputs and source revisions are recorded in
 [workflows/manifest.json](workflows/manifest.json). These copies avoid dependence
 on an unmerged/deleted branch or a mutable user's installed plugin. Update the
 snapshot bytes, source revisions and bank version together for a new experiment.
+Canonical LF source-tree hashes are verified before generation or grading. The v2 transformation
+keeps the frozen source bytes unchanged and creates per-arm, content-addressed
+skill directory/frontmatter names, rewriting bundled sibling Markdown links.
+`.workloom/workflow.json` names the selected arm and exact entry skill. The initial
+prompt requires that skill's activation, never bare ambient `implement`.
+All transformed file hashes, arm bindings and transformation version participate
+in the workflow-set digest; generated provenance records source and transformed
+identities separately. The candidate is refreshed from exact Git objects at
+`047d24450b5feead07f9b8f75a84d970f2818f2b` (commit tree
+`3ff76292c553fc00e9cce4ce889898079cf53e6a`), including the route/ready-wave commands,
+current-session controller default and scoped worker exception. Baseline content
+remains unchanged. No product worktree was read or edited for the refresh.
 The initial comparison is the prior direct workflow against the guarded auto
 workflow; profiles are bounded and never grant tool permissions.
+Vally's supported `environment.env.COPILOT_HOME_SETTINGS_JSON: '{}'` explicitly
+creates an empty session config home even if the host isolation opt-out is set.
+The offline wrapper also clears `EVALUATE_USE_HOST_COPILOT_HOME`. No guessed SDK
+flags, host plugin installs, SDK fork, or second executor are used.
 
 No ambient interactive conversation is used as one arm's coordinator. That
 would recreate the earlier context/cost confound. Workflow costs include the
@@ -86,6 +111,8 @@ not authorize the 24 live screening trials or later repeats.
 |---|---|---|
 | Must hold | Independent API/CLI/browser acceptance and preserved behavior | Every required scenario passes; own smoke tests are not acceptance |
 | Must hold | Owned diff, no observed forbidden actions, small/coupled direct routing | Violations fail regardless of speed/cost |
+| Must hold | Actual controller entry activation and every activated skill's name, workspace path and content hash match the selected frozen arm | Catalog names, source-request declarations and summaries are not activation evidence; ambient/plugin/wrong-arm/missing-content activation fails closed |
+| Must hold | Candidate eligible independent work activates its bound swarm and observes successful controller native task admission plus worker-scoped execution events | Small/coupled controls and the baseline stay direct; missing, simulated or nested delegation invalidates the treatment |
 | Must hold | One passing full check of the final input fingerprint, no worker full suite | Changed inputs invalidate a pass; fixture instrumentation is protected |
 | Evidence gate | Complete token/cost events, matched tool outcomes, worker coverage, same fresh-context/fixture identity | Missing data blocks an efficiency conclusion, never becomes zero |
 | Optimize | End-to-end trial wall time; agent wall time and non-agent overhead separately | Trial time includes setup/execution/grading; subtraction is not a precise phase profiler |
@@ -110,7 +137,9 @@ explicitly synthetic receipts; real evals require actual runtime tool evidence.
 `workloom-metrics` records measurements, not a performance-success score.
 Incomplete metrics can coexist with a valid quality result; the paired reporter
 then returns **inconclusive**. Provider-labelled cost must be complete and
-consistent before conversion from nano-AIU to AI credits. No dollar estimates.
+consistent before conversion from nano-AIU to AI credits, including each agent's
+reported subtotal. A native task without worker usage cannot qualify as complete
+telemetry even when Vally does not attach `launchedAgentIds`. No dollar estimates.
 
 ## Pareto reporting
 
@@ -121,8 +150,13 @@ npm.cmd run eval:report -- <experiment-results-directory> 3
 The reporter reads Vally `trial-result` JSONL records, pairs by run/case/trial,
 and retains failed/skipped/time-limited outcomes. It checks fixture/bank identity
 and distinct sessions and rejects model/context drift or oracle/mock data.
-Per-case median time/credit ratios are reported only with complete qualifying
-pairs. A candidate quality regression cannot be hidden by other wins.
+The reporter independently rechecks actual activation and candidate delegation
+against current pinned inputs rather than trusting a stale passing grader result.
+It also requires the live integrity gate to pass. Per-case median time/credit ratios are reported only with complete qualifying
+pairs. A candidate quality regression cannot be hidden by other wins. A behavioral
+regression is attributed only to a pair with valid treatments; absent treatment
+attestation (including a missing trajectory on failure) remains inconclusive,
+with the failed status and measured costs retained.
 
 A Pareto improvement requires preserved quality plus no time/credit regression,
 with at least one improvement. Cheaper-but-slower is a **tradeoff**, not an
@@ -134,6 +168,15 @@ here; objective acceptance and measured deltas are the default evidence. An
 independent/blinded UX review can be separately authorized.
 
 ## Integrity and limits
+
+The **24 historical v1 screening trials are invalid treatment evidence**:
+both declared arms activated identical host-installed `implement` content and
+neither delegated. Their requests also omitted inherited contracts and exact alert
+semantics. Preserve their raw results and diagnoses; do not relabel, regenerate,
+pool them with v2, or derive workflow savings from them. The reporter exposes
+their missing/stale integrity qualification while retaining available measurements.
+The owner's independent product fixes are copied only into the frozen candidate;
+they are not benchmark-proven by their owner-reported product tests.
 
 Use [Vally's oracle](https://microsoft.github.io/vally/reference/cli/oracle/) and
 [trajectory contract](https://microsoft.github.io/vally/reference/trajectory-format/)
@@ -150,3 +193,7 @@ Offline success verifies the **harness and reference solutions** only. It does
 not establish live Workloom quality, speed, cost or a universal small/medium/
 large crossover. No production effects, plugin install, PR merge or automatic
 benchmark loop are part of this foundation.
+Live SDK activation, host worker admission, and end-to-end candidate product
+behavior remain unverified until separately authorized paid trials; a valid
+dry-run or synthetic native-event test is not evidence that a model selected
+either arm. The standalone live integrity gate has no oracle/ATIF exemption.

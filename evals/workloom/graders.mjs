@@ -5,6 +5,7 @@ import { join, resolve, sep } from 'node:path';
 import { home, loadBank } from './prepare.mjs';
 import { checkReceipts, summarizeTrajectory } from './metrics.mjs';
 import { workspaceFingerprint } from './evidence.mjs';
+import { assessWorkflowIntegrity, loadWorkflowInputs } from './workflow-inputs.mjs';
 
 const execute = promisify(execFile);
 const metadata = (name, description, workspace = false) => ({
@@ -146,8 +147,32 @@ export class MetricsGrader {
   }
 }
 
+export class IntegrityGrader {
+  metadata = metadata('workloom-integrity',
+    'Actual frozen workflow activation/content and candidate delegation', true);
+  async grade(input) {
+    const item = await caseFor(input);
+    const inputs = await loadWorkflowInputs(home);
+    let binding;
+    try {
+      binding = JSON.parse(await readFile(join(input.trajectory.workDir, '.workloom', 'workflow.json'), 'utf8'));
+    } catch {
+      return result(this.metadata.name, false, 'Missing/invalid selected workflow binding');
+    }
+    const expected = inputs.arms[binding?.arm]?.binding;
+    if (!expected || JSON.stringify(binding) !== JSON.stringify(expected)) {
+      return result(this.metadata.name, false, 'Selected workflow binding differs from frozen input');
+    }
+    const evidence = assessWorkflowIntegrity(input.trajectory, item, inputs, binding.arm);
+    return result(this.metadata.name, evidence.passed, evidence.passed
+      ? 'Actual namespaced activation/content and required native delegation observed'
+      : evidence.problems.join(', '), { metadata: { integrity: evidence } });
+  }
+}
+
 export function registerGraders(registry) {
   registry.register(new AcceptanceGrader());
   registry.register(new ProtocolGrader());
+  registry.register(new IntegrityGrader());
   registry.register(new MetricsGrader());
 }
