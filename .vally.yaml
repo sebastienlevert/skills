@@ -10,7 +10,7 @@ suites:
   large:
     filter: {size: large}
 metadata:
-  benchmark: workloom-v2
+  benchmark: workloom-repository-v1
   policy: quality-gated-pareto
   paid-trial-budget: 0
 plugins:

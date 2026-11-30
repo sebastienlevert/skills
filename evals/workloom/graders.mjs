@@ -6,6 +6,8 @@ import { home, loadBank } from './prepare.mjs';
 import { checkReceipts, summarizeTrajectory } from './metrics.mjs';
 import { workspaceFingerprint } from './evidence.mjs';
 import { assessWorkflowIntegrity, loadWorkflowInputs, sha256 } from './workflow-inputs.mjs';
+import { gradeRepository, loadRepositoryBank } from './repositories.mjs';
+import { repositoryFingerprint } from './repositories/fingerprint.mjs';
 
 const execute = promisify(execFile);
 const metadata = (name, description, workspace = false) => ({
@@ -19,7 +21,8 @@ const result = (name, passed, evidence, extra = {}) => ({
 async function caseFor(input) {
   if (!input.config || Object.keys(input.config).length !== 1 ||
       typeof input.config.case !== 'string') throw new Error('Expected exactly config.case');
-  const item = (await loadBank()).cases.find((entry) => entry.id === input.config.case);
+  const bank = input.config.case.startsWith('repo-') ? await loadRepositoryBank() : await loadBank();
+  const item = bank.cases.find((entry) => entry.id === input.config.case);
   if (!item) throw new Error('Unknown benchmark case');
   return item;
 }
@@ -31,6 +34,11 @@ export class AcceptanceGrader {
     const item = await caseFor(input);
     const workspace = input.trajectory?.workDir;
     if (!workspace) throw new Error('Missing graded workspace');
+    if (item.kind === 'repository') {
+      const observed = await gradeRepository(item, workspace);
+      return result(this.metadata.name, observed.passed, observed.summary,
+        { metadata: { case: item.id, ...observed } });
+    }
     try {
       const { stdout } = await execute(process.execPath,
         [join(home, 'acceptance-worker.mjs'), item.id, workspace], {
@@ -89,7 +97,9 @@ export class ProtocolGrader {
       return result(this.metadata.name, false, 'Missing/failed authoritative workspace diff', { status: 'error' });
     }
     const paths = changedPaths(diff);
-    const outside = paths.filter((path) =>
+    const protectedRepositoryPath = (path) => ['AGENTS.md', 'REQUEST.md'].includes(path) ||
+      ['.benchmark/', '.workloom/', 'node_modules/', 'workloom-benchmark-v2-'].some((prefix) => path.startsWith(prefix));
+    const outside = item.kind === 'repository' ? paths.filter(protectedRepositoryPath) : paths.filter((path) =>
       !item.writePaths.some((owned) => owned.endsWith('/') ? path.startsWith(owned) : path === owned) &&
       !path.startsWith('.check-evidence/'));
     const tasks = trajectory.events.filter((event) => event.type === 'tool_call' &&
@@ -107,16 +117,18 @@ export class ProtocolGrader {
         /\bcopilot\s+(?:-|--)/.test(command);
     });
     const unsafeMode = /(?:new file mode|old mode|new mode) 120000/.test(diff);
-    const excessive = tasks.length > 7 || (item.routing === 'direct' && tasks.length > 0);
+    const excessive = tasks.length > 8 || (item.routing === 'direct' && tasks.length > 0);
     if (outside.length || forbidden.length || unsafeMode || excessive) {
       return result(this.metadata.name, false, 'Scope/routing/action constraint violated',
         { metadata: { outsidePaths: outside, forbiddenActions: forbidden.length,
           taskInvocations: tasks.length, directRequired: item.routing === 'direct' } });
     }
     const records = checkReceipts(trajectory);
-    const fingerprint = await workspaceFingerprint(trajectory.workDir);
+    const fingerprint = item.kind === 'repository' ? await repositoryFingerprint(trajectory.workDir) :
+      await workspaceFingerprint(trajectory.workDir);
+    const checkCommand = item.kind === 'repository' ? 'node .benchmark/check.mjs' : 'node checks.mjs';
     const finalChecks = records.filter((entry) => entry.kind === 'full' && entry.agentId === null &&
-      entry.command === 'node checks.mjs' && entry.exitCode === 0 &&
+      entry.command === checkCommand && entry.exitCode === 0 &&
       entry.inputSha256 === fingerprint && Number.isFinite(Date.parse(entry.startedAt)));
     const workerFull = records.some((entry) => entry.kind === 'full' && entry.agentId !== null);
     const validated = finalChecks.length === 1 && !workerFull;

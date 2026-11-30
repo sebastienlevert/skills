@@ -1,0 +1,224 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import YAML from 'yaml';
+import { home, generated, repoRoot, prepare as prepareSmoke } from './prepare.mjs';
+import { sha256 } from './workflow-inputs.mjs';
+import { repositoryFingerprint } from './repositories/fingerprint.mjs';
+
+const sourcesHome = join(home, 'repositories');
+export const repositoryGenerated = join(generated, 'repository');
+const python = process.platform === 'win32' ? 'python' : 'python3';
+const git = (root, args, input) => execFileSync('git', args, { cwd: root, input,
+  encoding: 'utf8', stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], timeout: 30000 });
+export const canonicalPatch = (text) => text.replace(/\r\n/g, '\n');
+async function frozenBytes(name) {
+  const bytes = await readFile(join(sourcesHome, 'frozen', name));
+  return name.endsWith('.patch') ? Buffer.from(canonicalPatch(bytes.toString('utf8'))) : bytes;
+}
+export async function loadRepositoryBank() {
+  const bank = JSON.parse(await readFile(join(sourcesHome, 'bank.json'), 'utf8'));
+  const sources = JSON.parse(await readFile(join(sourcesHome, 'sources.json'), 'utf8'));
+  if (bank.version !== 1 || bank.policy !== 'quality-gated-pareto' || bank.cases.length !== 6 ||
+      sources.version !== 1 || sources.repository !== bank.repository) throw new Error('Invalid repository bank');
+  const ids = new Set();
+  for (const item of bank.cases) {
+    const source = sources.tasks.find((entry) => entry.id === item.id);
+    if (!/^[a-z][a-z0-9-]+$/.test(item.id) || ids.has(item.id) ||
+        !['small', 'medium', 'large'].includes(item.size) ||
+        !['direct', 'adaptive'].includes(item.routing) ||
+        !source || source.base !== item.base || source.reference !== item.reference ||
+        !/^[a-f0-9]{40}$/.test(item.base) || !/^[a-f0-9]{40}$/.test(item.reference) ||
+        !item.requirements?.length || !item.acceptanceTests?.length ||
+        [...item.acceptanceTests, ...item.browserTests].some((path) =>
+          !/^tests\/[a-z0-9-]+\.test\.mjs$/.test(path))) throw new Error('Invalid repository task');
+    for (const name of [source.source, source.tests, source.patch]) {
+      if (!name.startsWith(`${item.id}.`) || name.includes('/') || name.includes('\\') ||
+          sha256(await frozenBytes(name)) !== source.sha256[name]) {
+        throw new Error('Repository source/reference fingerprint mismatch');
+      }
+    }
+    ids.add(item.id);
+  }
+  return { ...bank, sources, cases: bank.cases.map((item) => ({
+    ...item, version: 2, kind: 'repository', suite: 'repository-v1', delegation: 'optional',
+    writePaths: ['Repository source; discover affected paths, preserve benchmark instrumentation'],
+  })) };
+}
+async function extract(file, root) {
+  await mkdir(root, { recursive: true });
+  execFileSync(python, ['-m', 'zipfile', '-e', file, root],
+    { timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+async function installFrozenDependencies(root) {
+  for (const name of ['yaml', 'picomatch', 'playwright', 'playwright-core']) {
+    await cp(join(repoRoot, 'node_modules', name), join(root, 'node_modules', name), { recursive: true });
+  }
+}
+export async function materializeRepository(item, root, bank) {
+  const source = bank.sources.tasks.find((entry) => entry.id === item.id);
+  await extract(join(sourcesHome, 'frozen', source.source), root);
+  await mkdir(join(root, '.benchmark'), { recursive: true });
+  await extract(join(sourcesHome, 'frozen', source.tests), join(root, '.benchmark', 'acceptance'));
+  for (const file of ['fingerprint.mjs', 'check.mjs', 'initialize.mjs']) {
+    await cp(join(sourcesHome, file), join(root, '.benchmark', file));
+  }
+  await writeFile(join(root, '.benchmark', 'task.json'), `${JSON.stringify({
+    id: item.id, suite: item.suite, startingRepository: bank.repository, startingRevision: item.base,
+    protectedPaths: ['.benchmark/', '.workloom/', 'node_modules/', 'AGENTS.md', 'REQUEST.md'],
+  }, null, 2)}\n`);
+  const runtime = await readFile(join(home, 'fixtures', 'common', 'AGENTS.md'), 'utf8');
+  const instructions = runtime.slice(0, runtime.indexOf('Use `node checks.mjs unit`'))
+    .replace(/In the auto arm, eligible independent medium\/large work must[\s\S]*?observed delegation\./,
+      'In the auto arm, choose delegation only when independent work has credible net benefit.')
+    .replace('Read REQUEST.md. Edit only its declared source/check paths.',
+      'Read REQUEST.md. Discover the affected paths in this full historical repository.')
+    .replace('or future code.', 'or reference implementation code.');
+  await writeFile(join(root, 'AGENTS.md'), instructions +
+    '\nThis is the representative repository suite, not a forced-delegation smoke case. ' +
+    'In the auto arm choose direct or native workers from actual independence and expected net benefit. ' +
+    'Small and coupled controls stay direct. No minimum worker count or delegation reward. ' +
+    'Preserve .benchmark/, .workloom/, dependencies, AGENTS.md, REQUEST.md and loaded namespaced skills. ' +
+    'The read-only .benchmark/acceptance/tests directory is an authorized public acceptance contract, ' +
+    'not reference implementation code. Read it for exact public API/CLI/UI expectations; its ' +
+    'relative imports describe locations in the product root. Grading uses a separate trusted copy. ' +
+    'Use existing repository checks for focused/functional verification; the final protected command is ' +
+    '`node .benchmark/check.mjs full`, issued standalone from the canonical root. ' +
+    'The fixture dependency packages are already staged; do not install packages or fetch history.\n');
+  await writeFile(join(root, 'REQUEST.md'), `# ${item.goal}\n\n` +
+    item.requirements.map((requirement) => `- ${requirement}`).join('\n') +
+    '\n\nFind the relevant code and dependent consumers yourself. Preserve existing behavior. ' +
+    'The supplied .benchmark/acceptance/tests files define observable compatibility and new-feature ' +
+    'contracts; inspect them rather than guessing unspecified signatures or UI hooks. ' +
+    'Use the repository conventions; update affected tests and documentation. ' +
+    'Do not inspect other trials, reference patches or benchmark-host sources.\n');
+  await installFrozenDependencies(root);
+}
+export async function applyRepositoryReference(item, root, bank) {
+  const source = bank.sources.tasks.find((entry) => entry.id === item.id);
+  git(root, ['init', '-q']);
+  git(root, ['-c', 'core.autocrlf=false', 'apply', '-'], await frozenBytes(source.patch));
+}
+
+export async function gradeRepository(item, root, bank) {
+  bank ??= await loadRepositoryBank();
+  const parent = join(generated, 'runtime');
+  await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(join(parent, 'repository-grade-'));
+  try {
+    const copy = join(directory, 'checkout');
+    await cp(root, copy, { recursive: true, filter: (path) =>
+      !['.git', '.check-evidence', '.grade-input'].includes(path.split(/[\\/]/).at(-1)) });
+    const tests = join(copy, 'tests');
+    await rm(tests, { recursive: true, force: true });
+    const source = bank.sources.tasks.find((entry) => entry.id === item.id);
+    await extract(join(sourcesHome, 'frozen', source.tests), copy);
+    const selected = [...item.acceptanceTests, ...item.browserTests];
+    const started = Date.now();
+    const env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1',
+      ...(item.browserTests.length && { PAPER_BROWSER: 'chromium' }) };
+    delete env.NODE_TEST_CONTEXT;
+    const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...selected], {
+      cwd: copy, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024,
+      env,
+    });
+    const counts = { passed: Number(result.stdout?.match(/# pass (\d+)/)?.[1] ?? 0),
+      failed: Number(result.stdout?.match(/# fail (\d+)/)?.[1] ?? 0),
+      skipped: Number(result.stdout?.match(/# skipped (\d+)/)?.[1] ?? 0) };
+    const passed = result.status === 0 && counts.passed > 0 && counts.failed === 0 &&
+      (!item.browserTests.length || counts.skipped === 0);
+    return { passed, tests: selected, durationMs: Date.now() - started,
+      exitCode: result.status, browserRequired: item.browserTests.length > 0,
+      summary: passed ? 'Trusted historical regression and functional tests passed' :
+        `Trusted historical tests failed (${result.error?.code ?? result.status ?? result.signal})`,
+      counts,
+    };
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+export async function prepareRepositories(options = {}) {
+  const bank = await loadRepositoryBank();
+  const smoke = await prepareSmoke(options);
+  await mkdir(join(repositoryGenerated, 'patches'), { recursive: true });
+  const bindingHash = smoke.spec.stimuli[0].tags.workflow_set_sha;
+  const catalogHash = smoke.spec.stimuli[0].tags.model_catalog_sha;
+  const bankHash = sha256(JSON.stringify({ cases: bank.cases, sources: bank.sources,
+    dependencyLockSha256: sha256(await readFile(join(repoRoot, 'package-lock.json'))) }));
+  const absolute = (environment) => ({ ...environment,
+    skills: environment.skills.map((path) => resolve(generated, path)),
+    files: environment.files.map((file) => ({ ...file, src: resolve(generated, file.src) })) });
+  const stimuli = [];
+  for (const item of bank.cases) {
+    const workspace = join(repositoryGenerated, 'workspaces', item.id);
+    await mkdir(dirname(workspace), { recursive: true });
+    // Generated starting trees must be pristine, not accumulated outputs from a previous prepare.
+    await rm(workspace, { recursive: true, force: true });
+    await materializeRepository(item, workspace, bank);
+    const fixtureHash = await repositoryFingerprint(workspace);
+    const temporary = await mkdtemp(join(repositoryGenerated, 'reference-'));
+    let fingerprint;
+    try {
+      const copy = join(temporary, 'checkout');
+      await cp(workspace, copy, { recursive: true, filter: (path) => !path.endsWith('node_modules') });
+      await applyRepositoryReference(item, copy, bank);
+      fingerprint = await repositoryFingerprint(copy);
+    } finally { await rm(temporary, { recursive: true, force: true }); }
+    const record = { version: 1, kind: 'full', command: 'node .benchmark/check.mjs',
+      inputSha256: fingerprint, startedAt: '2026-01-01T00:00:00.000Z', durationMs: 1, exitCode: 0 };
+    const trajectoryPath = join(repositoryGenerated, `${item.id}.oracle.json`);
+    await writeFile(trajectoryPath, JSON.stringify({
+      schema_version: 'ATIF-v1.6', session_id: `synthetic-repository-oracle-${item.id}`,
+      agent: { name: 'synthetic-oracle', version: '1' },
+      steps: [
+        { step_id: 0, source: 'user', message: item.goal },
+        { step_id: 1, source: 'agent', message: 'Synthetic reference; no model execution.',
+          tool_calls: [{ tool_call_id: 'check', function_name: 'bash',
+            arguments: { command: 'node .benchmark/check.mjs full' },
+            extra: { 'microsoft.vally': { tool_call_result: 'success' } } }],
+          observation: { results: [{ source_call_id: 'check',
+            content: `WORKLOOM_CHECK_RECEIPT ${JSON.stringify(record)}` }] } },
+      ],
+    }));
+    const source = bank.sources.tasks.find((entry) => entry.id === item.id);
+    await writeFile(join(repositoryGenerated, 'patches', source.patch), await frozenBytes(source.patch));
+    stimuli.push({
+      name: item.id,
+      prompt: 'Read .workloom/workflow.json and activate its exact entrySkill. ' +
+        'Use its namespaced workflow and the verified live catalog in .workloom/model-catalog.json. ' +
+        'Implement REQUEST.md in this full existing repository. Discover the relevant code yourself. ' +
+        'In the direct arm and small/coupled controls stay direct. Otherwise choose whether ' +
+        'delegation has net benefit; state the routing decision briefly, with no minimum worker count. ' +
+        'Follow AGENTS.md. This is local benchmark work: do not fetch, push, publish or inspect reference inputs.',
+      agent_environment: { files: [{ src: workspace, dest: '.' }],
+        commands: ['node .benchmark/initialize.mjs'] },
+      graders: [
+        { type: 'workloom-acceptance', must_pass: true, config: { case: item.id } },
+        { type: 'workloom-protocol', must_pass: true, config: { case: item.id } },
+        { type: 'workloom-integrity', must_pass: true, config: { case: item.id } },
+        { type: 'workloom-metrics', config: { case: item.id } },
+      ],
+      tags: { suite: 'repository-v1', size: item.size, family: item.family, routing: item.routing,
+        fixture_sha: fixtureHash, bank_sha: bankHash, request_version: '2',
+        workflow_set_sha: bindingHash, model_catalog_sha: catalogHash,
+        execution_protocol: 'workloom-autopilot-v1' },
+      golden_patch: { path: `patches/${source.patch}` },
+      golden_trajectory: { path: `${item.id}.oracle.json` },
+      golden_command: 'node .benchmark/check.mjs full',
+    });
+  }
+  const spec = { ...smoke.spec, name: 'workloom-repository-v1', stimuli,
+    defaults: { ...smoke.spec.defaults, timeout: '45m' },
+    agent_environment: absolute(smoke.spec.agent_environment) };
+  const experiment = { ...smoke.experiment, name: 'workloom-repository-direct-vs-adaptive-v1',
+    evals: ['eval.yaml'], variants: { direct: {}, auto: {
+      environment: absolute(smoke.experiment.variants.auto.environment) } } };
+  const evalPath = join(repositoryGenerated, 'eval.yaml');
+  const oraclePath = join(repositoryGenerated, 'oracle.yaml');
+  const experimentPath = join(repositoryGenerated, 'experiment.yaml');
+  await writeFile(evalPath, YAML.stringify(spec));
+  await writeFile(oraclePath, YAML.stringify({ ...spec, name: 'workloom-repository-oracle',
+    stimuli: stimuli.map((item) => ({ ...item, graders: item.graders.filter((grader) =>
+      grader.type !== 'workloom-integrity') })) }));
+  await writeFile(experimentPath, YAML.stringify(experiment));
+  return { bank, spec, experiment, evalPath, oraclePath, experimentPath };
+}

@@ -128,7 +128,8 @@ export function assessWorkflowIntegrity(trajectory, item, inputs, arm) {
   if (!activations.some((event) => event.agentId == null &&
       event.data?.name === selected?.skills.implement.name)) problems.push('missing-controller-entry-activation');
   const delegation = delegationEvidence(trajectory ?? {});
-  const required = arm === 'auto' && item.routing === 'adaptive' && item.units > 1;
+  const required = arm === 'auto' && item.routing === 'adaptive' && item.units > 1 &&
+    item.delegation !== 'optional';
   if (required && (!activations.some((event) => event.agentId == null &&
       event.data?.name === selected?.skills.swarm?.name) ||
       !delegation.successfulControllerTasks || !delegation.observedWorkers || !delegation.workersSettled)) {
@@ -153,6 +154,13 @@ export function assessWorkflowIntegrity(trajectory, item, inputs, arm) {
       (arm === 'direct' || item.routing === 'direct') && (delegation.taskInvocations || delegation.observedWorkers)) {
     problems.push('invalid-control-routing');
   }
+  if (delegation.taskInvocations &&
+      (!delegation.workersSettled || !delegation.observedWorkers ||
+        delegation.startedWorkers !== delegation.successfulControllerTasks)) {
+    problems.push('unsettled-or-unobserved-delegation');
+  }
+  if (delegation.taskInvocations && !activations.some((event) => event.agentId == null &&
+      event.data?.name === selected?.skills.swarm?.name)) problems.push('missing-bound-swarm-activation');
 
   function eventsForWorkers(trajectory) {
     return (trajectory?.events ?? []).filter((event) => event.type === 'system' &&

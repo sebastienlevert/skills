@@ -5,14 +5,19 @@ import { dirname, join, resolve } from 'node:path';
 import { prepare, repoRoot, home, generated, loadBank } from './prepare.mjs';
 import { compareRecords } from './metrics.mjs';
 import { loadWorkflowInputs } from './workflow-inputs.mjs';
+import { loadRepositoryBank, prepareRepositories } from './repositories.mjs';
 
 const require = createRequire(import.meta.url);
 const bin = join(dirname(require.resolve('@microsoft/vally-cli/package.json')), 'dist', 'index.js');
-const [action, ...args] = process.argv.slice(2);
+const [action, ...rest] = process.argv.slice(2);
+const args = [...rest];
+const suiteIndex = args.indexOf('--suite');
+const suite = suiteIndex === -1 ? 'repository' : args.splice(suiteIndex, 2)[1];
+if (!['repository', 'smoke'].includes(suite)) throw new Error('Expected --suite repository or smoke');
 const run = (command) => {
   const result = spawnSync(process.execPath,
     [bin, ...command, '--grader-plugin', join(home, 'graders.mjs')],
-    { cwd: repoRoot, stdio: 'inherit', timeout: 180000,
+    { cwd: repoRoot, stdio: 'inherit', timeout: 600000,
       env: { ...process.env, EVALUATE_USE_HOST_COPILOT_HOME: '0',
         TEMP: join(generated, 'runtime'), TMP: join(generated, 'runtime'),
         TMPDIR: join(generated, 'runtime') } });
@@ -39,7 +44,7 @@ async function resultFiles(path, depth = 0) {
 try {
   if (['lint', 'oracle', 'plan', 'prepare'].includes(action)) {
     if (args.length) throw new Error('Offline commands accept no execution overrides');
-    const definitions = await prepare();
+    const definitions = suite === 'repository' ? await prepareRepositories() : await prepare();
     await mkdir(join(generated, 'runtime'), { recursive: true });
     if (action === 'lint') run(['lint', '--eval-spec', definitions.evalPath]);
     if (action === 'oracle') {
@@ -61,7 +66,8 @@ try {
         records.push(JSON.parse(line));
       }
     }
-    const report = compareRecords(records, await loadBank(), Number(args[1] ?? 3),
+    const report = compareRecords(records, suite === 'repository' ? await loadRepositoryBank() : await loadBank(),
+      Number(args[1] ?? 3),
       await loadWorkflowInputs(home));
     console.log(JSON.stringify(report, null, 2));
     if (report.verdict !== 'pareto-improvement') process.exitCode = 1;

@@ -1,0 +1,66 @@
+diff --git a/.gitattributes b/.gitattributes
+deleted file mode 100644
+index dc3ea0d6ab50b535729e543773def17bd18f6b09..0000000000000000000000000000000000000000
+--- a/.gitattributes
++++ /dev/null
+@@ -1 +0,0 @@
+-skills/paper/** text eol=lf
+diff --git a/skills/paper/scripts/paper.py b/skills/paper/scripts/paper.py
+index d13c65e11b994a5078d06809dfedc3fc6042796d..a82ad54a0269b9895a2c5549193cf410d133404c 100644
+--- a/skills/paper/scripts/paper.py
++++ b/skills/paper/scripts/paper.py
+@@ -168,7 +168,7 @@ h1,h2,h3,h4{font-family:var(--paper-heading-font)}
+     css = css.replace("RAILS_METADATA", ",".join(selector + " > .metadata" for selector in rails))
+     css = css.replace("RAILS", ",".join(rails))
+     file = BASE / "assets" / "paper.html"
+-    source = file.read_bytes().decode("utf-8")
++    source = file.read_text(encoding="utf-8")
+     original = source
+     source = source.replace(
+         "Twelve palettes, each with light/dark appearance. Only paint tokens change; document order, geometry and controls remain the same.",
+@@ -232,7 +232,7 @@ def scaffold(identifier, overrides=None, palette="azure"):
+         raise ValueError(f"Unknown paper type: {identifier}")
+     if palette not in PALETTES:
+         raise ValueError(f"Unknown palette: {palette}")
+-    source = (BASE / "assets" / "paper.html").read_bytes().decode("utf-8")
++    source = (BASE / "assets" / "paper.html").read_text(encoding="utf-8")
+     contract = json_script(source, "paper-template-contract")
+     kinds = {slot["key"]: slot["kind"] for slot in contract["slots"]}
+     fields = {
+diff --git a/tests/paper-reader.test.mjs b/tests/paper-reader.test.mjs
+index 6fb80680101c279b49d8379e1b0e234ff263b422..d83c39d99884b47bda89ba04611b8271eea45333 100644
+--- a/tests/paper-reader.test.mjs
++++ b/tests/paper-reader.test.mjs
+@@ -1,5 +1,6 @@
+ import assert from 'node:assert/strict';
+-import { readFileSync, writeFileSync } from 'node:fs';
++import { cpSync, readFileSync, writeFileSync } from 'node:fs';
++import { spawnSync } from 'node:child_process';
+ import { join } from 'node:path';
+ import { test } from 'node:test';
+ import { Script } from 'node:vm';
+@@ -32,6 +33,24 @@ test('type starters regenerate from one atlas and preserve each outcome without
+   assert(!rules.evaluationServiceTopic);
+ });
+ 
++test('template regeneration remains portable when Git checks out CRLF without attributes', (t) => {
++  const value = fixture(t);
++  const portable = join(value.directory, 'portable-skill');
++  cpSync(base, portable, { recursive: true });
++  for (const path of [
++    join(portable, 'assets', 'paper.html'),
++    ...types.map((selected) => join(portable, 'templates', `${selected.id}.html`)),
++  ]) {
++    writeFileSync(path, readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n'));
++  }
++  for (const command of ['themes', 'templates']) {
++    const result = spawnSync(process.platform === 'win32' ? 'python' : 'python3',
++      [join(portable, 'scripts', 'paper.py'), command, '--check'],
++      { encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } });
++    assert.equal(result.status, 0, `${command}: ${result.stdout}${result.stderr}`);
++  }
++});
++
+ test('atlas retains valid executable reader scripts and generic SVG-only examples', () => {
+   const source = readFileSync(atlas, 'utf8');
+   for (const [, attrs, script] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {

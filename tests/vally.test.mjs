@@ -230,7 +230,7 @@ test('generated skill discovery uses pinned Vally parsing, unique identities and
   await loadEvalSpec(definitions.oraclePath);
   const discovered = await discoverEvals([generated]);
   assert.deepEqual(discovered.errors, []);
-  assert.deepEqual(discovered.evals.map((entry) => entry.filePath), [definitions.evalPath]);
+  assert.ok(discovered.evals.some((entry) => entry.filePath === definitions.evalPath));
   const names = new Set();
   for (const [arm, value] of Object.entries(workflowInputs.arms)) {
     for (const [role, skill] of Object.entries(value.skills)) {
@@ -457,7 +457,7 @@ test('offline registration and CLI reject paid execution and mock report data wi
     data.stimulus = 'small-cli-options';
     data.trajectory.metadata.executor = 'mock';
     await writeFile(join(root, 'results.jsonl'), `${JSON.stringify(data)}\n`);
-    const rejected = spawnSync(process.execPath, ['evals/workloom/cli.mjs', 'report', root],
+    const rejected = spawnSync(process.execPath, ['evals/workloom/cli.mjs', 'report', root, '--suite', 'smoke'],
       { encoding: 'utf8', timeout: 10000 });
     assert.equal(rejected.status, 1);
     assert.match(rejected.stderr, /Oracle\/mock/);

@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "policy": "quality-gated-pareto",
+  "repository": "sebastienlevert/skills",
+  "cases": [
+    {
+      "id": "repo-proof-hidden-media",
+      "size": "small",
+      "family": "repository-bug",
+      "routing": "direct",
+      "units": 1,
+      "base": "9f50b92c4a4f01a6e48d14b3be82ba43b0d1e31c",
+      "reference": "691993fe1d15e0b0d0a95bf2ea732cc2b3627a61",
+      "goal": "The proof checker accepts UI evidence that a reader cannot actually see. Fix this without rejecting genuinely rendered attachments.",
+      "requirements": [
+        "Images or video URLs occurring only inside Markdown fenced/indented code, inline code, HTML comments or HTML pre/code examples must not satisfy UI proof publication.",
+        "Rendered image attachments and standalone playable video URLs must continue to work, including normal surrounding Markdown.",
+        "Preserve exact-head, hash, author, media-byte and publication checks. Do not waive a missing screenshot or change proof readiness to make a case pass.",
+        "Update the relevant evidence contract and add a focused regression using the repository's existing tests."
+      ],
+      "selection": "A real bounded bug fix; delegation overhead should be measured rather than manufactured.",
+      "acceptanceTests": ["tests/prove.test.mjs"],
+      "browserTests": []
+    },
+    {
+      "id": "repo-paper-crlf",
+      "size": "small",
+      "family": "repository-bug",
+      "routing": "direct",
+      "units": 1,
+      "base": "1378717ed534fb11169b4518d24cef5b6beb0c5b",
+      "reference": "007af1c3137e4a81880ed3a379b220cb06b7bee1",
+      "goal": "Paper regeneration checks fail after an ordinary Windows CRLF checkout. Make regeneration portable without requiring repository line-ending attributes.",
+      "requirements": [
+        "The existing themes --check and templates --check commands must accept matching generated text checked out with CRLF as well as LF.",
+        "Keep detection of meaningful generated-content drift; do not make check commands unconditional successes.",
+        "Remove the paper-only Git attributes workaround, preserve generated outputs, and add a regression covering a copied CRLF skill.",
+        "Preserve the paper authoring CLI, source hashing and existing reader/review behavior."
+      ],
+      "selection": "A real platform regression with a narrow fix, not a separate worker per generated file.",
+      "acceptanceTests": ["tests/paper-reader.test.mjs"],
+      "browserTests": []
+    },
+    {
+      "id": "repo-workspace-initialization",
+      "size": "medium",
+      "family": "repository-feature",
+      "routing": "adaptive",
+      "units": 2,
+      "base": "0dc56bb41978ad37d453dbd88ab76a593c403071",
+      "reference": "54b5f00683e138928bef53dd538b44e278cdffa0",
+      "goal": "Add explicit, reusable workspace initialization so a parent folder can route work to child repositories without overwriting local instructions.",
+      "requirements": [
+        "Provide the init-toolkit skill with an explicit target argument and dry-run mode; export initializeToolkit for programmatic use and return whether the file was created or changed.",
+        "Create or refresh only the personal-toolkit managed block in the target AGENTS.md. Preserve unrelated prefix/suffix content, BOM, newline style and repository registry data.",
+        "Repeated execution must be idempotent. Reject missing/implicit targets, non-files, invalid UTF-8, linked instruction files, and malformed, reversed or duplicate markers without overwriting them.",
+        "Do not initialize child repositories or scan/mutate unrelated locations. Keep initialization explicitly invoked in both skill metadata and Codex policy.",
+        "Ship a reusable routing template, document the public CLI and discoverable skill, synchronize marketplace metadata, and cover preservation and invalid inputs with tests."
+      ],
+      "selection": "Runtime installer, routing template and discoverability must integrate; adaptive execution can choose whether their separation pays.",
+      "acceptanceTests": ["tests/init-toolkit.test.mjs", "tests/marketplace.test.mjs"],
+      "browserTests": []
+    },
+    {
+      "id": "repo-workloom-rename",
+      "size": "medium",
+      "family": "coupled-control",
+      "routing": "direct",
+      "units": 1,
+      "base": "d7da0847a36d9f4d552218e9bf1c860b551634ba",
+      "reference": "334d02bde41dc067434023033a754d50b487bf00",
+      "goal": "Rename the plugin from Personal Toolkit to Workloom consistently without losing existing workspace instructions.",
+      "requirements": [
+        "The portable plugin and Copilot/Claude/Codex marketplace identities must agree on workloom, preserve synchronized versions and valid local-source paths, and document workloom@skills installation.",
+        "Update public invocation examples, workspace routing, package identity and relevant documentation without breaking existing skills or their discovery.",
+        "New initialized workspaces use workloom managed markers. Safely upgrade a single legacy personal-toolkit block in place while preserving BOM, newline style, surrounding instructions and registry rows.",
+        "Reject ambiguous mixed/duplicate/malformed marker blocks instead of discarding content. Repeated migration must be idempotent.",
+        "This is one coupled identity migration: preserve one owner and verify all consumers rather than splitting the same rename across workers."
+      ],
+      "selection": "Seventeen historically changed files but one continuous contract; a negative control for file-count-driven swarming.",
+      "acceptanceTests": ["tests/init-toolkit.test.mjs", "tests/marketplace.test.mjs"],
+      "browserTests": []
+    },
+    {
+      "id": "repo-approval-policy",
+      "size": "large",
+      "family": "repository-feature",
+      "routing": "adaptive",
+      "units": 4,
+      "base": "9d278d398d0b65ab1f0fde884e12809b5ab252ed",
+      "reference": "1bf3634521e6b7f28bf3645826528936818826d8",
+      "goal": "Add deterministic base-policy evaluation and a risk-aware merge workflow, preserving native GitHub protections and explicit user authority.",
+      "requirements": [
+        "The approval skill exposes parsePolicy and evaluatePolicy plus a JSON-in/JSON-out CLI. Parse version-1 YAML with strict schema validation; invalid or incomplete policy/snapshot evidence must fail closed.",
+        "Support glob path inclusion/exclusion, dot paths, rename old/new coverage, strictest overlapping verdicts, typed facts, grouped conditions and first-matching overrides.",
+        "Support reusable locals/maps, eligible human/team seats, independent review requirements, author and approval snapshots, current-head/stale/changes-requested reviews, and classifier evidence with exact head/base and expiry.",
+        "Do not turn observe mode, author-filled seats, bot identities, malformed classifier values, unsupported file modes or incomplete coverage into native approval or merge permission.",
+        "Provide an opt-in documented APPROVALS Markdown/YAML example, dependency lock, tests and a merge skill. Integrate ship/watch readiness, risk and explicit approval/merge authority without bypassing protection or granting permission through configuration.",
+        "The policy engine, lifecycle contracts and documentation form a substantial feature with integration seams; determine useful ownership from the actual repository, not a prescribed worker count."
+      ],
+      "selection": "A real 431-line parser/evaluator plus lifecycle integration across sixteen files, not a short standalone function.",
+      "acceptanceTests": ["tests/approval-policy.test.mjs", "tests/marketplace.test.mjs"],
+      "browserTests": []
+    },
+    {
+      "id": "repo-portable-paper",
+      "size": "large",
+      "family": "repository-feature",
+      "routing": "adaptive",
+      "units": 4,
+      "base": "334d02bde41dc067434023033a754d50b487bf00",
+      "reference": "d12292fe5c655e7e08d2684b23518cee9aa393f6",
+      "goal": "Replace the legacy paper strategist with a portable, self-contained HTML paper authoring experience and verifiable local review.",
+      "requirements": [
+        "Provide one discoverable paper skill and local CLI for init, themes, templates and review. Cover research, product vision, strategy/investment, architecture/convergence, evidence/recommendation, roadmap and adoption/operating-model papers.",
+        "Use one reusable component atlas and regenerate type-specific starters deterministically. Keep five major sections, terminology, source anchors and progressive reader personas. Preserve exact-content hashing for review reuse.",
+        "Create drafts honestly. Reject unfinished placeholders, unsafe active slot content, local source links, broken/duplicate IDs, missing coverage and malformed/stale review receipts; escape scalar input without treating code samples as executable HTML.",
+        "Provide responsive SVG diagrams, useful desktop/mobile/print typography and theme palettes, keyboard-operable controls, deep-link expansion, reduced-motion and no-JavaScript readability.",
+        "The local review must distinguish structural checks from substantive author review and never claim browser verification without current evidence.",
+        "Remove the legacy skill consistently, update discovery/documentation, supply unit and real browser coverage, and keep the result portable across LF/CRLF checkouts without a Git-attributes dependency.",
+        "Use the established command syntax and authoring contracts exposed by the paper skill. Verify reader states through the existing Playwright setup, not screenshots alone."
+      ],
+      "selection": "A real Python authoring tool, HTML/CSS/reader runtime, data-driven content types, generated templates and marketplace migration. Generated line count is not a difficulty claim.",
+      "acceptanceTests": ["tests/paper-reader.test.mjs", "tests/marketplace.test.mjs"],
+      "browserTests": ["tests/paper-browser.test.mjs", "tests/paper-themes.test.mjs"]
+    }
+  ]
+}

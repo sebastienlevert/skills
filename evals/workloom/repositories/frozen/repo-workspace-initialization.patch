@@ -1,0 +1,506 @@
+diff --git a/.claude-plugin/marketplace.json b/.claude-plugin/marketplace.json
+index 45dfabd828f0e09c9cfaa1b043807619294aa63f..d94b2af54e5e7b8fab840d6fb7810b308f841651 100644
+--- a/.claude-plugin/marketplace.json
++++ b/.claude-plugin/marketplace.json
+@@ -2,7 +2,7 @@
+   "name": "skills",
+   "metadata": {
+     "description": "Personal skills marketplace for coding agent workflows",
+-    "version": "2.0.0"
++    "version": "2.1.0"
+   },
+   "owner": {
+     "name": "Sebastien Levert",
+@@ -13,7 +13,7 @@
+       "name": "personal-toolkit",
+       "source": "./",
+       "description": "Skills for evidence-backed planning, implementation, review, writing, and personal productivity.",
+-      "version": "2.0.0",
++      "version": "2.1.0",
+       "author": {
+         "name": "Sebastien Levert",
+         "email": "sebastienlevert@users.noreply.github.com"
+diff --git a/.claude-plugin/plugin.json b/.claude-plugin/plugin.json
+index 2a5ad2e28d6e4577c10cab2f4db024c2f7def2b9..35488239719bced091baf473b0eeebbc802d88e6 100644
+--- a/.claude-plugin/plugin.json
++++ b/.claude-plugin/plugin.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "personal-toolkit",
+-  "version": "2.0.0",
++  "version": "2.1.0",
+   "description": "Skills for evidence-backed planning, implementation, review, writing, and personal productivity.",
+   "author": {
+     "name": "Sebastien Levert",
+diff --git a/.codex-plugin/plugin.json b/.codex-plugin/plugin.json
+index 3e2af436db6a9f570638e7bddceb6fe04a2ef32f..7d46fb59bcb8c818186b10c83822b7f477c18647 100644
+--- a/.codex-plugin/plugin.json
++++ b/.codex-plugin/plugin.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "personal-toolkit",
+-  "version": "2.0.0",
++  "version": "2.1.0",
+   "description": "Skills for evidence-backed planning, implementation, review, writing, and personal productivity.",
+   "author": {
+     "name": "Sebastien Levert",
+diff --git a/.github/plugin/marketplace.json b/.github/plugin/marketplace.json
+index 45dfabd828f0e09c9cfaa1b043807619294aa63f..d94b2af54e5e7b8fab840d6fb7810b308f841651 100644
+--- a/.github/plugin/marketplace.json
++++ b/.github/plugin/marketplace.json
+@@ -2,7 +2,7 @@
+   "name": "skills",
+   "metadata": {
+     "description": "Personal skills marketplace for coding agent workflows",
+-    "version": "2.0.0"
++    "version": "2.1.0"
+   },
+   "owner": {
+     "name": "Sebastien Levert",
+@@ -13,7 +13,7 @@
+       "name": "personal-toolkit",
+       "source": "./",
+       "description": "Skills for evidence-backed planning, implementation, review, writing, and personal productivity.",
+-      "version": "2.0.0",
++      "version": "2.1.0",
+       "author": {
+         "name": "Sebastien Levert",
+         "email": "sebastienlevert@users.noreply.github.com"
+diff --git a/README.md b/README.md
+index ee698b94500b9f0ae539b5762598f94ea62dd978..adece98fe0142d7a7e5a7400c5d04770427334d3 100644
+--- a/README.md
++++ b/README.md
+@@ -26,10 +26,35 @@ presented as Codex support.
+ Restart an existing agent session after installing. See [verification](#verify-installation)
+ and [local preview](#install-from-a-local-checkout) below.
+ 
++### Initialize a folder or drive
++
++Explicitly invoke [init-toolkit](skills/init-toolkit/SKILL.md) with the directory
++you want to use as a toolkit workspace, for example:
++
++```text
++Use init-toolkit to initialize E:\Projects.
++Use init-toolkit to initialize the entire E:\ drive.
++```
++
++The bundled [AGENTS.md template](skills/init-toolkit/assets/AGENTS.md) routes
++common intents to the toolkit's skills rather than copying their procedures.
++The initializer creates or refreshes one managed block in the selected folder's
++`AGENTS.md`, preserving existing instructions, local overrides and registry data.
++It supports dry runs and repeated initialization; it doesn't traverse child
++repositories, install plugins, change trust/settings, or run downstream skills.
++The template can also be copied manually when no `AGENTS.md` exists.
++
++`init-toolkit` is explicit-only: Copilot/Claude model invocation is disabled in
++its frontmatter, and Codex implicit invocation is disabled in its skill policy.
++Initialization isn't a side effect of setup, implementation, or plugin installation.
++Hosts differ in how they load parent instructions across repository boundaries;
++an entry point at a drive root isn't a global host configuration change.
++
+ ## What's included
+ 
+ | Skill | Purpose | Important prerequisites or boundaries |
+ |---|---|---|
++| [init-toolkit](skills/init-toolkit/SKILL.md) | Explicitly initialize a folder or drive with the toolkit's AGENTS.md entry point. | Node.js 22+ and an existing absolute target; managed-block updates preserve local content; never implicitly invoked. |
+ | [new-issue](skills/new-issue/SKILL.md) | Research, deduplicate, draft, or file an actionable issue. | Authenticated `gh`; creates only the authorized issue, not implementation. |
+ | [setup-repo](skills/setup-repo/SKILL.md) | Set up a bare Git container with main/default and sibling task worktrees inside it. | Existing-repo conversion is explicit and preserves local work and configured paths. |
+ | [factory](skills/factory/SKILL.md) | Select an eligible issue and run a bounded delivery/review/feedback loop. | Modes draft/ready/merge; merge requires high evidence-backed confidence and normal repository enforcement. |
+diff --git a/plugin.json b/plugin.json
+index e876782417139fc3295b6239e796f1cc76e7c531..21de0cc2641a2283c58204075d31aa5b2f6dce32 100644
+--- a/plugin.json
++++ b/plugin.json
+@@ -1,7 +1,7 @@
+ {
+   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+   "name": "personal-toolkit",
+-  "version": "2.0.0",
++  "version": "2.1.0",
+   "description": "Skills for evidence-backed planning, implementation, review, writing, and personal productivity.",
+   "author": {
+     "name": "Sebastien Levert",
+diff --git a/scripts/validate-marketplace.mjs b/scripts/validate-marketplace.mjs
+index be68b24f93cbda7a81f6339321faa4d59648b435..df0f265e3c06e9be7d9328f1a29376b84a100b38 100644
+--- a/scripts/validate-marketplace.mjs
++++ b/scripts/validate-marketplace.mjs
+@@ -32,6 +32,11 @@ function skillName(root, directory) {
+     }
+   }
+   assert(description.replace(/['"]/g, '').trim(), `${directory}: empty description`);
++  if (directory === 'init-toolkit') {
++    assert.match(match[1], /^disable-model-invocation:\s*true\s*$/m, 'init-toolkit must disable implicit invocation');
++    const policy = readFileSync(join(root, 'skills', directory, 'agents', 'openai.yaml'), 'utf8');
++    assert.match(policy, /^policy:\r?\n  allow_implicit_invocation: false\s*$/m, 'init-toolkit must disable Codex implicit invocation');
++  }
+   return name[2];
+ }
+ 
+diff --git a/skills/init-toolkit/SKILL.md b/skills/init-toolkit/SKILL.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf6f7339d983d0817c6f383ae41b56015cd7fdb6
+--- /dev/null
++++ b/skills/init-toolkit/SKILL.md
+@@ -0,0 +1,70 @@
++---
++name: init-toolkit
++description: >
++  Explicitly initialize or refresh a selected folder or drive as a personal-toolkit
++  workspace. Install the bundled AGENTS.md routing template while preserving
++  existing instructions and local registry data. Use only when the user explicitly
++  invokes init-toolkit; never infer initialization from ordinary repository work.
++user-invocable: true
++disable-model-invocation: true
++---
++
++# Initialize a personal-toolkit workspace
++
++Run only when the user explicitly invokes this skill. A request to clone, review,
++implement, or work in a folder isn't permission to initialize it. The invocation
++metadata disables model-triggered invocation in Copilot/Claude; the bundled
++`agents/openai.yaml` disables implicit invocation in Codex.
++
++## Resolve the workspace
++
++1. Require one explicit existing directory. A project folder, repositories parent,
++   or whole drive root is valid. Ask for the target if it wasn't supplied; never
++   default to the current directory, home directory, filesystem root, or Git root.
++2. Read applicable instructions and the target's existing `AGENTS.md`, if any.
++   Read the bundled [workspace template](assets/AGENTS.md) before applying it.
++3. Use the template as the toolkit entry point, not a copy of every skill's
++   procedures. Keep repository-specific rules, local overrides and registry data
++   outside its managed block. Never copy a user's registry into this repository.
++
++## Apply the template
++
++Use the Node.js 22+ helper bundled with this skill; no package installation is needed.
++Resolve its path from the loaded skill directory, not from the caller's repository.
++For example, on Windows:
++
++```powershell
++node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects' --dry-run
++node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects'
++```
++
++For an explicitly selected drive, the target can be `'E:\'`. Use native paths on
++other systems. The helper requires an absolute existing directory and changes
++only that directory's `AGENTS.md`, never child repositories or host settings.
++
++- If no file exists, create it from the template.
++- If an unmarked file exists, prepend the toolkit block and preserve the original.
++- If one valid toolkit block exists, update only that block.
++- An unchanged block is a no-op. Malformed/duplicate markers, non-UTF-8 content,
++  symlinked files and other non-regular destinations fail without replacement.
++
++An explicit initialization request authorizes this scoped write; don't demand a
++second confirmation just because the target is a drive. Respect native approvals.
++Don't remove conflicting local instructions silently: explain the conflict and
++get authorization for any edits outside the managed block. Never use a whole-file
++copy over an existing file as a fallback after the helper refuses it.
++
++## Verify and hand off
++
++Read the resulting file. Verify exactly one toolkit block, correct skill names,
++and preserved non-toolkit content and registry data. Rerunning initialization
++should report unchanged.
++
++Report the exact file and whether it was created, updated, or unchanged. This
++doesn't install/update the plugin, clone or migrate repositories, authenticate,
++create a PR, or grant permission for subsequent workflows.
++
++An `AGENTS.md` file supplies guidance only where the host loads it. Initializing a
++drive doesn't register global instructions or guarantee inheritance across every
++host/repository boundary. Check the host's instruction discovery at the intended
++working directory; don't change trust, settings or child files automatically.
+diff --git a/skills/init-toolkit/agents/openai.yaml b/skills/init-toolkit/agents/openai.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..acad1b04975cba9517d9bd4869c4f4621a0928e7
+--- /dev/null
++++ b/skills/init-toolkit/agents/openai.yaml
+@@ -0,0 +1,5 @@
++interface:
++  display_name: "Initialize personal-toolkit"
++  short_description: "Explicitly initialize a folder or drive workspace"
++policy:
++  allow_implicit_invocation: false
+diff --git a/skills/init-toolkit/assets/AGENTS.md b/skills/init-toolkit/assets/AGENTS.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..01e1b1a05eda64a1677862b0d734a04b00967c0a
+--- /dev/null
++++ b/skills/init-toolkit/assets/AGENTS.md
+@@ -0,0 +1,46 @@
++<!-- personal-toolkit:start -->
++# Personal Toolkit workspace
++
++Use the `personal-toolkit` plugin from `sebastienlevert/skills` as this workspace's
++workflow entry point. Load the relevant skill and follow its current instructions
++instead of duplicating its procedures in this file.
++
++## Route work by intent
++
++| Intent | Skill |
++|---|---|
++| Clone, check out, reuse, or explicitly migrate a repository | `setup-repo` |
++| Investigate a failure or establish a root cause | `investigate` |
++| Draft or create an issue or epic | `new-issue`, `new-epic` |
++| Write a specification or architecture decision | `new-spec`, `new-adr` |
++| Implement a scoped change through a draft PR | `implement` |
++| Explicitly orchestrate the delivery lifecycle | `factory`, with the requested mode |
++| Plan focused verification | `test-plan` |
++| Review changes or assess review feedback | `auto-review`, `triage` |
++| Fix authorized PR feedback or conflicts | `address-pr-feedback` |
++| Publish reviewed findings at specific diff lines | `post-pr-comments` |
++| Assess PR readiness | `prepare-pr` |
++| Research a decision or write a strategy paper | `research-brief`, `paper-strategist` |
++
++Use only the stages the task needs; a question or small lookup isn't a full
++delivery pipeline. If a required skill isn't available, report the missing
++dependency instead of inventing its behavior.
++
++## Keep responsibilities clear
++
++- `setup-repo` owns checkout layout, approved identities, and local registry
++  maintenance. Read the local registry before repository work when one exists;
++  preserve unrelated work and keep edits in the task's actual checkout.
++- Project-specific instructions and the host's instruction precedence still
++  apply. This routing file doesn't replace contributor rules or tool permissions.
++- Use `gh` for GitHub operations. Review or preparation alone doesn't authorize
++  posting, pushing fixes, approving, resolving threads, or merging.
++- Installation and initialization don't authorize any downstream workflow.
++  Run `init-toolkit` only when explicitly invoked by the user, never implicitly
++  because this file is present or another skill needs a workspace.
++
++Keep local overrides and machine-specific repository registry data outside this
++managed block. Refresh the block through `init-toolkit`, not by copying skill
++procedures here. This file doesn't install skills, change host settings or trust,
++or guarantee that every host loads it across child repository boundaries.
++<!-- personal-toolkit:end -->
+diff --git a/skills/init-toolkit/scripts/init-toolkit.mjs b/skills/init-toolkit/scripts/init-toolkit.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2d8a8b3fbdc04f25269013f278cf6b7f227d099
+--- /dev/null
++++ b/skills/init-toolkit/scripts/init-toolkit.mjs
+@@ -0,0 +1,82 @@
++import { isUtf8 } from 'node:buffer';
++import { randomUUID } from 'node:crypto';
++import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
++import { isAbsolute, join, resolve } from 'node:path';
++import { pathToFileURL } from 'node:url';
++
++const start = '<!-- personal-toolkit:start -->';
++const end = '<!-- personal-toolkit:end -->';
++const template = readFileSync(new URL('../assets/AGENTS.md', import.meta.url), 'utf8').trimEnd();
++
++function render(existing) {
++  const bom = existing.startsWith('\uFEFF') ? '\uFEFF' : '';
++  const body = existing.slice(bom.length);
++  const newline = body.includes('\r\n') ? '\r\n' : '\n';
++  const block = template.replace(/\r?\n/g, newline);
++  const starts = [...body.matchAll(/^<!-- personal-toolkit:start -->(?=\r?$)/gm)];
++  const ends = [...body.matchAll(/^<!-- personal-toolkit:end -->(?=\r?$)/gm)];
++  if (!body.includes(start) && !body.includes(end)) {
++    return `${bom}${block}${newline}${body ? newline + body : ''}`;
++  }
++  if (starts.length !== 1 || ends.length !== 1 || starts[0].index >= ends[0].index
++    || body.split(start).length !== 2 || body.split(end).length !== 2) {
++    throw new Error('AGENTS.md has malformed or duplicate personal-toolkit markers; preserve it and resolve manually.');
++  }
++  return bom + body.slice(0, starts[0].index) + block + body.slice(ends[0].index + end.length);
++}
++
++export function initializeToolkit(directory, { dryRun = false } = {}) {
++  if (!directory || !isAbsolute(directory)) {
++    throw new Error('Specify an absolute existing target directory; no implicit workspace is selected.');
++  }
++  const target = resolve(directory);
++  if (!lstatSync(target).isDirectory()) {
++    throw new Error('The target must be an existing directory, not a file or symlink.');
++  }
++  const path = join(target, 'AGENTS.md');
++  const entry = lstatSync(path, { throwIfNoEntry: false });
++  if (entry && !entry.isFile()) {
++    throw new Error('AGENTS.md must be a regular file, not a directory or symlink.');
++  }
++  const original = entry ? readFileSync(path) : Buffer.alloc(0);
++  if (!isUtf8(original) || original.includes(0)) {
++    throw new Error('AGENTS.md must be UTF-8 text; no changes were made.');
++  }
++  const next = render(original.toString('utf8'));
++  const changed = !original.equals(Buffer.from(next, 'utf8'));
++  if (!changed || dryRun) return { path, changed, created: !entry };
++
++  if (!entry) {
++    writeFileSync(path, next, { encoding: 'utf8', flag: 'wx' });
++  } else {
++    const temporary = join(target, `.AGENTS.md.personal-toolkit-${randomUUID()}.tmp`);
++    try {
++      writeFileSync(temporary, next, { encoding: 'utf8', flag: 'wx', mode: entry.mode & 0o777 });
++      const current = lstatSync(path, { throwIfNoEntry: false });
++      if (!current?.isFile() || !readFileSync(path).equals(original)) {
++        throw new Error('AGENTS.md changed during initialization; retry after reviewing the current file.');
++      }
++      renameSync(temporary, path);
++    } finally {
++      rmSync(temporary, { force: true });
++    }
++  }
++  return { path, changed, created: !entry };
++}
++
++if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
++  try {
++    const args = process.argv.slice(2);
++    const dryRun = args.includes('--dry-run');
++    const targets = args.filter((arg) => arg !== '--dry-run');
++    if (targets.length !== 1 || args.length !== targets.length + Number(dryRun)) {
++      throw new Error('Usage: node init-toolkit.mjs <absolute-existing-directory> [--dry-run]');
++    }
++    const result = initializeToolkit(targets[0], { dryRun });
++    const action = result.changed ? (result.created ? 'create' : 'update') : 'leave unchanged';
++    console.log(`${dryRun ? 'Would' : 'Completed:'} ${action} ${result.path}`);
++  } catch (error) {
++    console.error(error.message);
++    process.exitCode = 1;
++  }
++}
+diff --git a/tests/init-toolkit.test.mjs b/tests/init-toolkit.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..88de7bd04413dadc8c6ad7494ea436a8af0d001f
+--- /dev/null
++++ b/tests/init-toolkit.test.mjs
+@@ -0,0 +1,116 @@
++import assert from 'node:assert/strict';
++import { spawnSync } from 'node:child_process';
++import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { test } from 'node:test';
++import { fileURLToPath } from 'node:url';
++import { initializeToolkit } from '../skills/init-toolkit/scripts/init-toolkit.mjs';
++
++const template = readFileSync(new URL('../skills/init-toolkit/assets/AGENTS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
++const script = fileURLToPath(new URL('../skills/init-toolkit/scripts/init-toolkit.mjs', import.meta.url));
++
++function fixture(t) {
++  const directory = mkdtempSync(join(tmpdir(), 'toolkit-init-test-'));
++  t.after(() => rmSync(directory, { recursive: true, force: true }));
++  return directory;
++}
++
++test('creates the workspace entry point and repeats without changing it', (t) => {
++  const directory = fixture(t);
++  assert.equal(initializeToolkit(directory).created, true);
++  const path = join(directory, 'AGENTS.md');
++  assert.equal(readFileSync(path, 'utf8'), template);
++  assert.equal(initializeToolkit(directory).changed, false);
++  assert.deepEqual(readdirSync(directory), ['AGENTS.md']);
++});
++
++test('preserves unmarked instructions, BOM, CRLF and local registry data', (t) => {
++  const directory = fixture(t);
++  const path = join(directory, 'AGENTS.md');
++  const original = '# Local instructions\r\n\r\n## Registry\r\n| private-repo | local-path |\r\n';
++  writeFileSync(path, '\uFEFF' + original);
++  initializeToolkit(directory);
++  const actual = readFileSync(path, 'utf8');
++  assert(actual.startsWith('\uFEFF<!-- personal-toolkit:start -->\r\n'));
++  assert(actual.endsWith(original));
++  assert.equal(initializeToolkit(directory).changed, false);
++});
++
++test('refreshes only the managed block and leaves child repositories untouched', (t) => {
++  const directory = fixture(t);
++  const path = join(directory, 'AGENTS.md');
++  const before = '# Local prefix\n\n';
++  const after = '\n\n## Local registry\nKeep every row.\n';
++  writeFileSync(path, before + '<!-- personal-toolkit:start -->\nOld routing\n<!-- personal-toolkit:end -->' + after);
++  const child = join(directory, 'child-repo');
++  mkdirSync(child);
++  writeFileSync(join(child, 'AGENTS.md'), 'Child-specific rules.\n');
++  initializeToolkit(directory);
++  assert.equal(readFileSync(path, 'utf8'), before + template.trimEnd() + after);
++  assert.equal(readFileSync(join(child, 'AGENTS.md'), 'utf8'), 'Child-specific rules.\n');
++  assert.equal(initializeToolkit(directory).changed, false);
++});
++
++test('dry run previews creation and refresh without filesystem changes', (t) => {
++  const directory = fixture(t);
++  assert.deepEqual(initializeToolkit(directory, { dryRun: true }), {
++    path: join(directory, 'AGENTS.md'), changed: true, created: true,
++  });
++  assert.deepEqual(readdirSync(directory), []);
++  const path = join(directory, 'AGENTS.md');
++  writeFileSync(path, 'Keep these instructions.\n');
++  assert.equal(initializeToolkit(directory, { dryRun: true }).changed, true);
++  assert.equal(readFileSync(path, 'utf8'), 'Keep these instructions.\n');
++});
++
++test('rejects malformed, reversed and duplicate markers without replacing content', (t) => {
++  const directory = fixture(t);
++  const path = join(directory, 'AGENTS.md');
++  for (const original of [
++    '<!-- personal-toolkit:start -->\nMissing end.\n',
++    '<!-- personal-toolkit:end -->\n<!-- personal-toolkit:start -->\n',
++    '<!-- personal-toolkit:start -->\n<!-- personal-toolkit:start -->\n<!-- personal-toolkit:end -->\n',
++    'Inline <!-- personal-toolkit:start -->\n<!-- personal-toolkit:end -->\n',
++  ]) {
++    writeFileSync(path, original);
++    assert.throws(() => initializeToolkit(directory), /malformed or duplicate/);
++    assert.equal(readFileSync(path, 'utf8'), original);
++  }
++  assert.deepEqual(readdirSync(directory), ['AGENTS.md']);
++});
++
++test('rejects implicit targets, non-files and non-UTF-8 content', (t) => {
++  const directory = fixture(t);
++  assert.throws(() => initializeToolkit(), /absolute existing/);
++  assert.throws(() => initializeToolkit('relative-folder'), /absolute existing/);
++  assert.throws(() => initializeToolkit(join(directory, 'missing')), /ENOENT/);
++  const path = join(directory, 'AGENTS.md');
++  mkdirSync(path);
++  assert.throws(() => initializeToolkit(directory), /regular file/);
++  rmdirSync(path);
++  for (const bytes of [Buffer.from([0xff]), Buffer.from([0])]) {
++    writeFileSync(path, bytes);
++    assert.throws(() => initializeToolkit(directory), /UTF-8 text/);
++    assert.deepEqual(readFileSync(path), bytes);
++  }
++});
++
++test('CLI requires an explicit target instead of modifying its current directory', (t) => {
++  const directory = fixture(t);
++  const result = spawnSync(process.execPath, [script], { cwd: directory, encoding: 'utf8' });
++  assert.equal(result.status, 1);
++  assert.match(result.stderr, /Usage:/);
++  assert.deepEqual(readdirSync(directory), []);
++});
++
++test('refuses a linked AGENTS.md without changing the linked destination', (t) => {
++  const directory = fixture(t);
++  const destination = join(directory, 'original');
++  mkdirSync(destination);
++  writeFileSync(join(destination, 'keep.txt'), 'Preserve this destination.\n');
++  symlinkSync(destination, join(directory, 'AGENTS.md'), 'junction');
++  assert.throws(() => initializeToolkit(directory), /regular file/);
++  assert.equal(readFileSync(join(destination, 'keep.txt'), 'utf8'), 'Preserve this destination.\n');
++  assert.deepEqual(readdirSync(destination), ['keep.txt']);
++});
+diff --git a/tests/marketplace.test.mjs b/tests/marketplace.test.mjs
+index 31daa296bec6099bcd546b148e027ae5886350b0..b1d06f80fd2528aef42136bb2e0e2bc702ee0b35 100644
+--- a/tests/marketplace.test.mjs
++++ b/tests/marketplace.test.mjs
+@@ -107,3 +107,15 @@ test('rejects missing skill entrypoints and undocumented bundled skills', (t) =>
+   writeFileSync(readme, readFileSync(readme, 'utf8').replaceAll('skills/new-issue/SKILL.md', 'removed'));
+   assert.throws(() => validateMarketplace(directory), /README must link/);
+ });
++
++test('rejects workspace initialization that permits implicit invocation', (t) => {
++  for (const [path, from, to, expected] of [
++    ['skills/init-toolkit/SKILL.md', 'disable-model-invocation: true', 'disable-model-invocation: false', /disable implicit invocation/],
++    ['skills/init-toolkit/agents/openai.yaml', 'allow_implicit_invocation: false', 'allow_implicit_invocation: true', /disable Codex implicit invocation/],
++  ]) {
++    const directory = fixture(t);
++    const file = join(directory, path);
++    writeFileSync(file, readFileSync(file, 'utf8').replace(from, to));
++    assert.throws(() => validateMarketplace(directory), expected);
++  }
++});

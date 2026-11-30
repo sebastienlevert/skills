@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "repository": "sebastienlevert/skills",
+  "tasks": [
+    {
+      "id": "repo-proof-hidden-media",
+      "base": "9f50b92c4a4f01a6e48d14b3be82ba43b0d1e31c",
+      "reference": "691993fe1d15e0b0d0a95bf2ea732cc2b3627a61",
+      "baseTree": "b818c03a7e8c9e153b418f2804b1779a2a9c3440",
+      "referenceTree": "2e1c012bd8cdc4a2373b0abc16f17f8970dad639",
+      "source": "repo-proof-hidden-media.zip",
+      "tests": "repo-proof-hidden-media.tests.zip",
+      "patch": "repo-proof-hidden-media.patch",
+      "sha256": {
+        "repo-proof-hidden-media.zip": "ee7d234be90fcaa9472c643fb9ef5111a3870f73c186d3c27b4d8962cec26676",
+        "repo-proof-hidden-media.tests.zip": "b53338a05597169f966513d7ff2b062281fb61f5b0755fae93352425cfb831f5",
+        "repo-proof-hidden-media.patch": "67aaa89e2c1563b47e253bc8eefb74c3fc245f9e513dec20558050baa13eceb2"
+      },
+      "sourceFiles": 83
+    },
+    {
+      "id": "repo-paper-crlf",
+      "base": "1378717ed534fb11169b4518d24cef5b6beb0c5b",
+      "reference": "007af1c3137e4a81880ed3a379b220cb06b7bee1",
+      "baseTree": "f4c4e7564d379f14a008fb98c76c3e9d3907934a",
+      "referenceTree": "981faafd0e37d5897c71f45e24b9bcb4974a7a54",
+      "source": "repo-paper-crlf.zip",
+      "tests": "repo-paper-crlf.tests.zip",
+      "patch": "repo-paper-crlf.patch",
+      "sha256": {
+        "repo-paper-crlf.zip": "684c32e8d8cda2cc33400bea76241055120dd88ea85d14eec9974ea6beaa384d",
+        "repo-paper-crlf.tests.zip": "5cbd95d066906f9df5d7c10e2e9c4a10f59de54678afe488a358e5ee24c65fe3",
+        "repo-paper-crlf.patch": "86c6d1d2eb42401916fb80274113e62a6ab15d7dcedb217a029a87f4e09cf75f"
+      },
+      "sourceFiles": 73
+    },
+    {
+      "id": "repo-workspace-initialization",
+      "base": "0dc56bb41978ad37d453dbd88ab76a593c403071",
+      "reference": "54b5f00683e138928bef53dd538b44e278cdffa0",
+      "baseTree": "64df276d60a0bb16f175e5543d8e5195044cd5f5",
+      "referenceTree": "46b0351abbd133284875bc31fe4b9422a72b6e54",
+      "source": "repo-workspace-initialization.zip",
+      "tests": "repo-workspace-initialization.tests.zip",
+      "patch": "repo-workspace-initialization.patch",
+      "sha256": {
+        "repo-workspace-initialization.zip": "70e0f9bcdd0970e223f0e174896e6296e1da8785a17e7c3bc37e37d31864d7b7",
+        "repo-workspace-initialization.tests.zip": "45d424fe10e7504d34c48d16c5849717bb07911f340200d8f796360bbc249f3e",
+        "repo-workspace-initialization.patch": "e65a7f91271d1b4fe4e1a23592bb8b13c69ba5c11ccf0625336e6f558e88de10"
+      },
+      "sourceFiles": 35
+    },
+    {
+      "id": "repo-workloom-rename",
+      "base": "d7da0847a36d9f4d552218e9bf1c860b551634ba",
+      "reference": "334d02bde41dc067434023033a754d50b487bf00",
+      "baseTree": "a9a4b494ad194a53f6dbdf28d1f81aeb295ff70c",
+      "referenceTree": "3ca11670feeb9fa08048a8bf0825e78f3a6a20e1",
+      "source": "repo-workloom-rename.zip",
+      "tests": "repo-workloom-rename.tests.zip",
+      "patch": "repo-workloom-rename.patch",
+      "sha256": {
+        "repo-workloom-rename.zip": "72b082dd0edf528389539ba8a9d208f8c0c1ba4ef49299ac45d7b564be3e9899",
+        "repo-workloom-rename.tests.zip": "1b7af37a0e1a9b9140d314408104db8cc18cd6968d079b51fab2891834ce0455",
+        "repo-workloom-rename.patch": "ca7de45c6c43bc5c4751dde1a98a328a0b977ebdba8cdfa45c91285d769539e2"
+      },
+      "sourceFiles": 58
+    },
+    {
+      "id": "repo-approval-policy",
+      "base": "9d278d398d0b65ab1f0fde884e12809b5ab252ed",
+      "reference": "1bf3634521e6b7f28bf3645826528936818826d8",
+      "baseTree": "f61800ebaa8716226863cdf81bf23860f55ac314",
+      "referenceTree": "c7c3cd25859564c3b5e8a63d6dc388c9d50818c8",
+      "source": "repo-approval-policy.zip",
+      "tests": "repo-approval-policy.tests.zip",
+      "patch": "repo-approval-policy.patch",
+      "sha256": {
+        "repo-approval-policy.zip": "1101b4b107354966a845f8d08f6bded71b8441775e811c96380b5f7d645b30c4",
+        "repo-approval-policy.tests.zip": "e313db965699ccb6afaf16398a107ad07ca6077aa20aa03ecf27125c2d481a2d",
+        "repo-approval-policy.patch": "971b79ed6c01580fc34b60c47108d12eea058f3764ca9cd582e036464bf82138"
+      },
+      "sourceFiles": 46
+    },
+    {
+      "id": "repo-portable-paper",
+      "base": "334d02bde41dc067434023033a754d50b487bf00",
+      "reference": "d12292fe5c655e7e08d2684b23518cee9aa393f6",
+      "baseTree": "3ca11670feeb9fa08048a8bf0825e78f3a6a20e1",
+      "referenceTree": "981faafd0e37d5897c71f45e24b9bcb4974a7a54",
+      "source": "repo-portable-paper.zip",
+      "tests": "repo-portable-paper.tests.zip",
+      "patch": "repo-portable-paper.patch",
+      "sha256": {
+        "repo-portable-paper.zip": "ad0ca91d9371bc68d58ff4f244a9b1865306c5d46a9af1f314bd7f64484cdfa0",
+        "repo-portable-paper.tests.zip": "8f8769218bddd63ad6a309849d3470a5f9abd5770052639c9cfb2a8bf2d9ef22",
+        "repo-portable-paper.patch": "34ba37f1fc0323592cd3497407cadb510c64933653c37dbc1041cdc426b86ae5"
+      },
+      "sourceFiles": 58
+    }
+  ]
+}

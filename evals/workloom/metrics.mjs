@@ -26,17 +26,18 @@ export function checkReceipts(trajectory) {
       const command = typeof args === 'string' ? args
         : args && !Array.isArray(args) ? args.command : '';
       const match = typeof command === 'string' &&
-        command.trim().match(/^node (?:\.\/|\.\\)?checks\.mjs (full|unit)$/);
-      if (match) pending.set(id, match[1]);
+        command.trim().match(/^node ((?:\.\/|\.\\)?checks\.mjs|\.benchmark[\\/]check\.mjs) (full|unit)$/);
+      if (match) pending.set(id, { kind: match[2], command:
+        match[1].includes('.benchmark') ? 'node .benchmark/check.mjs' : 'node checks.mjs' });
     } else if (event.type === 'tool_result' && pending.has(id)) {
-      const kind = pending.get(id);
+      const { kind, command } = pending.get(id);
       pending.delete(id);
       const lines = resultText(event.data.result).split(/\r?\n/)
         .filter((line) => line.startsWith('WORKLOOM_CHECK_RECEIPT '));
       if (!lines.length || typeof event.data.success !== 'boolean') continue;
       try {
         const record = JSON.parse(lines.at(-1).slice('WORKLOOM_CHECK_RECEIPT '.length));
-        if (record.version !== 1 || record.kind !== kind || record.command !== 'node checks.mjs' ||
+        if (record.version !== 1 || record.kind !== kind || record.command !== command ||
             !/^[a-f0-9]{64}$/.test(record.inputSha256) || !count(record.durationMs) ||
             !Number.isFinite(Date.parse(record.startedAt)) || !Number.isInteger(record.exitCode) ||
             (record.exitCode === 0) !== event.data.success) continue;
@@ -121,7 +122,8 @@ export function summarizeTrajectory(trajectory, checks = checkReceipts(trajector
   const validChecks = checks.filter((entry) => entry?.version === 1 &&
     ['full', 'unit'].includes(entry.kind) && /^[a-f0-9]{64}$/.test(entry.inputSha256) &&
     count(entry.durationMs) && typeof entry.startedAt === 'string' &&
-    Number.isFinite(Date.parse(entry.startedAt)) && entry.command === 'node checks.mjs' &&
+    Number.isFinite(Date.parse(entry.startedAt)) &&
+    ['node checks.mjs', 'node .benchmark/check.mjs'].includes(entry.command) &&
     Number.isInteger(entry.exitCode));
   let duplicatePassingChecks = null;
   if (validChecks.length === checks.length && checks.length) {
@@ -241,6 +243,8 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) 
     grouped.set(pairId, pair);
     observations.push({ case: record.stimulus, variant: record.variant,
       status: record.status, quality, endReason: pair[record.variant].endReason,
+      routeObserved: record.trajectory ? integrity.taskInvocations ? 'delegated' : 'direct' : 'unknown',
+      taskInvocations: integrity.taskInvocations, completedWorkers: integrity.completedWorkers,
       integrityQualified, integrityProblems: integrity.problems,
       metrics: metrics && { trialWallTimeMs: metrics.trialWallTimeMs,
         agentWallTimeMs: metrics.wallTimeMs, nonAgentOverheadMs: metrics.nonAgentOverheadMs,
@@ -319,7 +323,7 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) 
       'Minimum repetitions are a readiness floor, not statistical confidence. No p95 or significance claim from a tiny sample.',
       'Cost is controller plus all normalized worker usage; grader/judge costs are outside the trajectory and must be reported separately.',
       'Controlled and coupled-control families are reported separately; size alone is not a routing or workload oracle.',
-      'Missing/stale actual activation/content or required candidate delegation invalidates treatment evidence; historical v1 trials are not pooled with v2.',
+      'Missing/stale execution bindings or unsettled delegation invalidate treatment. Representative adaptive work may stay direct; synthetic forced-delegation smoke cases are not performance evidence.',
     ],
   };
 }

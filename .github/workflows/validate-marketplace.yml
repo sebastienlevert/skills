@@ -20,6 +20,8 @@ jobs:
       - run: node scripts/validate-marketplace.mjs
       - run: npm run eval:lint
       - run: npm run eval:plan
+      - run: npm run eval:smoke:lint
+      - run: npm run eval:smoke:plan
       - run: node --test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:paper:browser

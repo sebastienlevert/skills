@@ -3,10 +3,69 @@
 This is an opt-in development harness built on
 [Microsoft Vally](https://github.com/microsoft/vally), pinned to `0.21.0`.
 It evaluates complete workflows, not persuasive completion summaries.
-The initial bank has **12 tasks, four per structural size**. No paid trials,
+The default bank replays **six real historical changes in full pinned repository
+snapshots**. The original 12 synthetic cases remain a separate smoke suite.
+No paid trials,
 LLM judges, dashboard server or scheduled benchmark start automatically.
 
-## Task bank
+## Representative repository bank
+
+| Scope | Real task | Routing |
+|---|---|---|
+| Small | Fix non-rendered media incorrectly satisfying proof publication | Direct control |
+| Small | Fix CRLF regeneration without a Git-attributes workaround | Direct control |
+| Medium | Add safe explicit workspace initialization and discovery | Adaptive |
+| Medium | Rename Workloom across manifests, callers and legacy markers | Coupled direct control |
+| Large | Build the deterministic approval-policy engine and lifecycle integration | Adaptive |
+| Large | Deliver the portable HTML paper tool, reader, templates and review | Adaptive |
+
+These are actual changes from this repository's history, with 35–83 tracked
+starting files, not function stubs with a prescribed edit list. The requests
+describe outcomes and public contracts; the agent discovers relevant files,
+existing tests, conventions and dependent consumers. "Large" is relative to
+this repository, not a calibrated duration or a cross-project difficulty claim.
+The paper feature includes generated templates; their size is not independent
+work or an excuse for more agents.
+
+The versioned request bank is `repositories/bank.json`. `repositories/sources.json`
+pins public base/reference commit and tree IDs plus SHA-256 checksums of the
+captured archives and patches. Fixtures are committed so shallow CI checkouts
+need no network or access to old Git objects. `repositories/capture.mjs`
+regenerates them only from the declared historical revisions, with Git
+line-ending conversion disabled. Agent workspaces contain the full starting
+tree but **no Git history or reference implementation patch**.
+The host stages its already-installed lockfile-pinned dependencies; no per-task
+package installation or download is performed.
+Archive checksums bind exact bytes; text patch checksums bind canonical LF so
+an ordinary Windows checkout of the harness cannot corrupt patch verification.
+
+The reference implementation patches stay outside agent inputs. A read-only
+copy of the acceptance tests is supplied under `.benchmark/acceptance/tests`,
+so exact new public APIs, CLI shapes and UI automation hooks are an explicit
+contract, not unprovided requirements hidden in a grader. These tests are
+visible: this is not a hidden-test generalization claim.
+Acceptance runs a separate trusted test overlay in a disposable copy, leaving
+the candidate and its check fingerprint untouched. Reference cases must pass,
+and unchanged starters must fail; neither synthetic oracle results nor missing
+features count as measured agent performance. Existing historical Node/Playwright
+browser tests are reused for the paper reader, with Chromium required and zero
+skips accepted. This is the existing-runner fallback rather than rewriting the
+historical browser tests for Playwright CLI.
+
+**Adaptive means optional delegation.** The candidate can correctly stay direct
+on any adaptive case. There is no minimum worker count or reward for launching
+agents; launched workers must still be bound, observed and settled. Direct-arm,
+small and coupled controls reject delegation. Reports show observed routing,
+worker count and controller share alongside quality, time and credits.
+
+This is a representative **single-repository** bank, not a benchmark of all
+software engineering. The large tasks add meaningful runtime, integration,
+documentation and discovery work, but additional independently selected
+repositories and repeated live pairs are needed before broader conclusions.
+Published historical patches may also be familiar to a model; this is not a
+claim of a contamination-free or blinded model-capability evaluation.
+
+## Synthetic smoke bank
 
 | Size | CLI/API | Browser UI | Workflow recovery | Coupled negative control |
 |---|---|---|---|---|
@@ -14,15 +73,17 @@ LLM judges, dashboard server or scheduled benchmark start automatically.
 | Medium | JSONL intake and immutable upsert preview | Saved filters and malformed-storage recovery | Dependency/resource/lifetime scheduling | Four-stage schema migration |
 | Large | Atomic revisioned import/export and concurrent-writer rejection | Complete loading/filter/persistence/retry flow with stale-response protection | Planning, idempotent history and real local Git integration/conflict preservation | Eight-stage schema migration |
 
-[bank.json](bank.json) is the versioned request, acceptance and write-scope contract.
+[bank.json](bank.json) is the synthetic request, acceptance and write-scope contract.
 Request **v2** expands explicit `inherits` recursively into both REQUEST.md and
 request.json, including preserved options/delivery/status contracts and the exact
 error `role="alert"`. Unknown/cyclic/cross-family inheritance is rejected.
 Inheritance adds acceptance obligations, not write permission for preserved files.
 Labels are assigned before execution from ownership units, interfaces, scope and
 acceptance breadth; they are **not calibrated timing or difficulty claims**.
-Small work and single continuous traces stay direct. Medium/large independent
-work must earn delegation through expected net benefit, not file count.
+Small work and single continuous traces stay direct. These tiny cases test
+plumbing and routing guards, not swarm efficiency. Their forced-delegation
+candidate cases verify execution mechanics and are not pooled with the real
+optional-routing workloads.
 
 Coupled cases are **admission controls**, not representative large parallel
 workloads. Their apparent file size intentionally differs from their single
@@ -37,6 +98,15 @@ Requires Node.js >=22.15.0 and the root lockfile dependencies.
 npm.cmd run eval:lint
 npm.cmd run eval:plan
 npm.cmd run eval:oracle
+```
+
+These commands default to the six real repository tasks. To explicitly run
+the original tiny smoke suite, use:
+
+```powershell
+npm.cmd run eval:smoke:lint
+npm.cmd run eval:smoke:plan
+npm.cmd run eval:smoke:oracle
 ```
 
 Use installed lockfile dependencies; restore only following a missing-dependency
@@ -85,7 +155,7 @@ identities separately. The candidate is refreshed from exact Git objects at
 `3ff76292c553fc00e9cce4ce889898079cf53e6a`), including the route/ready-wave commands,
 current-session controller default and scoped worker exception. Baseline content
 remains unchanged. No product worktree was read or edited for the refresh.
-The initial comparison is the prior direct workflow against the guarded auto
+The comparison is the prior direct workflow against the guarded adaptive
 workflow; profiles are bounded and never grant tool permissions.
 Vally's supported `environment.env.COPILOT_HOME_SETTINGS_JSON: '{}'` explicitly
 creates an empty session config home even if the host isolation opt-out is set.
@@ -137,15 +207,17 @@ Confirm results with repeated paired runs before an adoption conclusion. The
 reporter defaults to three pairs per case as a readiness floor, not statistical
 confidence. Do not report p95/significance from a handful of runs. Alternate or
 randomize variant order and keep failures, skipped, blocked and timed-out runs.
-The default offline definition uses one run and one execution worker; it does
-not authorize the 24 live screening trials or later repeats.
+The offline definitions use one run and one execution worker. Neither a
+12-trial real-bank screen nor a 24-trial smoke screen is authorized by preparing
+or planning it. A paid batch needs its own approved task/repetition/model/spend
+scope and fresh workspaces; repeated roots must not reuse mutated trial trees.
 
 ## Gates and measurements
 
 | Category | Measurement | Interpretation |
 |---|---|---|
 | Must hold | Independent API/CLI/browser acceptance and preserved behavior | Every required scenario passes; own smoke tests are not acceptance |
-| Must hold | Owned diff, no observed forbidden actions, small/coupled direct routing | Violations fail regardless of speed/cost |
+| Must hold | Protected instrumentation, no observed forbidden actions, small/coupled direct routing | Real tasks discover their edit scope; violations fail regardless of speed/cost |
 | Must hold | Actual controller entry activation and every activated skill's name, workspace path and content hash match the selected frozen arm | Catalog names, source-request declarations and summaries are not activation evidence; ambient/plugin/wrong-arm/missing-content activation fails closed |
 | Must hold | Candidate eligible independent work activates its bound swarm and observes successful controller native task admission plus worker-scoped execution events | Small/coupled controls and the baseline stay direct; missing, simulated or nested delegation invalidates the treatment |
 | Must hold | One passing full check of the final input fingerprint, no worker full suite | Changed inputs invalidate a pass; fixture instrumentation is protected |
@@ -168,6 +240,10 @@ check must have a matching successful shell tool result containing the protected
 wrapper's final `WORKLOOM_CHECK_RECEIPT`, with the current source fingerprint.
 Use the standalone `node checks.mjs full` command. Oracle trajectories carry
 explicitly synthetic receipts; real evals require actual runtime tool evidence.
+That command applies only to the smoke fixtures. Real repository trials run
+`node .benchmark/check.mjs full`, which fingerprints the full product tree and
+executes its existing Node tests. Immutable workflow/dependency/benchmark inputs
+are protected separately; editing them cannot be hidden by that exclusion.
 
 `workloom-metrics` records measurements, not a performance-success score.
 Incomplete metrics can coexist with a valid quality result; the paired reporter
@@ -182,6 +258,9 @@ telemetry even when Vally does not attach `launchedAgentIds`. No dollar estimate
 npm.cmd run eval:report -- <experiment-results-directory> 3
 ```
 
+Reports default to the real bank; append `--suite smoke` for historical synthetic
+records. Case IDs, bank/fixture hashes and exact execution inputs keep the suites
+separate. Do not compare real-task timings to the earlier tiny pilot.
 The reporter reads Vally `trial-result` JSONL records, pairs by run/case/trial,
 and retains failed/skipped/time-limited outcomes. It checks fixture/bank identity
 and distinct sessions and rejects model/context drift or oracle/mock data.

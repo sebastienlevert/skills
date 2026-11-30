@@ -1,0 +1,98 @@
+diff --git a/skills/prove/references/evidence-record.md b/skills/prove/references/evidence-record.md
+index 143a9d8315caa755251b9cc43089ca13e3870542..aea946b06dba09e208298da95dd4780bb0cb5ff1 100644
+--- a/skills/prove/references/evidence-record.md
++++ b/skills/prove/references/evidence-record.md
+@@ -105,6 +105,10 @@ captured file digest; inaccessible or mismatched media cannot pass. The checker
+ supports canonical same-host GitHub
+ `user-attachments` URLs; an alternative artifact host needs manual verification
+ and remains a checker limitation, not permission for an unverified green result.
++Keep media in ordinary Markdown paragraphs, not code examples or HTML.
++Fenced/indented code, inline code, HTML code blocks and hidden comments do not
++count as displayed media. This conservative check is not a full Markdown renderer;
++inspect the actual PR presentation as well.
+ 
+ These are integrity checks, **not independent behavioral verification**. A hash,
+ file header, claimed `pass`, signed local file or comment does not establish
+diff --git a/skills/prove/scripts/check-proof.mjs b/skills/prove/scripts/check-proof.mjs
+index 970415d51898950e723fe8b89542822cd3b68f35..4a8b8889b9c1b4f0407c256f51693eb47f557414 100644
+--- a/skills/prove/scripts/check-proof.mjs
++++ b/skills/prove/scripts/check-proof.mjs
+@@ -73,6 +73,28 @@ function publicationUrl(value, target) {
+   } catch { return false; }
+ }
+ 
++function mediaMarkdown(body) {
++  const withoutHidden = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '')
++    .replace(/<(pre|code)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
++  let fence = null;
++  return withoutHidden.split(/\r?\n/).map((source) => {
++    const line = source.replace(/^(?: {0,3}>[ \t]?)+/, '');
++    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
++    if (fence) {
++      if (marker && marker[1][0] === fence.character && marker[1].length >= fence.length && !marker[2].trim()) {
++        fence = null;
++      }
++      return '';
++    }
++    if (marker) {
++      fence = { character: marker[1][0], length: marker[1].length };
++      return '';
++    }
++    if (/^(?: {4}|\t)/.test(line)) return '';
++    return line;
++  }).join('\n').replace(/(`+)[\s\S]*?\1/g, '');
++}
++
+ export function checkProof(proof, { root, artifacts, headSha, baseSha, phase = 'captured',
+   remote, login } = {}) {
+   const issues = [];
+@@ -193,6 +215,7 @@ export function checkProof(proof, { root, artifacts, headSha, baseSha, phase = '
+     if (/(?:file:\/\/|https?:\/\/(?:localhost|127\.0\.0\.1)|[a-z]:\\|!\[[^\]]*\]\((?!https:\/\/))/i.test(comment.body)) {
+       fail('Comment contains local or unsupported media references');
+     }
++    const markdown = mediaMarkdown(comment.body);
+     for (const asset of assets.values()) {
+       if (!hostedUrl(asset.url, proof.target.host)) continue;
+       if (!Array.isArray(remote.media) ||
+@@ -201,8 +224,8 @@ export function checkProof(proof, { root, artifacts, headSha, baseSha, phase = '
+       }
+       const escaped = asset.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+       const present = asset.kind === 'image' ?
+-        new RegExp(`!\\[[^\\]]+\\]\\(${escaped}\\)`).test(comment.body) :
+-        comment.body.split(/\n\s*\n/).some((paragraph) => paragraph.trim() === asset.url);
++        new RegExp(`(?<!\\\\)!\\[[^\\]]+\\]\\(${escaped}\\)`).test(markdown) :
++        markdown.split(/\n\s*\n/).some((paragraph) => paragraph.trim() === asset.url);
+       if (!present) fail(`Asset ${asset.id} is missing or incorrectly embedded`);
+     }
+   }
+diff --git a/tests/prove.test.mjs b/tests/prove.test.mjs
+index ac4c0e16253758af2b1dccb3e48e4d049c8a1eff..7ed1d63aa5b057ad5439c17c77aeac39c92c34c6 100644
+--- a/tests/prove.test.mjs
++++ b/tests/prove.test.mjs
+@@ -118,6 +118,26 @@ test('a partial upload, changed body or wrong author cannot count as complete pu
+   }
+ });
+ 
++test('media inside code examples or hidden comments does not count as a rendered attachment', (t) => {
++  for (const wrap of [
++    (embed) => `\`\`\`markdown\n\n${embed}\n\n\`\`\``,
++    (embed) => `~~~~\n${embed}\n~~~~`,
++    (embed) => `<!-- ${embed} -->`,
++    (embed) => `\`${embed}\``,
++    (embed) => `\`\n${embed}\n\``,
++    (embed) => `> \`\`\`\n> ${embed}\n> \`\`\``,
++    (embed) => `    ${embed}`,
++    (embed) => `<pre>${embed}</pre>`,
++    (embed) => `\\${embed}`,
++  ]) {
++    const value = fixture(t, true);
++    const embed = `![Observed final state](${assetUrl})`;
++    value.remote.comment.body = value.remote.comment.body.replace(embed, wrap(embed));
++    value.proof.publication.bodySha256 = hash(value.remote.comment.body);
++    assert.equal(checkProof(value.proof, value.options).status, 'blocked');
++  }
++});
++
+ test('record paths cannot read outside authorized roots, including via a linked folder', (t) => {
+   const value = fixture(t);
+   value.proof.inputs[0].path = '../evidence/check.txt';
