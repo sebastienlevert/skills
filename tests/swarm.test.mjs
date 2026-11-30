@@ -119,7 +119,8 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /Do not commit, push/);
   assert.match(result.prompt, /never the full suite/);
   assert.match(result.prompt, /each acceptance criterion with the test or command/);
-  assert.match(result.prompt, /review your complete diff as a strict reviewer/);
+  assert.match(result.prompt, /review git diff once as a strict reviewer/);
+  assert.match(result.prompt, /parallel tool calls in one response[\s\S]*browser checks once after edits settle/);
   assert.match(result.prompt, /nothing under protected paths[\s\S]*binding: never work around them/);
   assert.doesNotMatch(result.prompt, /Repair pass/);
   assert.match(result.controller, /do not poll[\s\S]*--repair[\s\S]*Do not read source or edit/);
