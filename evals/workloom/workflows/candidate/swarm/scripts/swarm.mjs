@@ -95,9 +95,15 @@ const lines = (value, max) => value === undefined ? [] : Array.isArray(value) &&
   value.every(text) ? value : null;
 
 export function briefTask(brief, config, catalog) {
-  if (!object(brief) || Object.keys(brief).some((key) => !briefKeys.includes(key)) ||
+  if (object(brief)) {
+    const unknown = Object.keys(brief).filter((key) => !briefKeys.includes(key));
+    if (unknown.length) throw new Error(`Invalid delegation brief: unknown key(s) ${unknown.join(', ')}; allowed ${briefKeys.join(', ')}`);
+  }
+  if (!object(brief) ||
     !id(brief.id) || !text(brief.outcome) || typeof brief.checkout !== 'string' ||
-    !isAbsolute(brief.checkout) || !existsSync(brief.checkout)) throw new Error('Invalid delegation brief');
+    !isAbsolute(brief.checkout) || !existsSync(brief.checkout)) {
+    throw new Error('Invalid delegation brief: needs slug id, outcome text and an existing absolute checkout');
+  }
   const role = brief.role ?? 'implementation';
   const fields = Object.fromEntries(['acceptance', 'constraints', 'checks', 'protected']
     .map((key) => [key, lines(brief[key], key === 'protected' ? 100 : 32)]));
@@ -117,12 +123,13 @@ export function briefTask(brief, config, catalog) {
     `Outcome: ${brief.outcome}\n` + list('Acceptance', fields.acceptance) +
     list('Constraints', fields.constraints) + list('Protected (do not modify)', fields.protected) +
     list('Focused checks', fields.checks, 'run the narrowest relevant existing tests') +
-    (writer ? 'Explore and edit what the outcome needs, following repository conventions and instructions. ' +
-      'Finish the change; do not stop at a plan. '
+    (writer ? 'Map the affected code, callers and existing tests yourself, then make one coherent edit batch ' +
+      'following repository conventions and instructions; finish the change, do not stop at a plan. '
       : 'Investigate only what the outcome needs. ') +
-    'Run only focused checks with quiet output, never the full suite or final gate. ' +
+    'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
     'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
-    (writer ? 'Return at most 150 words: files changed, checks run with results, unresolved risks. '
+    (writer ? 'Return at most 200 words: files changed; each acceptance criterion with the test or command ' +
+      'that evidences it; checks run with exit codes; unresolved risks. '
       : 'Return at most 250 words of findings with file references and confidence. ') +
     'Actual model/effort are unknown unless the host reports them.';
   return { route: 'delegate', taskId: brief.id, role, request: selection.request,
@@ -522,7 +529,25 @@ export function statusOf(state) {
     })) };
 }
 
+const usage = {
+  status: 'usage',
+  commands: {
+    brief: 'brief <brief.json> --catalog <models.json> [--config <override.json>]  -> one-owner {request, prompt}; no ledger',
+    route: 'route <plan.json> [--config <override.json>]  -> delegate | split | direct',
+    init: 'init <state.json> --plan <plan.json> --catalog <models.json> [--config <override.json>]',
+    dispatch: 'dispatch <state.json> --revision N  -> prepared split requests',
+    settle: 'settle <state.json> --revision N --receipts <receipts.json> [--close]',
+    recovery: 'status|claim|prepare|bind|return|integrate|release|reconcile|revise|pause|close (see references/split.md)',
+  },
+  brief: { id: '<slug>', role: 'implementation|research|review|proof', checkout: '<absolute checkout>',
+    outcome: '<required>', acceptance: ['<optional>'], constraints: ['<optional>'], checks: ['<optional>'],
+    protected: ['<optional repo-relative path>'] },
+};
+
 function main() {
+  if (process.argv.length <= 2 || process.argv.slice(2).some((value) => ['--help', '-h', 'help'].includes(value))) {
+    console.log(JSON.stringify(usage)); return;
+  }
   try {
     const { values, positionals } = parseArgs({ allowPositionals: true, options: {
       plan: { type: 'string' }, catalog: { type: 'string' }, config: { type: 'string' },

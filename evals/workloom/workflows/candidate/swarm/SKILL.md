@@ -46,17 +46,26 @@ owner is the safe form of delegation.
 
 ## Keep the controller lean (every route)
 
-- Read the request, acceptance and project instructions. Do not explore source
-  "to understand it" before delegating; the worker explores. One listing or
+- Read only the request and project instructions. Do not explore source or
+  read acceptance tests, specs or fixtures "to understand" the task before
+  delegating: name them in the brief and the worker reads them. One listing or
   targeted search is fine when the brief needs a path.
 - Never poll or work alongside a worker. Call workers **synchronously**; launch
   independent split workers as parallel calls in one response.
-- Require compact returns (at most 150 words). Never read worker transcripts.
+- Require compact returns that map each acceptance criterion to its evidence.
+  Never read worker transcripts.
 - Run checks with quiet output: a summary plus failures only.
-- Review a result through `git diff --stat` and the hunks that carry risk
-  (logic, contracts, security, migrations). Skip generated, vendored and lock files.
 - Batch safe shell steps into one command (for example, write the brief and
-  generate its prompt together).
+  generate its prompt together). Run the bundled script without arguments for
+  its usage; do not read its source.
+
+**Controller budget when delegating.** Before dispatch, about five tool calls:
+the request and instructions, the brief/prompt command, and the task. After the
+worker returns, run the owner skill's final gate first. When it passes and the
+returned checklist covers every acceptance criterion, accept the result with
+`git diff --stat` plus at most three targeted hunks for logic, contract or
+security risk. Do not reread whole files, rerun the worker's focused checks or
+edit yourself: send any fix back through the repair ladder.
 
 ## Delegate to one owner
 
@@ -74,8 +83,9 @@ owner is the safe form of delegation.
    }
    ```
 
-   Point to the request file or issue instead of copying it. Acceptance and
-   risks come from your reading of the request, not from exploring the code.
+   Point to the request file or issue and to acceptance artifacts (tests, specs)
+   instead of copying or reading them. Acceptance and risks come from your
+   reading of the request, not from exploring the code.
 2. Generate the worker contract:
 
    ```text
@@ -89,9 +99,10 @@ owner is the safe form of delegation.
 3. The worker explores and edits the checkout in place, runs only its focused
    checks, and does not commit, push, publish or start agents. The controller is
    idle meanwhile, so there is exactly one writer and no ledger is needed.
-4. Verify: diff stat and risky hunks, then the owner skill's final gate once.
-5. Repair ladder: on a failed gate or review finding, send the same brief plus a
-   failure excerpt of at most 40 lines as one more synchronous worker task. If
+4. Verify within the controller budget: the final gate, then the diff stat and
+   at most three risky hunks. Skip generated, vendored and lock files.
+5. Repair ladder: on a failed gate or a review finding, send the same brief plus
+   a failure excerpt of at most 40 lines as one more synchronous worker task. If
    that also fails, fix it yourself with targeted reads. No unbounded retries.
 
 Read-only roles (`research`, `review`, `proof`) use the same brief without write
