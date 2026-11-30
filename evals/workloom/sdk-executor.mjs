@@ -22,12 +22,18 @@ export function normalizeModelCatalog(models) {
 }
 export function nativeRoleSelections(text, liveModels, profile) {
   const catalog = JSON.parse(text);
-  if (catalog.version !== 1 || catalog.source !== 'native-sdk' ||
-      JSON.stringify(catalog.models) !== JSON.stringify(liveModels)) {
+  const live = new Set(liveModels.map((model) => JSON.stringify(model)));
+  if (catalog.version !== 1 || catalog.source !== 'native-sdk' || !Array.isArray(catalog.models) ||
+      !catalog.models.length || !catalog.models.every((model) => live.has(JSON.stringify(model)))) {
     throw new Error('A current native SDK model catalog is required before model execution');
   }
   const config = mergeConfig({ ...profile, enabled: profile.enabled === false ? 'off' : profile.enabled });
-  return { config, selections: resolveModels(config, liveModels) };
+  // Host additions are tolerated only when every prepared model is still live and role resolution is unchanged.
+  const selections = resolveModels(config, catalog.models);
+  if (JSON.stringify(selections) !== JSON.stringify(resolveModels(config, liveModels))) {
+    throw new Error('The live model catalog changes the verified role selection');
+  }
+  return { config, selections };
 }
 export function scopedTaskRequest(args, selections) {
   if (typeof args === 'string') args = JSON.parse(args);

@@ -94,7 +94,7 @@ const briefKeys = ['id', 'role', 'checkout', 'outcome', 'acceptance', 'constrain
 const lines = (value, max) => value === undefined ? [] : Array.isArray(value) && value.length <= max &&
   value.every(text) ? value : null;
 
-export function briefTask(brief, config, catalog, { repair } = {}) {
+export function briefTask(brief, config, catalog, { repair, verify = false } = {}) {
   if (object(brief)) {
     const unknown = Object.keys(brief).filter((key) => !briefKeys.includes(key));
     if (unknown.length) throw new Error(`Invalid delegation brief: unknown key(s) ${unknown.join(', ')}; allowed ${briefKeys.join(', ')}`);
@@ -118,43 +118,58 @@ export function briefTask(brief, config, catalog, { repair } = {}) {
   if (effective.enabled === 'off') throw new Error('Swarm is disabled');
   const checkout = realpathSync(brief.checkout);
   if (git(checkout, ['rev-parse', '--is-inside-work-tree']) !== 'true') throw new Error('Brief checkout must be a Git work tree');
-  const selection = resolveModels(effective, catalog)[role];
-  const writer = role === 'implementation';
+  const selection = resolveModels(effective, catalog)[verify ? 'review' : role];
+  if (verify && (role !== 'implementation' || repair !== undefined)) {
+    throw new Error('Invalid delegation brief: --verify reviews an implementation brief and cannot be combined with --repair');
+  }
+  const taskRole = verify ? 'review' : role;
+  const taskId = verify ? `${brief.id.slice(0, 57)}-verify` : brief.id;
+  const writer = taskRole === 'implementation';
+  const requirements = 'Read the authoritative request yourself and list every requirement it states, including ' +
+    'ones enforced by other components (validators, catalogs, registries, docs, tests), not only the acceptance ' +
+    'lines above. ';
   const list = (label, values, fallback) => values.length
     ? `${label}:\n${values.map((value) => `- ${value}`).join('\n')}\n` : fallback ? `${label}: ${fallback}\n` : '';
-  const prompt = `Scoped native worker: ${brief.id} (${role}).\n` +
+  const prompt = `Scoped native worker: ${taskId} (${taskRole}).\n` +
     (writer ? `You own this whole change in checkout: ${checkout}. Work there in place.\n`
-      : `Read-only investigation in checkout: ${checkout}. Do not modify files.\n`) +
+      : verify ? `Read-only verification of the uncommitted change in checkout: ${checkout}. Do not modify files.\n`
+        : `Read-only investigation in checkout: ${checkout}. Do not modify files.\n`) +
     `Outcome: ${brief.outcome}\n` +
     (findings ? 'Repair pass: a previous attempt left the findings below. Fix them within the same outcome ' +
       `without widening scope.\nFindings:\n${findings}\n` : '') +
     list('Acceptance', fields.acceptance) +
     list('Constraints', fields.constraints) + list('Protected (do not modify)', fields.protected) +
     list('Focused checks', fields.checks, 'run the narrowest relevant existing tests') +
-    (writer ? 'Map the affected code, callers and existing tests yourself, then make one coherent edit batch ' +
-      'following repository conventions and instructions; finish the change, do not stop at a plan. ' +
-      'Work in few turns: issue independent reads, searches and edits as parallel tool calls in one response, ' +
-      'put related edits in one patch and combine related checks in one command. Run slow functional or ' +
-      'browser checks once after edits settle, and again only to confirm a fix. ' +
-      'Before returning, review git diff once as a strict reviewer (correctness; security such as paths, ' +
-      'links and malformed input; compatibility; docs; missed consumers), fix what you find, ' +
-      'and confirm git status shows nothing under protected paths. '
-      : 'Investigate only what the outcome needs. ') +
+    (writer ? requirements + 'Map the affected code, callers and existing tests, then make one coherent edit ' +
+      'batch following repository conventions and instructions; finish the change, do not stop at a plan. ' +
+      'Work in few turns: batch independent reads, searches and edits as parallel tool calls and combine ' +
+      'related checks in one command; run slow functional or browser checks after edits settle and again only ' +
+      'to confirm a fix. Before returning, review your complete diff against every requirement as a strict ' +
+      'reviewer (correctness; security such as paths, links and malformed input; compatibility; docs; missed ' +
+      'consumers), fix what you find, and confirm git status shows nothing under protected paths. '
+      : verify ? requirements + 'Check each against git status and git diff, reading code only where the diff ' +
+        'leaves a requirement unclear. '
+        : 'Investigate only what the outcome needs. ') +
     'Constraints and protected paths are binding: never work around them (for example, with a tool that ' +
     'rewrites a protected directory as a side effect); if one blocks the outcome, report it instead. ' +
     'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
     'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
-    (writer ? 'Return at most 200 words: files changed; each acceptance criterion with the test or command ' +
-      'that evidences it; checks run with exit codes; unresolved risks. '
-      : 'Return at most 250 words of findings with file references and confidence. ') +
+    (writer ? 'Return at most 200 words: files changed; every requirement of the authoritative request with ' +
+      'the test or command that evidences it; checks run with exit codes; unresolved risks. '
+      : verify ? 'Return at most 200 words: only unmet or partially met requirements and protected-path or ' +
+        'safety problems, each with file evidence, or exactly "No findings". '
+        : 'Return at most 250 words of findings with file references and confidence. ') +
     'Actual model/effort are unknown unless the host reports them.';
   const controller = writer
     ? 'Pass request and prompt unchanged to one synchronous task; its return is final, do not poll. ' +
-      'Then run the final gate and git diff --stat. Accept when the gate passes and the return covers every ' +
-      'acceptance criterion. For a failure or specific concern, rerun brief with --repair <findings file> once. ' +
+      'For a medium or large change, then rerun this command with --verify and send that prompt as one ' +
+      'synchronous read-only task. Write findings from verification or a failing final gate to a file and ' +
+      'rerun with --repair <file> once. Accept when the final gate passes and no findings remain. ' +
       'Do not read source or edit delegated files yourself.'
-    : 'Pass request and prompt unchanged to one synchronous task; use its findings without rereading sources.';
-  return { route: 'delegate', taskId: brief.id, role, repair: Boolean(findings), request: selection.request,
+    : verify ? 'Pass request and prompt unchanged to one synchronous read-only task. Unless it returns ' +
+      '"No findings", write its findings to a file and rerun the implementation brief with --repair <file>.'
+      : 'Pass request and prompt unchanged to one synchronous task; use its findings without rereading sources.';
+  return { route: 'delegate', taskId, role: taskRole, repair: Boolean(findings), verify, request: selection.request,
     selection: selection.selection, costArbitrage: Boolean(selection.request.model), prompt, controller };
 }
 
@@ -554,7 +569,7 @@ export function statusOf(state) {
 const usage = {
   status: 'usage',
   commands: {
-    brief: 'brief <brief.json> --catalog <models.json> [--repair <findings.txt>] [--config <override.json>]  -> one-owner {request, prompt, controller}; no ledger',
+    brief: 'brief <brief.json> --catalog <models.json> [--verify | --repair <findings.txt>] [--config <override.json>]  -> one-owner {request, prompt, controller}; no ledger',
     route: 'route <plan.json> [--config <override.json>]  -> delegate | split | direct',
     init: 'init <state.json> --plan <plan.json> --catalog <models.json> [--config <override.json>]',
     dispatch: 'dispatch <state.json> --revision N  -> prepared split requests',
@@ -575,6 +590,7 @@ function main() {
       plan: { type: 'string' }, catalog: { type: 'string' }, config: { type: 'string' },
       receipt: { type: 'string' }, receipts: { type: 'string' }, revision: { type: 'string' },
       close: { type: 'boolean' }, verbose: { type: 'boolean' }, repair: { type: 'string' },
+      verify: { type: 'boolean' },
     } });
     const [command, file, task] = positionals;
     if (command === 'route' && file) {
@@ -584,7 +600,7 @@ function main() {
     if (command === 'brief' && file && values.catalog) {
       const brief = readJson(file);
       console.log(JSON.stringify(briefTask(brief, loadConfig(brief.checkout, { configFile: values.config }),
-        readJson(values.catalog), { repair: values.repair === undefined ? undefined
+        readJson(values.catalog), { verify: Boolean(values.verify), repair: values.repair === undefined ? undefined
           : readFileSync(values.repair, 'utf8') }))); return;
     }
     if (command === 'init' && file && values.plan && values.catalog) {

@@ -83,10 +83,26 @@ export const isTaskCall = (event) => event.type === 'tool_call' &&
 export const workerLimit = (item) => Number.isInteger(item?.maxWorkers) ? item.maxWorkers
   : item?.routing === 'adaptive' ? 8 : 0;
 
+const scopedContract = (call) => {
+  let args = call.data?.arguments;
+  if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = null; } }
+  return args?.prompt?.match?.(/^Scoped native worker: ([a-z0-9-]+) \(([a-z]+)\)\./) ?? null;
+};
+
+// Each implementation owner may add one read-only verifier and one same-owner repair; unscoped tasks count as owners.
+export const exceedsWorkerLimit = (delegation, item) => {
+  const limit = workerLimit(item);
+  return delegation.implementationOwners > limit || delegation.taskInvocations > 3 * limit ||
+    delegation.observedWorkers > 3 * limit;
+};
+
 export function delegationEvidence(trajectory) {
   const events = trajectory.events ?? [];
   const calls = events.filter(isTaskCall);
   const controllerCalls = calls.filter((event) => event.agentId == null && !event.data.simulated);
+  const contracts = calls.map(scopedContract);
+  const implementationOwners = new Set(contracts.filter((match) => match?.[2] === 'implementation')
+    .map((match) => match[1])).size + contracts.filter((match) => !match).length;
   const successful = controllerCalls.filter((call) => events.some((event) =>
     event.type === 'tool_result' && event.agentId == null &&
     event.data?.toolCallId === call.data.toolCallId && event.data?.success === true));
@@ -100,7 +116,7 @@ export function delegationEvidence(trajectory) {
     .map((event) => event.agentId));
   const failures = events.some((event) => event.type === 'system' &&
     (event.data?.eventType === 'subagent_failed' || event.data?.details?.cancelled));
-  return { taskInvocations: calls.length, successfulControllerTasks: successful.length,
+  return { taskInvocations: calls.length, implementationOwners, successfulControllerTasks: successful.length,
     observedWorkers: workers.size, nestedDelegation: calls.some((event) => event.agentId != null),
     simulatedDelegation: calls.some((event) => event.data.simulated === true),
     startedWorkers: started.size, completedWorkers: completed.size,
@@ -156,7 +172,7 @@ export function assessWorkflowIntegrity(trajectory, item, inputs, arm) {
   }
   if (delegation.nestedDelegation || delegation.simulatedDelegation ||
       (arm === 'direct' ? delegation.taskInvocations || delegation.observedWorkers
-        : delegation.taskInvocations > workerLimit(item) || delegation.observedWorkers > workerLimit(item))) {
+        : exceedsWorkerLimit(delegation, item))) {
     problems.push('invalid-control-routing');
   }
   if (delegation.taskInvocations &&

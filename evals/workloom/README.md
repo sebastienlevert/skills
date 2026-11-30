@@ -58,7 +58,9 @@ agents; launched workers must still be bound, observed and settled. The direct
 arm rejects any delegation. Small and coupled (`routing: direct`) repository
 cases are **no-split** controls: `maxWorkers: 1` lets the candidate delegate the
 whole change to one owner, because model arbitrage rather than parallelism is
-the cost lever, but a second worker fails. Synthetic smoke controls keep zero
+the cost lever, but a second implementation owner fails. Each owner may add one
+read-only verifier and one same-owner repair (at most three task invocations per
+allowed owner); unscoped tasks count as owners. Synthetic smoke controls keep zero
 workers, matching their request text. Reports show observed routing, worker
 count and controller share alongside quality, time and credits.
 
@@ -190,7 +192,9 @@ from `repositories.mjs`. The older `prepare({ modelCatalog })` entry point in
 it must not be used as representative performance evidence.
 Preparation stages that catalog as `.workloom/model-catalog.json` and binds its
 digest in every stimulus. The executor compares it with its actual client's
-catalog before model execution and checks each scoped role request before
+catalog before model execution: every prepared model must still be live, and a
+host addition is tolerated only when it leaves every role selection unchanged.
+It also checks each scoped role request before
 native admission. The default offline catalog is deliberately unverified:
 offline commands still run without model requests, while an accidental live
 execution cannot use that placeholder.

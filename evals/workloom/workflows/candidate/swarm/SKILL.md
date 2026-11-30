@@ -61,14 +61,14 @@ owner is the safe form of delegation.
 
 **Controller budget when delegating.** Before dispatch, about five tool calls:
 the request and instructions, the brief/prompt command, and the task. A
-synchronous task's return is final; never list or read agents afterwards. Then
-run the owner skill's final gate and `git diff --stat`, nothing more. Accept
-when the gate passes and the returned checklist covers every acceptance
-criterion; the worker has already reviewed its own diff. For a failure, a
-missing criterion or a specific risk visible in the stat (for example, a
-security-sensitive or unexpected file), write the findings to a file and use the
-repair ladder. Do not read source, load test-plan, rerun the worker's checks or
-edit delegated files yourself: a repair worker costs a fraction of a controller
+synchronous task's return is final; never list or read agents afterwards. For a
+medium or large change, run the independent `--verify` reviewer next. Then run
+the owner skill's final gate and `git diff --stat`, nothing more. Accept when
+the gate passes and no findings remain. For a failure, a verification finding or
+a specific risk visible in the stat (for example, a security-sensitive or
+unexpected file), write the findings to a file and use the repair ladder. Do
+not read source, load test-plan, rerun the worker's checks or edit delegated
+files yourself: Luna verification and repair cost a fraction of a controller
 review.
 
 ## Delegate to one owner
@@ -94,7 +94,7 @@ review.
 2. Generate the worker contract:
 
    ```text
-   node <skill>\scripts\swarm.mjs brief <brief.json> --catalog <models.json> [--config <override.json>]
+   node <skill>\scripts\swarm.mjs brief <brief.json> --catalog <models.json> [--verify | --repair <findings.txt>] [--config <override.json>]
    ```
 
    The catalog lists the host's current models: the model IDs the native task
@@ -102,15 +102,21 @@ review.
    `models` array came from the native SDK). Pass the returned `request`
    model/effort and `prompt` unchanged to **one synchronous** native task, and
    follow the returned `controller` steps.
-3. The worker explores, edits the checkout in place in a few batched turns,
-   runs its focused and functional checks, reviews its own diff once, and does
-   not commit, push, publish or start agents. The controller is idle meanwhile,
-   so there is exactly one writer and no ledger is needed.
-4. Verify within the controller budget: the final gate and the diff stat.
-5. Repair ladder: on a failed gate or a specific concern, rerun the same
-   command with `--repair <findings.txt>` (the first 40 lines are kept) and send
-   that prompt as one more synchronous worker task. If that also fails, fix it
-   yourself with targeted reads. No unbounded retries.
+3. The worker derives every requirement from the authoritative request, edits
+   the checkout in place in a few batched turns, runs its focused and
+   functional checks, reviews its complete diff against those requirements, and
+   does not commit, push, publish or start agents. The controller is idle
+   meanwhile, so there is exactly one writer and no ledger is needed.
+4. Independent verification for a medium or large change: rerun the same
+   command with `--verify` and send that prompt as one synchronous read-only
+   task. The reviewer traces every requirement, including ones enforced by other
+   components such as validators or catalogs, against the diff and returns only
+   gaps or "No findings". Skip it for small single-file changes.
+5. Repair ladder: on a verification finding, a failed gate or a specific
+   concern, rerun the command with `--repair <findings.txt>` (the first 40 lines
+   are kept) and send that prompt as one more synchronous worker task. If that
+   also fails, fix it yourself with targeted reads. No unbounded retries.
+6. Finish within the controller budget: the final gate and the diff stat.
 
 Read-only roles (`research`, `review`, `proof`) use the same brief without write
 access and return findings with file references. Isolate their mutable test

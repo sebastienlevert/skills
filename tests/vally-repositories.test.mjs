@@ -84,7 +84,7 @@ test('no-split controls allow one settled delegated owner in the candidate arm, 
   const item = (await loadRepositoryBank()).cases.find((entry) => entry.id === 'repo-paper-crlf');
   assert.equal(item.maxWorkers, 1);
   const inputs = await loadWorkflowInputs(home);
-  const build = (arm, workers) => {
+  const build = (arm, workers, contracts = []) => {
     const skills = inputs.arms[arm].skills;
     const activation = (skill) => ({ type: 'skill_activation', data: { name: skill.name,
       path: `fixture/${skill.name}/SKILL.md`, content: skill.activationContent } });
@@ -92,9 +92,11 @@ test('no-split controls allow one settled delegated owner in the candidate arm, 
     const workerRequests = {};
     for (let index = 0; index < workers; index++) {
       const id = `worker-${index}`, call = `call-${index}`;
-      workerRequests[id] = { role: 'implementation', model: 'gpt-6-luna', reasoning_effort: 'high' };
+      const role = contracts[index]?.split(' ')[1] ?? 'implementation';
+      workerRequests[id] = { role, model: 'gpt-6-luna', reasoning_effort: 'high' };
+      const prompt = contracts[index] && `Scoped native worker: ${contracts[index].split(' ')[0]} (${role}).\nWork.`;
       events.push(
-        { type: 'tool_call', data: { toolName: 'task', toolCallId: call, arguments: {} } },
+        { type: 'tool_call', data: { toolName: 'task', toolCallId: call, arguments: prompt ? { prompt } : {} } },
         { type: 'tool_result', data: { toolCallId: call, success: true } },
         { type: 'system', agentId: id, data: { eventType: 'subagent_started', details: { model: 'gpt-6-luna' } } },
         { type: 'token_usage', agentId: id, data: { model: 'gpt-6-luna', inputTokens: 10, outputTokens: 1 } },
@@ -108,6 +110,15 @@ test('no-split controls allow one settled delegated owner in the candidate arm, 
   const one = assessWorkflowIntegrity(build('auto', 1), item, inputs, 'auto');
   assert.equal(one.passed, true, one.problems.join(', '));
   assert.ok(assessWorkflowIntegrity(build('auto', 2), item, inputs, 'auto').problems.includes('invalid-control-routing'));
+  const verified = assessWorkflowIntegrity(build('auto', 3, ['fix implementation', 'fix-verify review',
+    'fix implementation']), item, inputs, 'auto');
+  assert.equal(verified.passed, true, verified.problems.join(', '));
+  assert.equal(verified.implementationOwners, 1);
+  for (const contracts of [['a implementation', 'b implementation'],
+    ['fix implementation', 'fix-verify review', 'fix implementation', 'fix-verify review']]) {
+    assert.ok(assessWorkflowIntegrity(build('auto', contracts.length, contracts), item, inputs, 'auto')
+      .problems.includes('invalid-control-routing'));
+  }
   assert.ok(assessWorkflowIntegrity(build('direct', 1), item, inputs, 'direct').problems.includes('invalid-control-routing'));
   assert.equal(assessWorkflowIntegrity(build('direct', 0), item, inputs, 'direct').passed, true);
 });

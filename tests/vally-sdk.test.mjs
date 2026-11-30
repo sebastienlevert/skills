@@ -46,6 +46,13 @@ test('stale or offline model catalogs cannot admit a model request', () => {
   assert.throws(() => nativeRoleSelections(stale, models, {}), /current native/);
   assert.throws(() => nativeRoleSelections(JSON.stringify({ version: 1,
     source: 'offline', models }), models, {}), /current native/);
+  const prepared = JSON.stringify({ version: 1, source: 'native-sdk', models });
+  const added = normalizeModelCatalog([...models.map((model) => ({ id: model.id,
+    supportedReasoningEfforts: model.efforts })), { id: 'gemini-4-neon', supportedReasoningEfforts: ['high'] }]);
+  assert.equal(nativeRoleSelections(prepared, added, {}).selections.implementation.request.model, 'gpt-6-luna');
+  const newer = normalizeModelCatalog([...models.map((model) => ({ id: model.id,
+    supportedReasoningEfforts: model.efforts })), { id: 'gpt-6.1-luna', supportedReasoningEfforts: ['high'] }]);
+  assert.throws(() => nativeRoleSelections(prepared, newer, {}), /changes the verified role selection/);
   assert.equal(scopedTaskRequest(args, selections).model, 'gpt-6-luna');
   assert.throws(() => scopedTaskRequest({ ...args, model: 'gpt-6.1-luna' }, selections), /differs/);
   assert.throws(() => scopedTaskRequest({ ...args, reasoning_effort: 'low' }, selections), /differs/);
