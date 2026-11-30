@@ -56,16 +56,20 @@ owner is the safe form of delegation.
   Never read worker transcripts.
 - Run checks with quiet output: a summary plus failures only.
 - Batch safe shell steps into one command (for example, write the brief and
-  generate its prompt together). Run the bundled script without arguments for
-  its usage; do not read its source.
+  generate its prompt together). Use the commands shown here; run the bundled
+  script with `--help` only after a command fails, and never read its source.
 
 **Controller budget when delegating.** Before dispatch, about five tool calls:
-the request and instructions, the brief/prompt command, and the task. After the
-worker returns, run the owner skill's final gate first. When it passes and the
-returned checklist covers every acceptance criterion, accept the result with
-`git diff --stat` plus at most three targeted hunks for logic, contract or
-security risk. Do not reread whole files, rerun the worker's focused checks or
-edit yourself: send any fix back through the repair ladder.
+the request and instructions, the brief/prompt command, and the task. A
+synchronous task's return is final; never list or read agents afterwards. Then
+run the owner skill's final gate and `git diff --stat`, nothing more. Accept
+when the gate passes and the returned checklist covers every acceptance
+criterion; the worker has already reviewed its own diff. For a failure, a
+missing criterion or a specific risk visible in the stat (for example, a
+security-sensitive or unexpected file), write the findings to a file and use the
+repair ladder. Do not read source, load test-plan, rerun the worker's checks or
+edit delegated files yourself: a repair worker costs a fraction of a controller
+review.
 
 ## Delegate to one owner
 
@@ -85,7 +89,8 @@ edit yourself: send any fix back through the repair ladder.
 
    Point to the request file or issue and to acceptance artifacts (tests, specs)
    instead of copying or reading them. Acceptance and risks come from your
-   reading of the request, not from exploring the code.
+   reading of the request, not from exploring the code. List `protected` entries
+   as literal repo-relative paths (for example, `node_modules/`), not descriptions.
 2. Generate the worker contract:
 
    ```text
@@ -95,15 +100,17 @@ edit yourself: send any fix back through the repair ladder.
    The catalog lists the host's current models: the model IDs the native task
    tool offers, or a host-verified catalog file (an array, or an object whose
    `models` array came from the native SDK). Pass the returned `request`
-   model/effort and `prompt` unchanged to **one synchronous** native task.
-3. The worker explores and edits the checkout in place, runs only its focused
-   checks, and does not commit, push, publish or start agents. The controller is
-   idle meanwhile, so there is exactly one writer and no ledger is needed.
-4. Verify within the controller budget: the final gate, then the diff stat and
-   at most three risky hunks. Skip generated, vendored and lock files.
-5. Repair ladder: on a failed gate or a review finding, send the same brief plus
-   a failure excerpt of at most 40 lines as one more synchronous worker task. If
-   that also fails, fix it yourself with targeted reads. No unbounded retries.
+   model/effort and `prompt` unchanged to **one synchronous** native task, and
+   follow the returned `controller` steps.
+3. The worker explores, edits the checkout in place, runs only its focused and
+   functional checks, reviews its own diff, and does not commit, push, publish
+   or start agents. The controller is idle meanwhile, so there is exactly one
+   writer and no ledger is needed.
+4. Verify within the controller budget: the final gate and the diff stat.
+5. Repair ladder: on a failed gate or a specific concern, rerun the same
+   command with `--repair <findings.txt>` (the first 40 lines are kept) and send
+   that prompt as one more synchronous worker task. If that also fails, fix it
+   yourself with targeted reads. No unbounded retries.
 
 Read-only roles (`research`, `review`, `proof`) use the same brief without write
 access and return findings with file references. Isolate their mutable test
