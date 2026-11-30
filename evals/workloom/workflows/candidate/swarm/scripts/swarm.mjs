@@ -133,8 +133,11 @@ export function briefTask(brief, config, catalog, { repair } = {}) {
     list('Focused checks', fields.checks, 'run the narrowest relevant existing tests') +
     (writer ? 'Map the affected code, callers and existing tests yourself, then make one coherent edit batch ' +
       'following repository conventions and instructions; finish the change, do not stop at a plan. ' +
-      'Before returning, review your complete diff as a strict reviewer (correctness; security such as paths, ' +
-      'links and malformed input; compatibility; docs; missed consumers), fix what you find with focused tests, ' +
+      'Work in few turns: issue independent reads, searches and edits as parallel tool calls in one response, ' +
+      'put related edits in one patch and combine related checks in one command. Run slow functional or ' +
+      'browser checks once after edits settle, and again only to confirm a fix. ' +
+      'Before returning, review git diff once as a strict reviewer (correctness; security such as paths, ' +
+      'links and malformed input; compatibility; docs; missed consumers), fix what you find, ' +
       'and confirm git status shows nothing under protected paths. '
       : 'Investigate only what the outcome needs. ') +
     'Constraints and protected paths are binding: never work around them (for example, with a tool that ' +

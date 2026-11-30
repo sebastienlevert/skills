@@ -102,10 +102,10 @@ review.
    `models` array came from the native SDK). Pass the returned `request`
    model/effort and `prompt` unchanged to **one synchronous** native task, and
    follow the returned `controller` steps.
-3. The worker explores, edits the checkout in place, runs only its focused and
-   functional checks, reviews its own diff, and does not commit, push, publish
-   or start agents. The controller is idle meanwhile, so there is exactly one
-   writer and no ledger is needed.
+3. The worker explores, edits the checkout in place in a few batched turns,
+   runs its focused and functional checks, reviews its own diff once, and does
+   not commit, push, publish or start agents. The controller is idle meanwhile,
+   so there is exactly one writer and no ledger is needed.
 4. Verify within the controller budget: the final gate and the diff stat.
 5. Repair ladder: on a failed gate or a specific concern, rerun the same
    command with `--repair <findings.txt>` (the first 40 lines are kept) and send
