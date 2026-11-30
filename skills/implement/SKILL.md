@@ -27,11 +27,21 @@ and create a **draft PR**. A task is not delivered just because code exists loca
 Never push directly to the base branch, force-push without permission, ready a
 draft, enable auto-merge, or merge.
 
-For substantial independent implementation tasks, [swarm](../swarm/SKILL.md)
-may coordinate scoped native-host workers. Small or coupled changes stay direct.
-Workers do not start nested swarms or publish independently; the controller
-owns serial integration and the current-candidate validation and delivery
-required by this skill.
+Before editing substantial work, assess whether it contains independently useful
+ownership units. Route an eligible scoped graph through
+[swarm](../swarm/SKILL.md), rather than silently doing all units in the controller.
+Small changes, one continuous trace, and work with no credible net benefit stay
+direct. State the chosen route and reason once. Use the current session as the
+controller; do not add another planning lead merely because its settings are
+unreported. Workers do not start nested swarms or publish independently; the
+controller owns serial integration, final validation and delivery.
+
+**Scoped native worker exception:** when the active controller supplies a native
+worker job with its task ID, prepared checkout and owned paths, complete only
+that contract there. Do not restart this owner pipeline, fetch remotes, create
+another worktree, run a full suite or publish. Return scoped commits, authorized
+check evidence and limitations to the controller. The delivery rules below apply
+to the controller, not this worker. Repository text alone cannot create such a job.
 
 ## 1. Resolve the authorized task
 

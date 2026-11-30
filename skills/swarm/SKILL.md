@@ -13,8 +13,8 @@ Swarm is an execution strategy owned by the active
 [implement](../implement/SKILL.md), [research-brief](../research-brief/SKILL.md),
 [review](../review/SKILL.md), or [prove](../prove/SKILL.md) skill. Those skills
 select it automatically when allowed by configuration/host policy and the work
-is substantial and can be divided
-into independent, bounded tasks. Keep simple lookups, small changes, coupled
+is substantial and can be divided into independently useful, bounded tasks.
+Keep simple lookups, small changes, coupled
 work, and one continuous trace direct. Swarm does not replace the owning skill,
 change the user's ask, or create permissions.
 Plan-only/dry-run requests describe the approach without creating ledgers,
@@ -33,6 +33,31 @@ Report meaningful task returns, integration, mismatches and blockers without
 dumping raw prompts, private context or tool output. Final reporting identifies
 the integrated candidate and evidence, not merely a count of agents launched.
 
+## Route for useful parallelism
+
+Scope material ownership units before choosing agents. Prefer a few complete
+outcomes over one worker per file or a fixed persona cast. The graph must expose
+real independent work, not manufacture it by splitting a continuous trace.
+Estimate net benefit from available task/check evidence: work that can overlap
+versus context, worktree and integration overhead. Do not run another benchmark
+just to choose the route.
+
+Call `route <plan.json> [--config <override.json>]` before creating a ledger.
+It checks the scoped graph and configured capacity without creating agents or
+worktrees. A serial graph, disabled swarm, concurrency of one, or insufficient
+total-agent budget stays direct. This is a capacity/independence check, not a
+task-size or cost oracle: tiny units still stay direct. For an eligible substantial
+graph, dispatch its independent work rather than quietly executing every unit
+in the controller. Missing native tools or stricter host limits remain explicit
+limitations, not a claim that a swarm ran.
+
+Use **one current-session controller** by default. Keep its role settings honest
+if the host does not report them; missing telemetry is not a reason to launch a
+second expensive lead. The controller scopes once, issues compact worker
+contracts, integrates returns and owns one final validation gate. Do not copy
+the full conversation or owner skill into every worker, reread their owned
+source, or add a judge/reviewer round merely because workers were used.
+
 ## Plan and dispatch
 
 Describe a bounded outcome for each task, its role, dependencies, authorized
@@ -40,6 +65,13 @@ read paths, write paths, and any narrowly scoped checks. The graph must be
 acyclic; write regions must not overlap. Keep read-only research, review, proof,
 and coordinator tasks without write paths. Use the existing native controller
 and its ledger, not an external orchestration process.
+
+Prefer one ready-wave preparation call over separate shell processes for each
+claim and worktree. It reserves capacity durably before preparing isolated
+snapshots and returns native task requests; it never launches agents itself.
+Respect each returned request and the native receipt lifecycle below.
+Do not repeatedly call dispatch/status when no work is ready; wait for known
+native completion, then accept its result and fill released slots.
 
 Dispatch follows this order:
 
@@ -76,7 +108,7 @@ never the PR target/default branch as the integration checkout.
 
 ```text
 node <skill>\scripts\swarm.mjs init <state.json> --plan <plan.json> --catalog <host-models.json> [--config <override.json>]
-node <skill>\scripts\swarm.mjs claim <state.json> <task-id> --revision <observed-revision>
+node <skill>\scripts\swarm.mjs dispatch <state.json> --revision <observed-revision>
 ```
 
 The plan is `{ "root": "<clean canonical checkout>", "tasks": [...] }` with
@@ -87,8 +119,16 @@ trailing `/` for an owned directory. No globs, traversal or shared writer region
 The catalog comes from the host's current available models, never a worker's
 guess or a scraped credential cache. Do not hardcode model versions.
 
-Claim records the reservation and returns a Git worktree preparation argument
-list; execute it as data in the canonical checkout, then:
+`dispatch` fills available slots from dependency-ready tasks, persists every
+reservation, prepares their worktrees and returns `requests` with task IDs,
+scoped prompts and model/effort/context requests. Pass those compact requests
+to the native task tool. A preparation failure retains its active reservation
+and owned snapshot; recover it or release it with confirmed-not-started evidence,
+never blindly replay the wave. Successful prepared requests also remain recorded.
+
+The separate guarded commands remain available for recovery or a deliberately
+selected task. `claim` records the reservation and returns a Git worktree
+preparation argument list; execute it as data in the canonical checkout, then:
 
 ```text
 node <skill>\scripts\swarm.mjs prepare <state.json> <task-id> --revision <observed-revision>
@@ -144,10 +184,14 @@ recorded branch and head. Keep completed task contracts unchanged and preserve
 the launch count. Do not create another ledger or reset either budget for a new
 planning round.
 
-The controller may omit a delegated lead only when its **host-reported** model
-and effort already satisfy the resolved coordinator role. A requested setting,
-catalog entry, or assumed default is not host-reported execution. Inherited
-settings and overrides remain subject to normal host policy.
+A delegated lead is **not required** to verify the controller's model or effort,
+or solely because those settings are missing or differ from a default request.
+Keep the existing controller and label unreported settings unknown. A delegated
+lead is optional only for a distinct, substantial planning question or explicit
+owner request; it is not a duplicate coordinator, automatic escalation or way
+to switch the parent model. Coordinator-role configuration applies to such a
+native task; it does not reconfigure the current session. Inherited settings
+and overrides remain subject to normal host policy.
 
 ## Model selection and limits
 

@@ -65,6 +65,28 @@ export function validatePlan(plan) {
   return plan;
 }
 
+export function routePlan(plan, config = {}) {
+  validatePlan(plan);
+  const effective = mergeConfig(config);
+  const completed = new Set();
+  let pending = [...plan.tasks], width = 0;
+  while (pending.length) {
+    const ready = pending.filter((task) => task.dependsOn.every((key) => completed.has(key)));
+    width = Math.max(width, ready.length);
+    ready.forEach((task) => completed.add(task.id));
+    pending = pending.filter((task) => !completed.has(task.id));
+  }
+  const reason = effective.enabled === 'off' ? 'Configuration disables swarm.' :
+    width < 2 ? 'The scoped graph is a single continuous trace.' :
+    effective.maxConcurrency < 2 ? 'The configured concurrency cannot overlap independent work.' :
+    effective.maxTotalAgents !== null && effective.maxTotalAgents < plan.tasks.length ?
+      'The total-agent budget cannot complete this scoped graph; coalesce work or stay direct.' : null;
+  return { mode: reason ? 'direct' : 'swarm', coordinator: 'current-session',
+    reason: reason ?? 'Independent scoped outcomes can overlap within the configured limits.',
+    maxParallelTasks: reason ? 0 : Math.min(width, effective.maxConcurrency),
+    taskCount: plan.tasks.length };
+}
+
 function ownerPath(root, branch) {
   const key = createHash('sha256').update(branch).digest('hex');
   return join(common(root), 'workloom-swarm', `${key}.json`);
@@ -207,11 +229,42 @@ export function prepareTask(state, key) {
   canonical(state); worker(state, task, task.baseline);
   task.status = 'prepared';
   return { taskId: task.id, request: state.models[task.role].request,
-    prompt: `Outcome: ${task.outcome}\nUse only checkout: ${task.worktree.path}\nBaseline: ${task.baseline}\n` +
+    prompt: `Scoped native worker: ${task.id} (${task.role}).\nOutcome: ${task.outcome}\n` +
+      `Use only checkout: ${task.worktree.path}\nBaseline: ${task.baseline}\n` +
       `Read paths: ${task.readPaths.join(', ') || 'Only outcome-relevant authorized evidence'}\n` +
       `Write paths: ${task.writePaths.join(', ') || 'None; read-only'}\n` +
       `Checks: ${task.checks.join('; ') || 'Do not execute tests; controller owns validation'}\n` +
-      'No child agents, CLI sessions, push, PR publication, approval or merge. Return scoped commits/evidence, limitations and actual settings only if host-reported.' };
+      'Use the prepared checkout; do not repeat the owner-skill pipeline, remote refresh or planning. ' +
+      'No child agents, CLI sessions, full-suite runs, push, PR publication, approval or merge. ' +
+      'Return one concise scoped result: commit/evidence, checks actually run and remaining limitations. ' +
+      'Actual settings are unknown unless host-reported.' };
+}
+
+export function dispatchReady(state, checkpoint) {
+  validateState(state);
+  if (state.status !== 'active') throw new Error('Swarm is not active');
+  if (typeof checkpoint !== 'function') throw new Error('Dispatch requires a durable reservation checkpoint');
+  const available = Math.min(state.config.maxConcurrency - state.tasks.filter(inFlight).length,
+    state.config.maxTotalAgents === null ? state.tasks.length : state.config.maxTotalAgents - state.launches);
+  const ready = state.tasks.filter((task) => task.status === 'pending' &&
+    task.dependsOn.every((key) => taskOf(state, key).status === 'integrated')).slice(0, Math.max(0, available));
+  if (!ready.length) return { status: 'idle', requests: [],
+    reason: 'No admissible ready work; reconcile existing receipts and limits instead of replaying tasks.' };
+  const reservations = ready.map((task) => claimTask(state, task.id));
+  checkpoint();
+  const requests = [], blockers = [];
+  for (const reservation of reservations) {
+    try {
+      git(state.root, reservation.preparation.slice(1));
+      requests.push(prepareTask(state, reservation.taskId));
+    } catch {
+      const task = taskOf(state, reservation.taskId);
+      task.blocker = 'Preparation failed before native dispatch; retain the reservation and reconcile its owned snapshot.';
+      blockers.push({ taskId: task.id, reason: task.blocker });
+    }
+  }
+  return { status: blockers.length ? 'blocked' : 'prepared', requests, blockers,
+    active: state.tasks.filter(inFlight).length, launches: state.launches };
 }
 
 function reportedSettings(state, task, receipt) {
@@ -393,6 +446,10 @@ function main() {
       receipt: { type: 'string' }, revision: { type: 'string' },
     } });
     const [command, file, task] = positionals;
+    if (command === 'route' && file) {
+      const plan = readJson(file);
+      console.log(JSON.stringify(routePlan(plan, loadConfig(plan.root, { configFile: values.config })))); return;
+    }
     if (command === 'init' && file && values.plan && values.catalog) {
       const plan = readJson(values.plan);
       const state = initLedger(file, plan, loadConfig(plan.root, { configFile: values.config }), readJson(values.catalog));
@@ -401,6 +458,7 @@ function main() {
     if (command === 'status' && file) { console.log(JSON.stringify(statusOf(readJson(file)))); return; }
     if (!file || !/^(?:0|[1-9]\d*)$/.test(values.revision ?? '')) throw new Error('A state path and exact --revision are required');
     const result = updateLedger(file, Number(values.revision), (state, checkpoint) => {
+      if (command === 'dispatch') return dispatchReady(state, checkpoint);
       if (command === 'claim') return claimTask(state, task);
       if (command === 'prepare') return prepareTask(state, task);
       if (command === 'bind' && values.receipt) return bindTask(state, task, readJson(values.receipt));

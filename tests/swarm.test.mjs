@@ -6,8 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, mergeConfig, resolveModels } from '../skills/swarm/scripts/config.mjs';
-import { bindTask, claimTask, initLedger, integrateTask, prepareTask, reconcileIntegration,
-  releaseReservation, returnTask, revisePlan, statusOf, updateLedger, validatePlan } from '../skills/swarm/scripts/swarm.mjs';
+import { bindTask, claimTask, dispatchReady, initLedger, integrateTask, prepareTask, reconcileIntegration,
+  releaseReservation, returnTask, revisePlan, routePlan, statusOf, updateLedger, validatePlan } from '../skills/swarm/scripts/swarm.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), '../skills/swarm/scripts/swarm.mjs');
 const catalog = [
@@ -89,6 +89,19 @@ test('dependency cycles, unknown dependencies and overlapping edit regions fail 
   assert.throws(() => validatePlan(plan([task('a', { role: 'review' })])), /Invalid/);
 });
 
+test('automatic routing requires independent outcomes and enough concurrency and lifetime budget', () => {
+  const plan = { root: 'fixture', tasks: [task('a'), task('b'), task('c', { dependsOn: ['a', 'b'] })] };
+  assert.equal(routePlan(plan).mode, 'swarm');
+  assert.equal(routePlan(plan).maxParallelTasks, 2);
+  assert.equal(routePlan(plan).coordinator, 'current-session');
+  assert.equal(routePlan({ ...plan, tasks: [task('a'), task('b', { dependsOn: ['a'] })] }).mode, 'direct');
+  assert.equal(routePlan(plan, { enabled: 'off' }).mode, 'direct');
+  assert.equal(routePlan(plan, { maxConcurrency: 1 }).mode, 'direct');
+  assert.equal(routePlan(plan, { maxTotalAgents: 2 }).mode, 'direct');
+  assert.equal(routePlan({ ...plan, tasks: [task('a', { role: 'research', writePaths: [] }),
+    task('b', { role: 'research', writePaths: [] })] }).mode, 'swarm');
+});
+
 test('slots are reserved before launch and dependencies wait for accepted integration', (t) => {
   const value = fixture(t, [task('a'), task('b', { dependsOn: ['a'] })], { maxConcurrency: 1 });
   claimTask(value.state, 'a');
@@ -130,7 +143,17 @@ test('unknown model/effort is transparent; reported mismatch keeps the slot unti
 
 test('parallel isolated writers integrate serially and preserve both scoped outputs', (t) => {
   const value = fixture(t);
-  const a = value.prepare('a'), b = value.prepare('b');
+  const run = spawnSync(process.execPath, [script, 'dispatch', value.file, '--revision', '0'], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stdout);
+  const dispatched = JSON.parse(run.stdout);
+  Object.assign(value.state, JSON.parse(readFileSync(value.file, 'utf8')));
+  assert.equal(dispatched.revision, 2);
+  assert.equal(dispatched.active, 2);
+  assert.equal(dispatched.requests.length, 2);
+  const [a, b] = value.state.tasks.map((job) => {
+    bindTask(value.state, job.id, { agentId: `native-${job.id}`, source: 'Synthetic native receipt' });
+    return { cwd: job.worktree.path };
+  });
   assert.notEqual(a.cwd, b.cwd);
   for (const [key, job] of [['a', a], ['b', b]]) {
     writeFileSync(join(job.cwd, `${key}.txt`), `${key} implemented\n`);
@@ -141,6 +164,23 @@ test('parallel isolated writers integrate serially and preserve both scoped outp
   assert.equal(readFileSync(join(value.root, 'a.txt'), 'utf8').trim(), 'a implemented');
   assert.equal(readFileSync(join(value.root, 'b.txt'), 'utf8').trim(), 'b implemented');
   assert.equal(statusOf(value.state).readyForValidation, true);
+});
+
+test('failed wave preparation retains durable reservations, slots and lifetime starts without replay', (t) => {
+  const value = fixture(t, [task('a'), task('b'), task('c')], { maxConcurrency: 2, maxTotalAgents: 2 });
+  value.git(value.root, 'branch', `swarm/${value.state.runId}/a`);
+  const dispatched = updateLedger(value.file, 0, (state, checkpoint) => dispatchReady(state, checkpoint));
+  assert.equal(dispatched.status, 'blocked');
+  assert.deepEqual(dispatched.requests.map((job) => job.taskId), ['b']);
+  const saved = JSON.parse(readFileSync(value.file, 'utf8'));
+  assert.equal(saved.revision, 2);
+  assert.deepEqual(saved.tasks.map((job) => job.status), ['reserved', 'prepared', 'pending']);
+  assert.equal(saved.launches, 2);
+  assert.equal(statusOf(saved).active, 2);
+  const again = updateLedger(value.file, 2, (state, checkpoint) => dispatchReady(state, checkpoint));
+  assert.equal(again.status, 'idle');
+  assert.deepEqual(again.requests, []);
+  assert.equal(JSON.parse(readFileSync(value.file, 'utf8')).launches, 2);
 });
 
 test('unowned changes remain rejected even when a worker later reverts them', (t) => {
@@ -273,6 +313,12 @@ test('simultaneous CLI claims cannot bypass the ledger revision or concurrency b
 test('CLI uses the same guards and closing a settled run permits a fresh controller', (t) => {
   const value = fixture(t);
   const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+  const initialPlan = join(value.directory, 'initial-plan.json');
+  writeFileSync(initialPlan, JSON.stringify(value.plan));
+  const routing = run('route', initialPlan);
+  assert.equal(routing.status, 0, routing.stdout);
+  assert.equal(JSON.parse(routing.stdout).taskCount, 2);
+  assert.equal(JSON.parse(readFileSync(value.file, 'utf8')).launches, 0);
   assert.equal(JSON.parse(run('status', value.file).stdout).active, 0);
   assert.equal(run('claim', value.file, 'a', '--revision', '0').status, 0);
   assert.equal(run('close', value.file, '--revision', '1').status, 1);
