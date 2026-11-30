@@ -145,6 +145,17 @@ const bank = { policy: 'quality-gated-pareto',
 const compare = (records, selectedBank = bank, minimumPairs = 3) =>
   compareRecords(records, selectedBank, minimumPairs, workflowInputs);
 
+test('root-model identity uses controller-scoped usage, not worker-labelled metadata', () => {
+  const direct = record('direct', 0);
+  const auto = record('auto', 0, 80, 1);
+  auto.trajectory.metadata.model = 'worker-model';
+  auto.trajectory.events.push(usage(100, 10, 1e8, 'worker'));
+  assert.doesNotThrow(() => compare([direct, auto]));
+  const drift = record('auto', 0);
+  drift.trajectory.events[1].data.model = 'other-root-model';
+  assert.throws(() => compare([record('direct', 0), drift]), /Root-model drift/);
+});
+
 test('paired reports require coverage and preserve regressions, tradeoffs and context drift', () => {
   const one = [record('direct', 0), record('auto', 0, 80, 1)];
   assert.equal(compare(one).verdict, 'inconclusive');

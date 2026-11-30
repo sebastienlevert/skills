@@ -53,10 +53,14 @@ capability data is absent, support remains unknown until host admission.
 The current session is the controller by default. Coordinator-role settings
 configure an optional scoped native planning task, not a second mandatory lead
 or a switch of the parent session's model. Missing parent settings stay unknown.
-Automatic routing stays direct when the graph is serial, concurrency cannot
-overlap work, or the total-agent budget cannot complete the scoped graph.
-The ready-wave `dispatch` command still enforces active and lifetime limits
-before returning any native task requests.
+Delegation to one cheaper worker is the default cost lever; it needs no ledger.
+`route` reports `delegate` when the graph is serial, concurrency cannot overlap
+work, or the total-agent budget cannot complete it in parallel, and `split` only
+when parallel width fits the limits. Swarm off reports `direct`. The ready-wave
+`dispatch` command still enforces active and lifetime limits before returning
+any native task requests. If the worker role resolves to the same model as the
+session (or `inherit`), `brief` reports `costArbitrage: false`: delegation then
+adds coordination without saving cost.
 
 ## Requested versus reported execution
 

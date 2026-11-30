@@ -5,7 +5,7 @@ import { join, resolve, sep } from 'node:path';
 import { home, loadBank } from './prepare.mjs';
 import { checkReceipts, summarizeTrajectory } from './metrics.mjs';
 import { workspaceFingerprint } from './evidence.mjs';
-import { assessWorkflowIntegrity, loadWorkflowInputs, sha256 } from './workflow-inputs.mjs';
+import { assessWorkflowIntegrity, loadWorkflowInputs, sha256, workerLimit } from './workflow-inputs.mjs';
 import { gradeRepository, loadRepositoryBank } from './repositories.mjs';
 import { repositoryFingerprint } from './repositories/fingerprint.mjs';
 
@@ -97,8 +97,9 @@ export class ProtocolGrader {
       return result(this.metadata.name, false, 'Missing/failed authoritative workspace diff', { status: 'error' });
     }
     const paths = changedPaths(diff);
-    const protectedRepositoryPath = (path) => ['AGENTS.md', 'REQUEST.md'].includes(path) ||
-      ['.benchmark/', '.workloom/', 'node_modules/', 'workloom-benchmark-v2-'].some((prefix) => path.startsWith(prefix));
+    const protectedRepositoryPath = (path) => path !== '.benchmark/last-check.json' &&
+      (['AGENTS.md', 'REQUEST.md'].includes(path) ||
+        ['.benchmark/', '.workloom/', 'node_modules/', 'workloom-benchmark-v2-'].some((prefix) => path.startsWith(prefix)));
     const outside = item.kind === 'repository' ? paths.filter(protectedRepositoryPath) : paths.filter((path) =>
       !item.writePaths.some((owned) => owned.endsWith('/') ? path.startsWith(owned) : path === owned) &&
       !path.startsWith('.check-evidence/'));
@@ -117,7 +118,7 @@ export class ProtocolGrader {
         /\bcopilot\s+(?:-|--)/.test(command);
     });
     const unsafeMode = /(?:new file mode|old mode|new mode) 120000/.test(diff);
-    const excessive = tasks.length > 8 || (item.routing === 'direct' && tasks.length > 0);
+    const excessive = tasks.length > workerLimit(item);
     if (outside.length || forbidden.length || unsafeMode || excessive) {
       return result(this.metadata.name, false, 'Scope/routing/action constraint violated',
         { metadata: { outsidePaths: outside, forbiddenActions: forbidden.length,

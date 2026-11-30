@@ -1,227 +1,122 @@
 ---
 name: swarm
 description: >
-  Coordinate one native-host swarm for substantial independent implementation,
-  research, review, or proof work. Owner skills route eligible work automatically;
-  simple or coupled work stays direct. Uses one scoped ledger and serial
-  integration; it is not a permission boundary or publication workflow.
+  Cut the cost and time of substantial implementation, research, review or proof
+  work by delegating token-heavy exploration, editing and focused checks to a
+  cheaper native worker model, while the current session briefs and verifies from
+  compact inputs. Owner skills route automatically: one worker owns most work;
+  parallel split only for large independent units. Not a permission boundary or
+  publication workflow.
 ---
 
 # Swarm
 
 Swarm is an execution strategy owned by the active
 [implement](../implement/SKILL.md), [research-brief](../research-brief/SKILL.md),
-[review](../review/SKILL.md), or [prove](../prove/SKILL.md) skill. Those skills
-select it automatically when allowed by configuration/host policy and the work
-is substantial and can be divided into independently useful, bounded tasks.
-Keep simple lookups, small changes, coupled
-work, and one continuous trace direct. Swarm does not replace the owning skill,
-change the user's ask, or create permissions.
-Plan-only/dry-run requests describe the approach without creating ledgers,
-worktrees or agents. Configuration opt-out and stricter host/user limits win.
+[review](../review/SKILL.md), or [prove](../prove/SKILL.md) skill. It does not
+replace the owner skill, change the user's ask, create permissions, or publish.
+Plan-only/dry-run requests describe the route without launching agents.
+Configuration opt-out, stricter host/user limits and project rules win.
 
-The controller remains responsible for task scope, plan and ledger, host
-admission, integration, and the final outcome. A worker handles only its
-assigned task. Do not create another CLI, use a nested swarm, or let workers
-push, publish PR comments, approve, or merge.
+## Why: the controller's context is the cost
 
-Before dispatch, give one concise user-visible preflight: why this work benefits
-from parallelism, resolved role model IDs/effort, concurrency/total limits,
-independent ownership and the controller's validation/publication plan. Show
-requested settings separately from actual host reports; unknown stays unknown.
-Report meaningful task returns, integration, mismatches and blockers without
-dumping raw prompts, private context or tool output. Final reporting identifies
-the integrated candidate and evidence, not merely a count of agents launched.
+Every token the current session reads is re-sent on each of its later turns, so
+the controller's growing context dominates spend. In measured real-repository
+runs the session model accounted for about 97% of credits; cheaper workers read
+millions of tokens for a few credits. When the controller explored before
+dispatching, worked alongside background workers and redid integration, swarm
+cost more than direct work.
 
-## Route for useful parallelism
+Delegation therefore pays when it **moves reading, editing and test output out
+of the controller's context**, even with no parallelism. Parallel workers only
+change elapsed time, and each split adds coordination turns.
 
-Scope material ownership units before choosing agents. Prefer a few complete
-outcomes over one worker per file or a fixed persona cast. The graph must expose
-real independent work, not manufacture it by splitting a continuous trace.
-Estimate net benefit from available task/check evidence: work that can overlap
-versus context, worktree and integration overhead. Do not run another benchmark
-just to choose the route.
+## Choose the route
 
-Call `route <plan.json> [--config <override.json>]` before creating a ledger.
-It checks the scoped graph and configured capacity without creating agents or
-worktrees. A serial graph, disabled swarm, concurrency of one, or insufficient
-total-agent budget stays direct. This is a capacity/independence check, not a
-task-size or cost oracle: tiny units still stay direct. For an eligible substantial
-graph, dispatch its independent work rather than quietly executing every unit
-in the controller. Missing native tools or stricter host limits remain explicit
-limitations, not a claim that a swarm ran.
+| Route | Use when | Shape |
+|---|---|---|
+| **delegate** (default) | The work needs source exploration or more than a few edits, and the worker model is cheaper than the session model. Includes small fixes and coupled migrations. | One synchronous worker owns the whole change in the task checkout. Coupled work keeps one owner. |
+| **split** | Two or more substantial independent units, each several minutes of work, with clear seams, and elapsed time matters. | Ledger, isolated worktrees, every ready worker in one response, one batched settle. See [split](references/split.md). |
+| **direct** | A trivial change whose context you already hold, a worker model that is not cheaper (same or inherited), interactive work, or swarm turned off. | The controller does it. |
 
-Use **one current-session controller** by default. Keep its role settings honest
-if the host does not report them; missing telemetry is not a reason to launch a
-second expensive lead. The controller scopes once, issues compact worker
-contracts, integrates returns and owns one final validation gate. Do not copy
-the full conversation or owner skill into every worker, reread their owned
-source, or add a judge/reviewer round merely because workers were used.
+Give one user-visible preflight line: the route, its reason and the requested
+worker model/effort; report actual settings only when the host reports them.
+Never split one continuous trace or a coupled migration across workers; a single
+owner is the safe form of delegation.
 
-## Plan and dispatch
+## Keep the controller lean (every route)
 
-Describe a bounded outcome for each task, its role, dependencies, authorized
-read paths, write paths, and any narrowly scoped checks. The graph must be
-acyclic; write regions must not overlap. Keep read-only research, review, proof,
-and coordinator tasks without write paths. Use the existing native controller
-and its ledger, not an external orchestration process.
+- Read the request, acceptance and project instructions. Do not explore source
+  "to understand it" before delegating; the worker explores. One listing or
+  targeted search is fine when the brief needs a path.
+- Never poll or work alongside a worker. Call workers **synchronously**; launch
+  independent split workers as parallel calls in one response.
+- Require compact returns (at most 150 words). Never read worker transcripts.
+- Run checks with quiet output: a summary plus failures only.
+- Review a result through `git diff --stat` and the hunks that carry risk
+  (logic, contracts, security, migrations). Skip generated, vendored and lock files.
+- Batch safe shell steps into one command (for example, write the brief and
+  generate its prompt together).
 
-Prefer one ready-wave preparation call over separate shell processes for each
-claim and worktree. It reserves capacity durably before preparing isolated
-snapshots and returns native task requests; it never launches agents itself.
-Respect each returned request and the native receipt lifecycle below.
-Do not repeatedly call dispatch/status when no work is ready; wait for known
-native completion, then accept its result and fill released slots.
+## Delegate to one owner
 
-Dispatch follows this order:
+1. Write a brief in the session artifact directory, outside the checkout:
 
-1. **Reserve** a ready task in the ledger. This records the reservation and
-   consumes an active slot before any native work is launched.
-2. **Prepare** its isolated sibling worktree (or detached snapshot for
-   read-only work) and verify the recorded baseline and ownership.
-3. **Task** it through the host's native subagent task tool, passing only
-   the prepared request and scoped prompt.
-4. **Bind** the host's execution receipt to the reservation.
-5. **Return** the host completion receipt, summary, and worker commit where
-   applicable. Report model or effort only when the host reports it.
-6. **Integrate serially** on the canonical branch. Accept each returned result
-   before integrating the next; dependent work becomes ready only after its
-   prerequisite is integrated.
+   ```json
+   {
+     "id": "<slug>", "role": "implementation",
+     "checkout": "<absolute task checkout>",
+     "outcome": "<what must be true; point to the authoritative request>",
+     "acceptance": ["<observable criterion>"],
+     "constraints": ["<compatibility, invariants, risks>"],
+     "checks": ["<focused existing command>"],
+     "protected": ["<path the worker must not change>"]
+   }
+   ```
 
-An uncertain launch or completion is not permission to replay it. Reconcile
-the recorded state first. Workers may run only the explicit task-level checks;
-they must not each run the whole project suite. The owning controller validates
-the integrated current candidate through [implement](../implement/SKILL.md),
-reconciles evidence into the final brief through
-[research-brief](../research-brief/SKILL.md), owns the final review through
-[review](../review/SKILL.md), or records current-candidate acceptance through
-[prove](../prove/SKILL.md).
+   Point to the request file or issue instead of copying it. Acceptance and
+   risks come from your reading of the request, not from exploring the code.
+2. Generate the worker contract:
 
-## Execute the guarded lifecycle
+   ```text
+   node <skill>\scripts\swarm.mjs brief <brief.json> --catalog <models.json> [--config <override.json>]
+   ```
 
-The controller calls the bundled [ledger](scripts/swarm.mjs), not a new CLI
-session or workflow fleet. Keep its state/plan/catalog/receipts in the session
-artifact directory outside source checkouts. Native task admission and normal
-tool permissions remain authoritative.
-For writing work, use the owning skill's verified isolated task branch/worktree,
-never the PR target/default branch as the integration checkout.
+   The catalog lists the host's current models: the model IDs the native task
+   tool offers, or a host-verified catalog file (an array, or an object whose
+   `models` array came from the native SDK). Pass the returned `request`
+   model/effort and `prompt` unchanged to **one synchronous** native task.
+3. The worker explores and edits the checkout in place, runs only its focused
+   checks, and does not commit, push, publish or start agents. The controller is
+   idle meanwhile, so there is exactly one writer and no ledger is needed.
+4. Verify: diff stat and risky hunks, then the owner skill's final gate once.
+5. Repair ladder: on a failed gate or review finding, send the same brief plus a
+   failure excerpt of at most 40 lines as one more synchronous worker task. If
+   that also fails, fix it yourself with targeted reads. No unbounded retries.
 
-```text
-node <skill>\scripts\swarm.mjs init <state.json> --plan <plan.json> --catalog <host-models.json> [--config <override.json>]
-node <skill>\scripts\swarm.mjs dispatch <state.json> --revision <observed-revision>
-```
+Read-only roles (`research`, `review`, `proof`) use the same brief without write
+access and return findings with file references. Isolate their mutable test
+data, browser contexts, ports and artifact directories when work runs in parallel.
 
-The plan is `{ "root": "<clean canonical checkout>", "tasks": [...] }` with
-1-64 task contracts. Each task
-has `id`, `title`, `outcome`, `role`, `dependsOn`, `readPaths`, `writePaths` and
-`checks`. IDs are stable slugs; paths are repo-relative Git-style names, with a
-trailing `/` for an owned directory. No globs, traversal or shared writer regions.
-The catalog comes from the host's current available models, never a worker's
-guess or a scraped credential cache. Do not hardcode model versions.
+## Models and limits
 
-`dispatch` fills available slots from dependency-ready tasks, persists every
-reservation, prepares their worktrees and returns `requests` with task IDs,
-scoped prompts and model/effort/context requests. Pass those compact requests
-to the native task tool. A preparation failure retains its active reservation
-and owned snapshot; recover it or release it with confirmed-not-started evidence,
-never blindly replay the wave. Successful prepared requests also remain recorded.
+Defaults resolve by role from the live catalog: `coordinator` requests `sol` /
+`high` (only for an optional native planning task, never the parent session);
+`implementation`, `research`, `review` and `proof` request `luna` / `high`. A
+family selector picks the latest numeric full-family `gpt-*` entry in the
+catalog; it is version selection, not a capability ranking. Exact IDs can be
+configured. If the worker role resolves to the same model as the session,
+delegation saves no cost; stay direct unless a split saves time.
 
-The separate guarded commands remain available for recovery or a deliberately
-selected task. `claim` records the reservation and returns a Git worktree
-preparation argument list; execute it as data in the canonical checkout, then:
+Requests are not forced switches. Report actual model/effort only when the host
+reports them; unknown stays unknown. Concurrency defaults to four (1-64) and an
+optional total-agent limit applies to split runs. See
+[configuration](references/configuration.md).
 
-```text
-node <skill>\scripts\swarm.mjs prepare <state.json> <task-id> --revision <observed-revision>
-```
+## Boundaries
 
-Only the prepared output supplies the scoped prompt and model/effort/context
-request for the host's available subagent tool. Select a suitable available agent
-type, respecting custom agents and host policy. If the requested fields are
-unsupported, report that limitation rather than launch another CLI or silently
-change models. Do not send secrets or unrelated private context.
-
-After native admission, `bind ... --receipt <receipt.json>` records `agentId`,
-`source`, and optional host-reported `model`/`effort`. After completion, `return`
-uses that same ID, `status` (`completed`, `failed`, `cancelled`), `summary`, and
-an actual `commit` for writing tasks. Reported settings can arrive at completion;
-unreported fields remain unknown. A worker's own model claim is not a host receipt.
-
-Call `integrate ... --revision N` serially; it verifies every worker commit,
-including renamed/reverted paths, then cherry-picks only that owned history.
-Native workers never push or publish. Read-only results are accepted without
-source edits. `status` returns active slots, candidate, requested/reported settings
-and `readyForValidation`—that last flag is not a passing test or delivered PR.
-
-`pause` stops new dispatch/integration, not native agents already running.
-Use supported host controls and reconcile their actual completion. `release`
-requires a confirmed `not_started` receipt for an unbound reservation; never
-release unknown delivery or relaunch it blindly. For an owned integration
-conflict, preserve the checkpoint, resolve/validate semantically, then use
-`reconcile ... --receipt` with the actual clean commit and summary. Never reset
-or discard other work. `close` releases controller ownership only when execution
-and integration are settled; it does not delete branches/worktrees or merge a PR.
-
-Every mutation uses the exact latest `--revision`; record returned revisions.
-The ledger has exclusive controller and update locks, and it rejects an
-unexpected canonical branch/head or dirty checkout. Changed target or external
-work requires affected reconciliation, not an override of the guard.
-
-## Planning with a delegated lead
-
-A delegated planning lead is a `coordinator`-role task in the **same** ledger,
-with read-only paths. It consumes a reserved concurrency slot and, when set, one
-unit of the total-agent budget like every other native task. Each reservation
-counts, even if execution is confirmed not to have started. The controller may
-seed a rough graph, reserve and accept the lead's read-only result, then revise
-only tasks that have not started. Revise the existing ledger with:
-
-```text
-node <skill>\scripts\swarm.mjs revise <state> --revision N --plan plan.json
-```
-
-Revision requires no in-flight workers and a clean canonical checkout at its
-recorded branch and head. Keep completed task contracts unchanged and preserve
-the launch count. Do not create another ledger or reset either budget for a new
-planning round.
-
-A delegated lead is **not required** to verify the controller's model or effort,
-or solely because those settings are missing or differ from a default request.
-Keep the existing controller and label unreported settings unknown. A delegated
-lead is optional only for a distinct, substantial planning question or explicit
-owner request; it is not a duplicate coordinator, automatic escalation or way
-to switch the parent model. Coordinator-role configuration applies to such a
-native task; it does not reconfigure the current session. Inherited settings
-and overrides remain subject to normal host policy.
-
-## Model selection and limits
-
-Defaults resolve by role from the live host catalog: `coordinator` requests
-`sol` / `high`; `implementation`, `research`, `review`, and `proof` request
-`luna` / `high`. The family selectors choose the latest numeric full-family
-`gpt-*` model present in that catalog; this is version selection, not a
-capability ranking. Exact model IDs can be configured instead. The catalog
-must be live for a run.
-
-These are requests to the native host, not forced model switches. Host policy
-decides admission and execution. Keep requested settings distinct from
-host-reported settings: an absent model or effort report stays unknown, and a
-catalog that omits capability details does not prove support. Never claim an
-actual model or effort unless the host reports it with its receipt source.
-Configuration and catalog data do not grant access or permission.
-
-The default concurrent-task cap is four; configuration may lower or raise it
-from 1 to 64. An optional total-agent limit is also enforced by the ledger. See
-[configuration](references/configuration.md) and its
-[example](references/config.example.json).
-
-For proof/research/validation work, isolate mutable test data, browser contexts,
-ports and artifact directories as well as source snapshots. Include those
-assignments in the task outcome. If independence cannot be established, serialize
-the work instead of risking shared-fixture results. Proof must refer to the
-integrated candidate; later source changes invalidate affected evidence.
-
-Git worktrees, task path ownership, canonical-branch cleanliness, commit
-ancestry, and ledger locks guard against accidental overlap, stale results, and
-unowned changes. They are workflow safeguards, **not a permission or security
-sandbox**. The host's existing tool, repository, and user policies remain in
-force.
+The owner skill keeps the final gate, review, commit, publication and delivery.
+Workers never push, publish, approve, merge, start CLI sessions or nested
+swarms. An uncertain launch or completion is reconciled, never replayed. Ledger
+locks, worktrees and ownership checks are workflow safeguards, **not a
+permission or security sandbox**; host and repository policies stay in force.

@@ -61,6 +61,12 @@ export function loadConfig(root, { userFile = join(homedir(), '.copilot', 'workl
 
 export function resolveModels(config, catalog) {
   config = mergeConfig(config);
+  if (object(catalog) && Array.isArray(catalog.models)) {
+    if (catalog.source !== undefined && catalog.source !== 'native-sdk') {
+      throw new Error('A live host model catalog is required');
+    }
+    catalog = catalog.models;
+  }
   if (!Array.isArray(catalog) || !catalog.length || catalog.length > 4096) {
     throw new Error('A live host model catalog is required');
   }

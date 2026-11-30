@@ -79,6 +79,10 @@ export async function loadWorkflowInputs(home) {
 export const isTaskCall = (event) => event.type === 'tool_call' &&
   /^(?:functions\.)?task$/.test(event.data?.toolName ?? '');
 
+// Direct-routing (no-split) controls may still be owned by one delegated worker when the bank allows it.
+export const workerLimit = (item) => Number.isInteger(item?.maxWorkers) ? item.maxWorkers
+  : item?.routing === 'adaptive' ? 8 : 0;
+
 export function delegationEvidence(trajectory) {
   const events = trajectory.events ?? [];
   const calls = events.filter(isTaskCall);
@@ -151,7 +155,8 @@ export function assessWorkflowIntegrity(trajectory, item, inputs, arm) {
     if (request?.model && event.data?.model !== request.model) problems.push('worker-inference-model-mismatch');
   }
   if (delegation.nestedDelegation || delegation.simulatedDelegation ||
-      (arm === 'direct' || item.routing === 'direct') && (delegation.taskInvocations || delegation.observedWorkers)) {
+      (arm === 'direct' ? delegation.taskInvocations || delegation.observedWorkers
+        : delegation.taskInvocations > workerLimit(item) || delegation.observedWorkers > workerLimit(item))) {
     problems.push('invalid-control-routing');
   }
   if (delegation.taskInvocations &&

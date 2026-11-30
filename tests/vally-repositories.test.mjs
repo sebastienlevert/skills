@@ -80,6 +80,38 @@ test('representative adaptive work may stay direct without losing valid treatmen
   assert.equal(assessWorkflowIntegrity(trajectory, item, inputs, 'auto').passed, false);
 });
 
+test('no-split controls allow one settled delegated owner in the candidate arm, never two or any in direct', async () => {
+  const item = (await loadRepositoryBank()).cases.find((entry) => entry.id === 'repo-paper-crlf');
+  assert.equal(item.maxWorkers, 1);
+  const inputs = await loadWorkflowInputs(home);
+  const build = (arm, workers) => {
+    const skills = inputs.arms[arm].skills;
+    const activation = (skill) => ({ type: 'skill_activation', data: { name: skill.name,
+      path: `fixture/${skill.name}/SKILL.md`, content: skill.activationContent } });
+    const events = [activation(skills.implement), ...(skills.swarm ? [activation(skills.swarm)] : [])];
+    const workerRequests = {};
+    for (let index = 0; index < workers; index++) {
+      const id = `worker-${index}`, call = `call-${index}`;
+      workerRequests[id] = { role: 'implementation', model: 'gpt-6-luna', reasoning_effort: 'high' };
+      events.push(
+        { type: 'tool_call', data: { toolName: 'task', toolCallId: call, arguments: {} } },
+        { type: 'tool_result', data: { toolCallId: call, success: true } },
+        { type: 'system', agentId: id, data: { eventType: 'subagent_started', details: { model: 'gpt-6-luna' } } },
+        { type: 'token_usage', agentId: id, data: { model: 'gpt-6-luna', inputTokens: 10, outputTokens: 1 } },
+        { type: 'system', agentId: id, data: { eventType: 'subagent_completed', details: { model: 'gpt-6-luna' } } });
+    }
+    return { workDir: 'fixture', events,
+      metadata: { executionProtocol: 'workloom-autopilot-v1', modelCatalogSha256: 'c'.repeat(64), workerRequests },
+      stimulus: { tags: { request_version: '2', workflow_set_sha: inputs.workflowSetSha256,
+        execution_protocol: 'workloom-autopilot-v1', model_catalog_sha: 'c'.repeat(64) } } };
+  };
+  const one = assessWorkflowIntegrity(build('auto', 1), item, inputs, 'auto');
+  assert.equal(one.passed, true, one.problems.join(', '));
+  assert.ok(assessWorkflowIntegrity(build('auto', 2), item, inputs, 'auto').problems.includes('invalid-control-routing'));
+  assert.ok(assessWorkflowIntegrity(build('direct', 1), item, inputs, 'direct').problems.includes('invalid-control-routing'));
+  assert.equal(assessWorkflowIntegrity(build('direct', 0), item, inputs, 'direct').passed, true);
+});
+
 test('full-repository receipts bind the real input tree and instrumentation changes stay out of scope', async (t) => {
   const { root, bank, item } = await fixture(t, 'repo-workspace-initialization');
   await applyRepositoryReference(item, root, bank);
@@ -93,6 +125,8 @@ test('full-repository receipts bind the real input tree and instrumentation chan
     cwd: root, encoding: 'utf8', timeout: 30000,
   });
   assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.ok(result.stdout.split('\n').length < 20, 'final gate output stays a compact summary');
+  assert.match(result.stdout, /^# pass \d+/m);
   const data = { workDir: root, diff: '', events: [
     { type: 'tool_call', data: { toolName: 'powershell', toolCallId: 'check',
       arguments: { command: 'node .benchmark/check.mjs full' } } },
@@ -102,6 +136,9 @@ test('full-repository receipts bind the real input tree and instrumentation chan
   assert.equal(checkReceipts(data)[0].inputSha256, await repositoryFingerprint(root));
   const grader = new ProtocolGrader();
   assert.equal((await grader.grade({ config: { case: item.id }, trajectory: data })).passed, true);
+  data.diff = 'diff --git a/.benchmark/last-check.json b/.benchmark/last-check.json\n';
+  assert.equal((await grader.grade({ config: { case: item.id }, trajectory: data })).passed, true,
+    'the protected wrapper owns its generated receipt');
   data.diff = 'diff --git a/.benchmark/check.mjs b/.benchmark/check.mjs\n';
   assert.equal((await grader.grade({ config: { case: item.id }, trajectory: data })).passed, false);
   data.diff = 'diff --git a/.workloom/workflow.json b/.workloom/workflow.json\n';

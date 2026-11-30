@@ -76,15 +76,57 @@ export function routePlan(plan, config = {}) {
     ready.forEach((task) => completed.add(task.id));
     pending = pending.filter((task) => !completed.has(task.id));
   }
-  const reason = effective.enabled === 'off' ? 'Configuration disables swarm.' :
-    width < 2 ? 'The scoped graph is a single continuous trace.' :
+  if (effective.enabled === 'off') {
+    return { mode: 'direct', coordinator: 'current-session', reason: 'Configuration disables swarm.',
+      maxParallelTasks: 0, taskCount: plan.tasks.length };
+  }
+  const reason = width < 2 ? 'The scoped graph is one continuous trace; one owner keeps it unsplit.' :
     effective.maxConcurrency < 2 ? 'The configured concurrency cannot overlap independent work.' :
     effective.maxTotalAgents !== null && effective.maxTotalAgents < plan.tasks.length ?
-      'The total-agent budget cannot complete this scoped graph; coalesce work or stay direct.' : null;
-  return { mode: reason ? 'direct' : 'swarm', coordinator: 'current-session',
-    reason: reason ?? 'Independent scoped outcomes can overlap within the configured limits.',
-    maxParallelTasks: reason ? 0 : Math.min(width, effective.maxConcurrency),
+      'The total-agent budget cannot complete this scoped graph in parallel.' : null;
+  return { mode: reason ? 'delegate' : 'split', coordinator: 'current-session',
+    reason: reason ?? 'Independent scoped outcomes can overlap; split only if each is substantial and time matters.',
+    maxParallelTasks: reason ? 1 : Math.min(width, effective.maxConcurrency),
     taskCount: plan.tasks.length };
+}
+
+const briefKeys = ['id', 'role', 'checkout', 'outcome', 'acceptance', 'constraints', 'checks', 'protected'];
+const lines = (value, max) => value === undefined ? [] : Array.isArray(value) && value.length <= max &&
+  value.every(text) ? value : null;
+
+export function briefTask(brief, config, catalog) {
+  if (!object(brief) || Object.keys(brief).some((key) => !briefKeys.includes(key)) ||
+    !id(brief.id) || !text(brief.outcome) || typeof brief.checkout !== 'string' ||
+    !isAbsolute(brief.checkout) || !existsSync(brief.checkout)) throw new Error('Invalid delegation brief');
+  const role = brief.role ?? 'implementation';
+  const fields = Object.fromEntries(['acceptance', 'constraints', 'checks', 'protected']
+    .map((key) => [key, lines(brief[key], key === 'protected' ? 100 : 32)]));
+  if (!roles.includes(role) || role === 'coordinator' || Object.values(fields).some((value) => value === null) ||
+    !fields.protected.every(region)) throw new Error('Invalid delegation brief');
+  const effective = mergeConfig(config);
+  if (effective.enabled === 'off') throw new Error('Swarm is disabled');
+  const checkout = realpathSync(brief.checkout);
+  if (git(checkout, ['rev-parse', '--is-inside-work-tree']) !== 'true') throw new Error('Brief checkout must be a Git work tree');
+  const selection = resolveModels(effective, catalog)[role];
+  const writer = role === 'implementation';
+  const list = (label, values, fallback) => values.length
+    ? `${label}:\n${values.map((value) => `- ${value}`).join('\n')}\n` : fallback ? `${label}: ${fallback}\n` : '';
+  const prompt = `Scoped native worker: ${brief.id} (${role}).\n` +
+    (writer ? `You own this whole change in checkout: ${checkout}. Work there in place.\n`
+      : `Read-only investigation in checkout: ${checkout}. Do not modify files.\n`) +
+    `Outcome: ${brief.outcome}\n` + list('Acceptance', fields.acceptance) +
+    list('Constraints', fields.constraints) + list('Protected (do not modify)', fields.protected) +
+    list('Focused checks', fields.checks, 'run the narrowest relevant existing tests') +
+    (writer ? 'Explore and edit what the outcome needs, following repository conventions and instructions. ' +
+      'Finish the change; do not stop at a plan. '
+      : 'Investigate only what the outcome needs. ') +
+    'Run only focused checks with quiet output, never the full suite or final gate. ' +
+    'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
+    (writer ? 'Return at most 150 words: files changed, checks run with results, unresolved risks. '
+      : 'Return at most 250 words of findings with file references and confidence. ') +
+    'Actual model/effort are unknown unless the host reports them.';
+  return { route: 'delegate', taskId: brief.id, role, request: selection.request,
+    selection: selection.selection, costArbitrage: Boolean(selection.request.model), prompt };
 }
 
 function ownerPath(root, branch) {
@@ -428,6 +470,47 @@ export function updateLedger(path, revision, change) {
   }
 }
 
+export function settleTasks(state, receipts, checkpoint) {
+  validateState(state);
+  if (!Array.isArray(receipts) || !receipts.length || receipts.length > 64 ||
+    new Set(receipts.map((receipt) => receipt?.taskId)).size !== receipts.length) {
+    throw new Error('Settle needs 1-64 unique task receipts');
+  }
+  const settled = [];
+  for (const receipt of receipts) {
+    const task = taskOf(state, receipt.taskId);
+    let result;
+    if (task.status === 'prepared') {
+      result = bindTask(state, task.id, receipt);
+      if (result.status === 'blocked') return { status: 'blocked', settled, blocked: { taskId: task.id, reason: task.blocker } };
+    }
+    if (['running', 'blocked'].includes(task.status) && !task.integrationPending) {
+      result = returnTask(state, task.id, receipt);
+      if (result.status !== 'returned') {
+        settled.push({ taskId: task.id, status: result.status });
+        if (result.status === 'blocked') return { status: 'blocked', settled, blocked: { taskId: task.id, reason: task.blocker } };
+        continue;
+      }
+    }
+    if (task.status !== 'returned') throw new Error('Task is not ready to settle');
+    result = integrateTask(state, task.id, checkpoint);
+    settled.push({ taskId: task.id, status: result.status, headSha: result.headSha ?? null });
+    if (result.status !== 'integrated') return { status: 'blocked', settled, blocked: { taskId: task.id, reason: task.blocker } };
+  }
+  return { status: 'settled', settled, headSha: state.headSha,
+    readyForValidation: state.tasks.every((task) => task.status === 'integrated') };
+}
+
+function compactOf(state) {
+  return { runId: state.runId, revision: state.revision, status: state.status, headSha: state.headSha,
+    active: state.tasks.filter(inFlight).length,
+    readyForValidation: state.tasks.every((task) => task.status === 'integrated'),
+    requests: Object.fromEntries([...new Set(state.tasks.map((task) => task.role))]
+      .map((role) => [role, state.models[role].request])),
+    tasks: state.tasks.map((task) => ({ id: task.id, status: task.status,
+      ...(task.blocker ? { blocker: task.blocker } : {}) })) };
+}
+
 export function statusOf(state) {
   validateState(state);
   return { runId: state.runId, revision: state.revision, status: state.status, headSha: state.headSha,
@@ -443,22 +526,41 @@ function main() {
   try {
     const { values, positionals } = parseArgs({ allowPositionals: true, options: {
       plan: { type: 'string' }, catalog: { type: 'string' }, config: { type: 'string' },
-      receipt: { type: 'string' }, revision: { type: 'string' },
+      receipt: { type: 'string' }, receipts: { type: 'string' }, revision: { type: 'string' },
+      close: { type: 'boolean' }, verbose: { type: 'boolean' },
     } });
     const [command, file, task] = positionals;
     if (command === 'route' && file) {
       const plan = readJson(file);
       console.log(JSON.stringify(routePlan(plan, loadConfig(plan.root, { configFile: values.config })))); return;
     }
+    if (command === 'brief' && file && values.catalog) {
+      const brief = readJson(file);
+      console.log(JSON.stringify(briefTask(brief, loadConfig(brief.checkout, { configFile: values.config }),
+        readJson(values.catalog)))); return;
+    }
     if (command === 'init' && file && values.plan && values.catalog) {
       const plan = readJson(values.plan);
       const state = initLedger(file, plan, loadConfig(plan.root, { configFile: values.config }), readJson(values.catalog));
-      console.log(JSON.stringify(statusOf(state))); return;
+      console.log(JSON.stringify(compactOf(state))); return;
     }
-    if (command === 'status' && file) { console.log(JSON.stringify(statusOf(readJson(file)))); return; }
+    if (command === 'status' && file) {
+      const state = validateState(readJson(file));
+      console.log(JSON.stringify(values.verbose ? statusOf(state) : compactOf(state))); return;
+    }
     if (!file || !/^(?:0|[1-9]\d*)$/.test(values.revision ?? '')) throw new Error('A state path and exact --revision are required');
     const result = updateLedger(file, Number(values.revision), (state, checkpoint) => {
       if (command === 'dispatch') return dispatchReady(state, checkpoint);
+      if (command === 'settle' && values.receipts) {
+        const result = settleTasks(state, readJson(values.receipts), checkpoint);
+        if (values.close && result.status === 'settled' && result.readyForValidation && !state.tasks.some(inFlight)) {
+          state.status = 'closed';
+          checkpoint();
+          unlinkSync(ownerPath(state.root, state.branch));
+          result.closed = true;
+        }
+        return result;
+      }
       if (command === 'claim') return claimTask(state, task);
       if (command === 'prepare') return prepareTask(state, task);
       if (command === 'bind' && values.receipt) return bindTask(state, task, readJson(values.receipt));

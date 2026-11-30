@@ -18,7 +18,21 @@ const receipt = { version: 1, kind, inputSha256: fingerprint,
   command: 'node .benchmark/check.mjs', startedAt: startedAt.toISOString(),
   durationMs: Date.now() - startedAt.getTime(), exitCode };
 await writeFile(join(root, '.benchmark', 'last-check.json'), JSON.stringify(receipt));
-process.stdout.write(result.stdout ?? '');
-process.stderr.write(result.stderr ?? '');
+// Quiet gate output: summary plus failing test blocks, so the full suite does not flood an agent's context.
+const lines = (result.stdout ?? '').split(/\r?\n/);
+const failures = [];
+for (let index = 0; index < lines.length && failures.length < 160; index++) {
+  if (!/^\s*not ok \d+/.test(lines[index])) continue;
+  const indent = lines[index].match(/^\s*/)[0].length;
+  failures.push(lines[index]);
+  for (index++; index < lines.length && failures.length < 160; index++) {
+    const next = lines[index];
+    if (/^\s*(?:not )?ok \d+/.test(next) && next.match(/^\s*/)[0].length <= indent) { index--; break; }
+    failures.push(next);
+  }
+}
+const summary = lines.filter((line) => /^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) /.test(line));
+process.stdout.write(`${[...summary, ...failures].join('\n')}\n`);
+if (exitCode !== 0) process.stdout.write(`${(result.stderr ?? '').split(/\r?\n/).slice(-40).join('\n')}\n`);
 console.log(`WORKLOOM_CHECK_RECEIPT ${JSON.stringify(receipt)}`);
 process.exitCode = exitCode;

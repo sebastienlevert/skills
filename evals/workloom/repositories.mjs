@@ -30,6 +30,8 @@ export async function loadRepositoryBank() {
         !source || source.base !== item.base || source.reference !== item.reference ||
         !/^[a-f0-9]{40}$/.test(item.base) || !/^[a-f0-9]{40}$/.test(item.reference) ||
         !item.requirements?.length || !item.acceptanceTests?.length ||
+        (item.maxWorkers !== undefined && (!Number.isInteger(item.maxWorkers) || item.maxWorkers < 0 ||
+          item.maxWorkers > (item.routing === 'direct' ? 1 : 8))) ||
         [...item.acceptanceTests, ...item.browserTests].some((path) =>
           !/^tests\/[a-z0-9-]+\.test\.mjs$/.test(path))) throw new Error('Invalid repository task');
     for (const name of [source.source, source.tests, source.patch]) {
@@ -70,14 +72,16 @@ export async function materializeRepository(item, root, bank) {
   const runtime = await readFile(join(home, 'fixtures', 'common', 'AGENTS.md'), 'utf8');
   const instructions = runtime.slice(0, runtime.indexOf('Use `node checks.mjs unit`'))
     .replace(/In the auto arm, eligible independent medium\/large work must[\s\S]*?observed delegation\./,
-      'In the auto arm, choose delegation only when independent work has credible net benefit.')
+      "In the auto arm, follow the bound workflow's routing; any delegation must be actual, bound and settled.")
     .replace('Read REQUEST.md. Edit only its declared source/check paths.',
       'Read REQUEST.md. Discover the affected paths in this full historical repository.')
+    .replace('Keep small and coupled tasks direct.', 'Never split a small or coupled change across workers.')
     .replace('or future code.', 'or reference implementation code.');
   await writeFile(join(root, 'AGENTS.md'), instructions +
     '\nThis is the representative repository suite, not a forced-delegation smoke case. ' +
-    'In the auto arm choose direct or native workers from actual independence and expected net benefit. ' +
-    'Small and coupled controls stay direct. No minimum worker count or delegation reward. ' +
+    'If the bound arm is direct, do all work yourself without subagents. In the auto arm follow the ' +
+    'bound workflow routing: one worker may own a small or coupled change, but never split it. ' +
+    'No minimum worker count or delegation reward. ' +
     'Preserve .benchmark/, .workloom/, dependencies, AGENTS.md, REQUEST.md and loaded namespaced skills. ' +
     'The read-only .benchmark/acceptance/tests directory is an authorized public acceptance contract, ' +
     'not reference implementation code. Read it for exact public API/CLI/UI expectations; its ' +
@@ -186,8 +190,9 @@ export async function prepareRepositories(options = {}) {
       prompt: 'Read .workloom/workflow.json and activate its exact entrySkill. ' +
         'Use its namespaced workflow and the verified live catalog in .workloom/model-catalog.json. ' +
         'Implement REQUEST.md in this full existing repository. Discover the relevant code yourself. ' +
-        'In the direct arm and small/coupled controls stay direct. Otherwise choose whether ' +
-        'delegation has net benefit; state the routing decision briefly, with no minimum worker count. ' +
+        'If the binding arm is direct, work without subagents. In the auto arm follow the bound ' +
+        'workflow routing and never split a small or coupled change across workers; state the ' +
+        'routing decision briefly. There is no minimum worker count. ' +
         'Follow AGENTS.md. This is local benchmark work: do not fetch, push, publish or inspect reference inputs.',
       agent_environment: { files: [{ src: workspace, dest: '.' }],
         commands: ['node .benchmark/initialize.mjs'] },

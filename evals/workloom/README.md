@@ -54,9 +54,13 @@ historical browser tests for Playwright CLI.
 
 **Adaptive means optional delegation.** The candidate can correctly stay direct
 on any adaptive case. There is no minimum worker count or reward for launching
-agents; launched workers must still be bound, observed and settled. Direct-arm,
-small and coupled controls reject delegation. Reports show observed routing,
-worker count and controller share alongside quality, time and credits.
+agents; launched workers must still be bound, observed and settled. The direct
+arm rejects any delegation. Small and coupled (`routing: direct`) repository
+cases are **no-split** controls: `maxWorkers: 1` lets the candidate delegate the
+whole change to one owner, because model arbitrage rather than parallelism is
+the cost lever, but a second worker fails. Synthetic smoke controls keep zero
+workers, matching their request text. Reports show observed routing, worker
+count and controller share alongside quality, time and credits.
 
 This is a representative **single-repository** bank, not a benchmark of all
 software engineering. The large tasks add meaningful runtime, integration,
@@ -245,8 +249,12 @@ Use the standalone `node checks.mjs full` command. Oracle trajectories carry
 explicitly synthetic receipts; real evals require actual runtime tool evidence.
 That command applies only to the smoke fixtures. Real repository trials run
 `node .benchmark/check.mjs full`, which fingerprints the full product tree and
-executes its existing Node tests. Immutable workflow/dependency/benchmark inputs
-are protected separately; editing them cannot be hidden by that exclusion.
+executes its existing Node tests. It prints only the TAP summary and failing
+test blocks (plus stderr on failure): a fixed verbose gate would otherwise
+inflate every remaining controller turn equally for both arms. Its own
+`.benchmark/last-check.json` receipt is harness-owned output, not an agent scope
+violation. Immutable workflow/dependency/benchmark inputs are protected
+separately; editing them cannot be hidden by that exclusion.
 
 `workloom-metrics` records measurements, not a performance-success score.
 Incomplete metrics can coexist with a valid quality result; the paired reporter
@@ -264,6 +272,8 @@ npm.cmd run eval:report -- <experiment-results-directory> 3
 Reports default to the real bank; append `--suite smoke` for historical synthetic
 records. Case IDs, bank/fixture hashes and exact execution inputs keep the suites
 separate. Do not compare real-task timings to the earlier tiny pilot.
+Root-model identity comes from controller-scoped inference usage: Vally's
+trajectory metadata can name a worker's model after delegation.
 The reporter reads Vally `trial-result` JSONL records, pairs by run/case/trial,
 and retains failed/skipped/time-limited outcomes. It checks fixture/bank identity
 and distinct sessions and rejects model/context drift or oracle/mock data.

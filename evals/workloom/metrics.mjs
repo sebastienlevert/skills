@@ -54,6 +54,14 @@ export function normalizeAtif(input, options) {
   });
 }
 
+// Vally metadata can name a worker's model; controller-scoped inference usage is the root identity.
+export function controllerModel(trajectory) {
+  const models = new Set((trajectory?.events ?? []).filter((event) => event.type === 'token_usage' &&
+    event.agentId == null && typeof event.data?.model === 'string' && event.data.model)
+    .map((event) => event.data.model));
+  return models.size === 1 ? [...models][0] : models.size ? 'mixed' : trajectory?.metadata?.model;
+}
+
 export function summarizeTrajectory(trajectory, checks = checkReceipts(trajectory)) {
   if (!Array.isArray(trajectory?.events)) throw new Error('Missing normalized Vally trajectory');
   const events = trajectory.events.map((event) => ({ ...event,
@@ -235,7 +243,8 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) 
       result.passed === true && result.status !== 'error');
     if (!integrityGate) integrity.problems.push('missing-or-failed-integrity-grade');
     const integrityQualified = integrity.passed && integrityGate === true;
-    pair[record.variant] = { quality, integrityQualified, metrics, model: record.trajectory?.metadata?.model,
+    pair[record.variant] = { quality, integrityQualified, metrics,
+      model: record.trajectory ? controllerModel(record.trajectory) : undefined,
       sessionId: record.trajectory?.metadata?.sessionID,
       fixtureHash: record.trajectory?.stimulus?.tags?.fixture_sha,
       bankHash: record.trajectory?.stimulus?.tags?.bank_sha,
