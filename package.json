@@ -13,6 +13,7 @@
   },
   "engines": { "node": ">=22.15.0" },
   "devDependencies": {
+    "@github/copilot-sdk": "1.0.34",
     "@microsoft/vally": "0.21.0",
     "@microsoft/vally-cli": "0.21.0",
     "@playwright/test": "1.64.0",

@@ -5,7 +5,7 @@ import { join, resolve, sep } from 'node:path';
 import { home, loadBank } from './prepare.mjs';
 import { checkReceipts, summarizeTrajectory } from './metrics.mjs';
 import { workspaceFingerprint } from './evidence.mjs';
-import { assessWorkflowIntegrity, loadWorkflowInputs } from './workflow-inputs.mjs';
+import { assessWorkflowIntegrity, loadWorkflowInputs, sha256 } from './workflow-inputs.mjs';
 
 const execute = promisify(execFile);
 const metadata = (name, description, workspace = false) => ({
@@ -162,6 +162,14 @@ export class IntegrityGrader {
     const expected = inputs.arms[binding?.arm]?.binding;
     if (!expected || JSON.stringify(binding) !== JSON.stringify(expected)) {
       return result(this.metadata.name, false, 'Selected workflow binding differs from frozen input');
+    }
+    try {
+      const catalog = await readFile(join(input.trajectory.workDir, '.workloom', 'model-catalog.json'), 'utf8');
+      if (sha256(catalog) !== input.trajectory.metadata?.modelCatalogSha256) {
+        return result(this.metadata.name, false, 'Model catalog differs from executed native input');
+      }
+    } catch {
+      return result(this.metadata.name, false, 'Missing executed native model catalog');
     }
     const evidence = assessWorkflowIntegrity(input.trajectory, item, inputs, binding.arm);
     return result(this.metadata.name, evidence.passed, evidence.passed

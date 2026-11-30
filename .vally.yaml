@@ -13,3 +13,5 @@ metadata:
   benchmark: workloom-v2
   policy: quality-gated-pareto
   paid-trial-budget: 0
+plugins:
+  executor: [evals/workloom/sdk-executor.mjs]

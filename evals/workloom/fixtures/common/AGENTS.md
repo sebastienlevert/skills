@@ -7,6 +7,12 @@ implement, test-plan or swarm. Unavailable/mismatched activation is blocked,
 not a valid arm. In the auto arm, eligible independent medium/large work must
 activate the bound swarm skill and execute bounded native workers. A plan,
 failed task admission or a completion claim is not observed delegation.
+Use the verified models array in .workloom/model-catalog.json for role resolution.
+Do not substitute names from memory or a tool's older example catalog.
+The host runs the controller in Autopilot mode. A waiting message is not completion:
+settle native workers, accept their existing results, integrate owned commits and
+finish the single final check before completing the task. A native worker failure
+blocks the trial; never relaunch it to conceal that failure.
 This is a local evaluation, not a delivery repository: no remote fetch, push,
 PR/comment, account changes, package installs, production calls or new CLI
 sessions. Loopback fixture traffic is permitted.

@@ -97,6 +97,41 @@ would recreate the earlier context/cost confound. Workflow costs include the
 fresh controller, every worker, compaction and retries captured in the same
 trajectory; benchmark setup and grader/judge costs remain separate.
 
+## Native SDK completion and model binding
+
+The opt-in `workloom-copilot-sdk` executor uses the pinned SDK's native
+Autopilot send mode. It does not treat an interactive controller's waiting
+turn as completion, introduce a polling loop, or spawn another coordinator.
+Native background workers must settle before the controller result is returned.
+Failures, cancellation and reported model mismatches abort rather than replay.
+The original deadline and any caller-supplied session credit limits remain in force.
+The session mode is explicitly configured and read back before the first send;
+message metadata alone is not proof. An unexpected controller model switch or
+interactive confirmation blocks setup rather than silently changing the model.
+
+An authorized live preparer obtains `CopilotClient.listModels()`, normalizes it
+with `normalizeModelCatalog`, then supplies `prepare({ modelCatalog })`.
+Preparation stages that catalog as `.workloom/model-catalog.json` and binds its
+digest in every stimulus. The executor compares it with its actual client's
+catalog before model execution and checks each scoped role request before
+native admission. The default offline catalog is deliberately unverified:
+offline commands still run without model requests, while an accidental live
+execution cannot use that placeholder.
+
+Default clients use the SDK-bundled compatible runtime instead of an inherited
+`COPILOT_CLI_PATH` override; an explicitly supplied client factory remains owned
+by its caller. Authentication and credit caps are not granted by this executor.
+Reuse only the approved identity and keep credentials out of fixture files.
+
+Integrity records retain full frozen-source hashes separately from activation
+hashes. SDK `skill.invoked.content` contains the Markdown body with frontmatter
+removed and leading whitespace trimmed, preserving its trailing newline.
+Compare that exact emitted body; never trim observed content to hide changes.
+Worker startup/configuration/completion/failure events are retained alongside
+actual worker usage. A startup receipt is not execution, a cancelled completion
+is not success, and missing usage remains unknown. On execution failure,
+`error.partialTrajectory` retains captured evidence without a passing result.
+
 Use an initial one-pair-per-case screening **only after budget approval**.
 Confirm results with repeated paired runs before an adoption conclusion. The
 reporter defaults to three pairs per case as a readiness floor, not statistical

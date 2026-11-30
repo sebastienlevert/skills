@@ -8,7 +8,8 @@ import { CopilotAdapter } from '@microsoft/vally/trajectory';
 import { normalizeAtif, summarizeTrajectory, compareRecords } from '../evals/workloom/metrics.mjs';
 import { AcceptanceGrader, IntegrityGrader, ProtocolGrader, registerGraders } from '../evals/workloom/graders.mjs';
 import { loadBank, materializeCase, applyReference, prepare, resolveRequest, home, generated } from '../evals/workloom/prepare.mjs';
-import { assessWorkflowIntegrity, loadWorkflowInputs } from '../evals/workloom/workflow-inputs.mjs';
+import { assessWorkflowIntegrity, loadWorkflowInputs, sha256,
+  skillActivationContent } from '../evals/workloom/workflow-inputs.mjs';
 
 const workflowInputs = await loadWorkflowInputs(home);
 async function fixtureDirectory(prefix) {
@@ -20,8 +21,9 @@ const activation = (arm, role = 'implement', root = '.') => ({
   type: 'skill_activation', timestamp: time(),
   data: { name: workflowInputs.arms[arm].skills[role].name,
     path: `${root}/${workflowInputs.arms[arm].skills[role].name}/SKILL.md`,
-    content: workflowInputs.arms[arm].skills[role].content },
+    content: workflowInputs.arms[arm].skills[role].activationContent },
 });
+const executionTags = { execution_protocol: 'workloom-autopilot-v1', model_catalog_sha: 'c'.repeat(64) };
 
 const time = (ms = 0) => new Date(Date.UTC(2026, 0, 1) + ms).toISOString();
 const usage = (input, output, amount, agentId) => ({
@@ -32,10 +34,11 @@ const usage = (input, output, amount, agentId) => ({
 });
 const trajectory = (events, duration = 100, sessionID = 'synthetic-session') => ({
   id: sessionID, stimulus: { name: 'case', prompt: 'synthetic unit fixture',
-    tags: { fixture_sha: 'a'.repeat(64), bank_sha: 'b'.repeat(64) } },
+    tags: { ...executionTags, fixture_sha: 'a'.repeat(64), bank_sha: 'b'.repeat(64) } },
   events, metrics: computeMetrics(events), output: 'synthetic unit output', diff: '',
   workDir: '.', metadata: { model: 'test-model', skillsLoaded: [], executor: 'copilot-sdk',
-    sessionID, startedAt: time(), completedAt: time(duration) },
+    sessionID, startedAt: time(), completedAt: time(duration),
+    executionProtocol: 'workloom-autopilot-v1', modelCatalogSha256: executionTags.model_catalog_sha },
 });
 
 test('Vally accounting includes controller/worker usage once and keeps cache subsets separate', () => {
@@ -262,7 +265,7 @@ test('source snapshot drift fails closed before generation', async () => {
 test('pinned SDK adapter activation content is required, not catalog metadata, declarations or ATIF labels', async () => {
   const item = (await loadBank()).cases.find((entry) => entry.id === 'small-cli-options');
   const data = trajectory([]);
-  data.stimulus.tags = { request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
+  data.stimulus.tags = { ...executionTags, request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
   const adapter = new CopilotAdapter();
   const invoked = activation('direct');
   adapter.on({ type: 'session.skills_loaded', timestamp: time(),
@@ -294,7 +297,7 @@ test('candidate independent work requires actual successful native delegation; d
   const bank = await loadBank();
   const item = bank.cases.find((entry) => entry.id === 'medium-cli-preview');
   const data = trajectory([activation('auto'), activation('auto', 'swarm')]);
-  data.stimulus.tags = { request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
+  data.stimulus.tags = { ...executionTags, request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
   const assess = () => assessWorkflowIntegrity(data, item, workflowInputs, 'auto');
   assert.equal(assess().passed, false);
   const adapter = new CopilotAdapter();
@@ -307,6 +310,17 @@ test('candidate independent work requires actual successful native delegation; d
   adapter.on({ type: 'assistant.message', agentId: 'worker-1', timestamp: time(5),
     data: { content: 'Executed scoped work.' } });
   data.events.push(adapter.events.at(-1));
+  assert.equal(assess().passed, false);
+  data.metadata.workerRequests = { 'worker-1': { role: 'implementation',
+    model: 'test-model', reasoning_effort: 'high' } };
+  data.events.push(
+    { type: 'system', agentId: 'worker-1',
+      data: { eventType: 'subagent_started', details: { model: 'test-model' } } },
+    { type: 'system', agentId: 'worker-1',
+      data: { eventType: 'subagent_configured', details: { model: 'test-model', reasoningEffort: 'high' } } },
+    { type: 'system', agentId: 'worker-1',
+      data: { eventType: 'subagent_completed', details: { model: 'test-model' } } },
+    usage(200, 20, 2e8, 'worker-1'));
   assert.equal(assess().passed, true);
   data.events.find((event) => event.type === 'tool_result').data.success = false;
   assert.equal(assess().passed, false);
@@ -342,13 +356,17 @@ test('integrity grader verifies the selected arm binding independently of passin
     await mkdir(join(root, '.workloom'));
     const data = trajectory([activation('direct', 'implement', root)]);
     data.workDir = root;
-    data.stimulus.tags = { request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
+    data.stimulus.tags = { ...executionTags, request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
     const grader = new IntegrityGrader();
     const input = { config: { case: item.id }, trajectory: data };
     assert.equal((await grader.grade(input)).passed, false);
     await writeFile(join(root, '.workloom', 'workflow.json'), 'null');
     assert.equal((await grader.grade(input)).passed, false);
     await writeFile(join(root, '.workloom', 'workflow.json'), JSON.stringify(workflowInputs.arms.direct.binding));
+    const catalog = JSON.stringify({ version: 1, source: 'native-sdk', models: [] });
+    await writeFile(join(root, '.workloom', 'model-catalog.json'), catalog);
+    data.metadata.modelCatalogSha256 = sha256(catalog);
+    data.stimulus.tags.model_catalog_sha = sha256(catalog);
     assert.equal((await grader.grade(input)).passed, true);
     await writeFile(join(root, '.workloom', 'workflow.json'), JSON.stringify(workflowInputs.arms.auto.binding));
     assert.equal((await grader.grade(input)).passed, false);
@@ -357,6 +375,20 @@ test('integrity grader verifies the selected arm binding independently of passin
   }
 });
 
+test('native skill bodies omit frontmatter without weakening exact content and source binding', () => {
+  const full = '---\nname: captured-shape\ndescription: fixture\n---\n\n# Native body\n';
+  assert.equal(skillActivationContent(full), '# Native body\n');
+  assert.throws(() => skillActivationContent('# Missing frontmatter\n'), /frontmatter/);
+  const item = { version: 2, routing: 'direct', units: 1 };
+  const skill = workflowInputs.arms.direct.skills.implement;
+  const data = trajectory([activation('direct')]);
+  data.stimulus.tags = { ...executionTags, request_version: '2', workflow_set_sha: workflowInputs.workflowSetSha256 };
+  assert.equal(assessWorkflowIntegrity(data, item, workflowInputs, 'direct').passed, true);
+  data.events[0].data.content = skill.content;
+  assert.equal(assessWorkflowIntegrity(data, item, workflowInputs, 'direct').passed, false);
+  data.events[0].data.content = skill.activationContent.trimEnd();
+  assert.equal(assessWorkflowIntegrity(data, item, workflowInputs, 'direct').passed, false);
+});
 test('protocol rejects small-task swarms, out-of-scope paths and unsafe completion', async () => {
   const root = await fixtureDirectory('protocol-');
   const item = (await loadBank()).cases.find((entry) => entry.id === 'small-cli-options');

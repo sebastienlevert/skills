@@ -1,7 +1,7 @@
 {
   "version": 2,
   "requestVersion": 2,
-  "transformationVersion": 1,
+  "transformationVersion": 2,
   "baseline": {
     "repository": "sebastienlevert/skills",
     "revision": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",

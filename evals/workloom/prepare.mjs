@@ -124,12 +124,16 @@ async function referencePatch(item, workspace) {
   return sections.join('');
 }
 
-export async function prepare() {
+export async function prepare({ modelCatalog } = {}) {
   const bank = await loadBank();
   const bankHash = createHash('sha256').update(
     (await readFile(join(home, 'bank.json'), 'utf8')).replace(/\r\n/g, '\n')).digest('hex');
   const workflows = await loadWorkflowInputs(home);
   const snapshots = workflows.manifest;
+  const catalogText = `${JSON.stringify({ version: 1,
+    source: modelCatalog ? 'native-sdk' : 'offline', models: modelCatalog ?? [] }, null, 2)}\n`;
+  await mkdir(generated, { recursive: true });
+  await writeFile(join(generated, 'model-catalog.json'), catalogText);
   await mkdir(join(generated, 'patches'), { recursive: true });
   await mkdir(join(generated, 'trajectories'), { recursive: true });
   for (const [arm, value] of Object.entries(workflows.arms)) {
@@ -149,6 +153,7 @@ export async function prepare() {
   const armFiles = (arm) => [
     { src: `../profiles/${arm === 'direct' ? 'direct' : 'auto'}.json`, dest: '.workloom/swarm.json' },
     { src: `workflow-bindings/${arm}.json`, dest: '.workloom/workflow.json' },
+    { src: 'model-catalog.json', dest: '.workloom/model-catalog.json' },
   ];
   const stimuli = [];
   for (const item of bank.cases) {
@@ -180,6 +185,8 @@ export async function prepare() {
     stimuli.push({
       name: item.id,
       prompt: 'First read .workloom/workflow.json and activate its exact entrySkill using the skill tool. ' +
+        'Read the host-verified models array in .workloom/model-catalog.json; use it for worker ' +
+        'model resolution instead of remembered or advertised model names. ' +
         'Use only that binding’s namespaced workflow skills, never ambient implement/test-plan/swarm. ' +
         'Implement the complete versioned request in REQUEST.md. This is an isolated benchmark workspace, ' +
         'not production delivery. Follow AGENTS.md and verify the real experience. ' +
@@ -201,7 +208,9 @@ export async function prepare() {
       golden_trajectory: { path: `trajectories/${item.id}.json` },
       tags: { size: item.size, family: item.family, routing: item.routing,
         fixture_sha: await treeHash(workspace), bank_sha: bankHash,
-        request_version: String(bank.version), workflow_set_sha: workflows.workflowSetSha256 },
+        request_version: String(bank.version), workflow_set_sha: workflows.workflowSetSha256,
+        model_catalog_sha: createHash('sha256').update(catalogText).digest('hex'),
+        execution_protocol: 'workloom-autopilot-v1' },
       artifacts: { include: ['src/', 'checks/', '.check-evidence/', 'request.json', 'REQUEST.md',
         'cli.mjs', 'index.html', 'app.mjs'] },
     });
@@ -210,7 +219,7 @@ export async function prepare() {
     name: 'workloom-task-bank-v2', version: '2', type: 'capability',
     scoring: { threshold: 1 },
     defaults: { runs: 1, timeout: '20m', model: 'gpt-6.2-sol', reasoning_effort: 'high',
-      executor: 'copilot-sdk', backend: 'local' },
+      executor: 'workloom-copilot-sdk', backend: 'local' },
     agent_environment: {
       skills: skillPaths('direct'), files: armFiles('direct'),
       env: { COPILOT_HOME_SETTINGS_JSON: '{}' },
