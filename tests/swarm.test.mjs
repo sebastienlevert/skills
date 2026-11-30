@@ -6,8 +6,8 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, mergeConfig, resolveModels } from '../skills/swarm/scripts/config.mjs';
-import { bindTask, claimTask, dispatchReady, initLedger, integrateTask, prepareTask, reconcileIntegration,
-  releaseReservation, returnTask, revisePlan, routePlan, statusOf, updateLedger, validatePlan } from '../skills/swarm/scripts/swarm.mjs';
+import { bindTask, briefTask, claimTask, dispatchReady, initLedger, integrateTask, prepareTask, reconcileIntegration,
+  releaseReservation, returnTask, revisePlan, routePlan, settleTasks, statusOf, updateLedger, validatePlan } from '../skills/swarm/scripts/swarm.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), '../skills/swarm/scripts/swarm.mjs');
 const catalog = [
@@ -89,17 +89,93 @@ test('dependency cycles, unknown dependencies and overlapping edit regions fail 
   assert.throws(() => validatePlan(plan([task('a', { role: 'review' })])), /Invalid/);
 });
 
-test('automatic routing requires independent outcomes and enough concurrency and lifetime budget', () => {
+test('cost-first routing delegates serial or capacity-limited work to one owner and splits only parallel width', () => {
   const plan = { root: 'fixture', tasks: [task('a'), task('b'), task('c', { dependsOn: ['a', 'b'] })] };
-  assert.equal(routePlan(plan).mode, 'swarm');
+  assert.equal(routePlan(plan).mode, 'split');
   assert.equal(routePlan(plan).maxParallelTasks, 2);
   assert.equal(routePlan(plan).coordinator, 'current-session');
-  assert.equal(routePlan({ ...plan, tasks: [task('a'), task('b', { dependsOn: ['a'] })] }).mode, 'direct');
+  assert.equal(routePlan({ ...plan, tasks: [task('a'), task('b', { dependsOn: ['a'] })] }).mode, 'delegate');
   assert.equal(routePlan(plan, { enabled: 'off' }).mode, 'direct');
-  assert.equal(routePlan(plan, { maxConcurrency: 1 }).mode, 'direct');
-  assert.equal(routePlan(plan, { maxTotalAgents: 2 }).mode, 'direct');
+  assert.equal(routePlan(plan, { maxConcurrency: 1 }).mode, 'delegate');
+  assert.equal(routePlan(plan, { maxTotalAgents: 2 }).mode, 'delegate');
   assert.equal(routePlan({ ...plan, tasks: [task('a', { role: 'research', writePaths: [] }),
-    task('b', { role: 'research', writePaths: [] })] }).mode, 'swarm');
+    task('b', { role: 'research', writePaths: [] })] }).mode, 'split');
+});
+
+test('one-owner brief resolves the live worker model and a compact in-place contract without a ledger', (t) => {
+  const value = fixture(t);
+  const brief = { id: 'whole-change', checkout: value.root, outcome: 'Implement REQUEST.md completely.',
+    acceptance: ['Existing CLI defaults stay unchanged'], constraints: ['Preserve stored data'],
+    checks: ['node --test tests/focused.test.mjs'], protected: ['.benchmark/'] };
+  const result = briefTask(brief, mergeConfig(), catalog);
+  assert.equal(result.route, 'delegate');
+  assert.deepEqual(result.request, { model: 'gpt-6.1-luna', reasoning_effort: 'high' });
+  assert.equal(result.costArbitrage, true);
+  assert.match(result.prompt, /^Scoped native worker: whole-change \(implementation\)\./);
+  assert.match(result.prompt, /Work there in place/);
+  assert.match(result.prompt, /Do not commit, push/);
+  assert.match(result.prompt, /never the full suite/);
+  assert.match(result.prompt, /at most 150 words/);
+  assert.ok(result.prompt.length < 1500);
+  const review = briefTask({ ...brief, role: 'review' }, mergeConfig(), catalog);
+  assert.match(review.prompt, /Do not modify files/);
+  assert.equal(briefTask(brief, mergeConfig({ roles: { implementation: { model: 'inherit' } } }), catalog)
+    .costArbitrage, false);
+  for (const invalid of [{ ...brief, role: 'coordinator' }, { ...brief, checkout: 'relative' },
+    { ...brief, protected: ['../escape'] }, { ...brief, extra: true }, { ...brief, id: 'Bad Id' }]) {
+    assert.throws(() => briefTask(invalid, mergeConfig(), catalog), /Invalid|brief/);
+  }
+  assert.throws(() => briefTask(brief, mergeConfig({ enabled: 'off' }), catalog), /disabled/);
+  assert.equal(statusOf(value.state).active, 0);
+  const run = spawnSync(process.execPath, [script, 'brief', join(value.directory, 'brief.json'),
+    '--catalog', join(value.directory, 'catalog.json')], { encoding: 'utf8' });
+  assert.equal(run.status, 1);
+  writeFileSync(join(value.directory, 'brief.json'), JSON.stringify(brief));
+  writeFileSync(join(value.directory, 'catalog.json'), JSON.stringify(catalog.map((entry) => entry.id)));
+  const cli = spawnSync(process.execPath, [script, 'brief', join(value.directory, 'brief.json'),
+    '--catalog', join(value.directory, 'catalog.json')], { encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stdout);
+  assert.equal(JSON.parse(cli.stdout).request.model, 'gpt-6.1-luna');
+});
+
+test('one batched settle binds, returns and serially integrates parallel writers, then closes', (t) => {
+  const value = fixture(t);
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+  const dispatched = run('dispatch', value.file, '--revision', '0');
+  assert.equal(dispatched.status, 0, dispatched.stdout);
+  const state = JSON.parse(readFileSync(value.file, 'utf8'));
+  const receipts = state.tasks.map((job) => {
+    writeFileSync(join(job.worktree.path, `${job.id}.txt`), `${job.id} implemented\n`);
+    return { taskId: job.id, agentId: `native-${job.id}`, source: 'Synthetic sync task result',
+      status: 'completed', commit: value.commit(job.worktree.path), summary: `${job.id} done`,
+      model: 'gpt-6.1-luna' };
+  });
+  const file = join(value.directory, 'receipts.json');
+  writeFileSync(file, JSON.stringify(receipts));
+  const settled = run('settle', value.file, '--revision', String(state.revision), '--receipts', file, '--close');
+  assert.equal(settled.status, 0, settled.stdout);
+  const result = JSON.parse(settled.stdout);
+  assert.equal(result.status, 'settled');
+  assert.equal(result.closed, true);
+  assert.deepEqual(result.settled.map((entry) => entry.status), ['integrated', 'integrated']);
+  assert.equal(readFileSync(join(value.root, 'a.txt'), 'utf8').trim(), 'a implemented');
+  assert.equal(readFileSync(join(value.root, 'b.txt'), 'utf8').trim(), 'b implemented');
+  assert.ok(run('status', value.file).stdout.length < 800);
+});
+
+test('settle stops at the first unowned change without integrating later receipts', (t) => {
+  const value = fixture(t);
+  const dispatched = updateLedger(value.file, 0, (state, checkpoint) => dispatchReady(state, checkpoint));
+  const state = JSON.parse(readFileSync(value.file, 'utf8'));
+  const [a, b] = state.tasks;
+  writeFileSync(join(a.worktree.path, 'b.txt'), 'Unowned change\n');
+  writeFileSync(join(b.worktree.path, 'b.txt'), 'Owned change\n');
+  const receipts = [a, b].map((job) => ({ taskId: job.id, agentId: `native-${job.id}`,
+    source: 'Synthetic', status: 'completed', commit: value.commit(job.worktree.path), summary: 'done' }));
+  assert.throws(() => updateLedger(value.file, dispatched.revision,
+    (current, checkpoint) => settleTasks(current, receipts, checkpoint)), /exceeds/);
+  assert.equal(readFileSync(join(value.root, 'b.txt'), 'utf8'), 'b baseline\n');
+  assert.equal(JSON.parse(readFileSync(value.file, 'utf8')).revision, dispatched.revision);
 });
 
 test('slots are reserved before launch and dependencies wait for accepted integration', (t) => {

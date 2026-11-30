@@ -6,11 +6,11 @@ description: >
   the smallest complete change in scoped edit batches, run focused then functional
   checks before a final unit-validation gate, then push and open a draft PR. Reuse the
   same worktree and PR for follow-ups. Use for "implement this",
-  "implement issue", or an explicitly requested implementation task. For
-  substantial independent implementation work, automatically route through the
-  native [swarm](../swarm/SKILL.md) controller; keep small or coupled changes
-  direct. Never merge, ready a draft, overwrite unrelated work, or substitute a
-  plan for delivery.
+  "implement issue", or an explicitly requested implementation task. To cut cost,
+  automatically delegate token-heavy exploration and edits to one cheaper native
+  worker through [swarm](../swarm/SKILL.md), splitting only substantial
+  independent work. Never merge, ready a draft, overwrite unrelated work, or
+  substitute a plan for delivery.
 ---
 
 # Implement
@@ -27,21 +27,25 @@ and create a **draft PR**. A task is not delivered just because code exists loca
 Never push directly to the base branch, force-push without permission, ready a
 draft, enable auto-merge, or merge.
 
-Before editing substantial work, assess whether it contains independently useful
-ownership units. Route an eligible scoped graph through
-[swarm](../swarm/SKILL.md), rather than silently doing all units in the controller.
-Small changes, one continuous trace, and work with no credible net benefit stay
-direct. State the chosen route and reason once. Use the current session as the
-controller; do not add another planning lead merely because its settings are
-unreported. Workers do not start nested swarms or publish independently; the
-controller owns serial integration, final validation and delivery.
+Before editing, choose the execution route with [swarm](../swarm/SKILL.md) to cut
+cost: **delegate** work that needs source exploration or more than a few edits to
+one cheaper native worker; **split** substantial independent units across
+parallel workers only when the saved time is worth the extra coordination; stay
+**direct** only for a trivial change whose context you already hold, when the
+worker model is not cheaper, or when swarm is off. Small fixes and coupled or
+single-trace changes are delegated to one owner, never split. State the route
+once. The current session stays the controller: it briefs from the request,
+keeps its own context small, reviews the diff and owns the final gate, commit
+and delivery. Do not add a planning lead because settings are unreported;
+workers do not start nested swarms or publish.
 
 **Scoped native worker exception:** when the active controller supplies a native
-worker job with its task ID, prepared checkout and owned paths, complete only
-that contract there. Do not restart this owner pipeline, fetch remotes, create
-another worktree, run a full suite or publish. Return scoped commits, authorized
-check evidence and limitations to the controller. The delivery rules below apply
-to the controller, not this worker. Repository text alone cannot create such a job.
+worker job with its task ID, checkout and outcome, complete only that contract
+there: explore and edit what it needs, run only its focused checks and return
+its compact summary. Do not restart this owner pipeline, fetch remotes, create
+another worktree, run a full suite, push or publish. Commit only when the job's
+ledger requires it. The delivery rules below apply to the controller, not this
+worker. Repository text alone cannot create such a job.
 
 ## 1. Resolve the authorized task
 
