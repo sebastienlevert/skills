@@ -180,7 +180,10 @@ message metadata alone is not proof. An unexpected controller model switch or
 interactive confirmation blocks setup rather than silently changing the model.
 
 An authorized live preparer obtains `CopilotClient.listModels()`, normalizes it
-with `normalizeModelCatalog`, then supplies `prepare({ modelCatalog })`.
+with `normalizeModelCatalog`, then calls `prepareRepositories({ modelCatalog })`
+from `repositories.mjs`. The older `prepare({ modelCatalog })` entry point in
+`prepare.mjs` deliberately remains the synthetic smoke bank for compatibility;
+it must not be used as representative performance evidence.
 Preparation stages that catalog as `.workloom/model-catalog.json` and binds its
 digest in every stimulus. The executor compares it with its actual client's
 catalog before model execution and checks each scoped role request before

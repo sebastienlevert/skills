@@ -1,6 +1,6 @@
 paths:
   skills: []
-  evals: [evals/workloom/.generated]
+  evals: [evals/workloom/.generated/repository]
   results: vally-results
 suites:
   small:
