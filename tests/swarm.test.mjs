@@ -57,6 +57,9 @@ test('Sol/high lead and Luna/high workers resolve from catalog versions, not gue
   assert.equal(models.implementation.execution, 'requested_not_yet_reported');
   const numeric = resolveModels({}, [...catalog, { id: 'gpt-6.10-sol', efforts: ['high'] }]);
   assert.equal(numeric.coordinator.request.model, 'gpt-6.10-sol');
+  assert.equal(resolveModels({}, { version: 1, source: 'native-sdk', models: catalog })
+    .implementation.request.model, 'gpt-6.1-luna');
+  assert.throws(() => resolveModels({}, { version: 1, source: 'offline', models: catalog }), /live host/);
   assert.throws(() => resolveModels({ roles: { implementation: { model: 'gpt-6.2-luna' } } }, catalog), /unavailable/);
   assert.throws(() => resolveModels({ roles: { implementation: { effort: 'max' } } }, catalog), /unsupported/);
 });

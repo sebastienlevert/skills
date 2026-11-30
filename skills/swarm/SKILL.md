@@ -83,7 +83,8 @@ owner is the safe form of delegation.
    ```
 
    The catalog lists the host's current models: the model IDs the native task
-   tool offers, or a host-verified catalog file. Pass the returned `request`
+   tool offers, or a host-verified catalog file (an array, or an object whose
+   `models` array came from the native SDK). Pass the returned `request`
    model/effort and `prompt` unchanged to **one synchronous** native task.
 3. The worker explores and edits the checkout in place, runs only its focused
    checks, and does not commit, push, publish or start agents. The controller is
