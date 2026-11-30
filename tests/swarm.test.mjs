@@ -118,13 +118,24 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /Work there in place/);
   assert.match(result.prompt, /Do not commit, push/);
   assert.match(result.prompt, /never the full suite/);
-  assert.match(result.prompt, /each acceptance criterion with the test or command/);
-  assert.match(result.prompt, /review git diff once as a strict reviewer/);
-  assert.match(result.prompt, /parallel tool calls in one response[\s\S]*browser checks once after edits settle/);
+  assert.match(result.prompt, /every requirement of the authoritative request with the test or command/);
+  assert.match(result.prompt, /ones enforced by other components \(validators, catalogs/);
+  assert.match(result.prompt, /review your complete diff against every requirement as a strict reviewer/);
+  assert.match(result.prompt, /parallel tool calls[\s\S]*browser checks after edits settle/);
   assert.match(result.prompt, /nothing under protected paths[\s\S]*binding: never work around them/);
   assert.doesNotMatch(result.prompt, /Repair pass/);
-  assert.match(result.controller, /do not poll[\s\S]*--repair[\s\S]*Do not read source or edit/);
-  assert.ok(result.prompt.length < 2000);
+  assert.match(result.controller, /do not poll[\s\S]*--verify[\s\S]*--repair[\s\S]*Do not read source or edit/);
+  assert.ok(result.prompt.length < 2400);
+  const verify = briefTask(brief, mergeConfig(), catalog, { verify: true });
+  assert.equal(verify.role, 'review');
+  assert.equal(verify.taskId, 'whole-change-verify');
+  assert.match(verify.prompt, /^Scoped native worker: whole-change-verify \(review\)\./);
+  assert.match(verify.prompt, /Read-only verification[\s\S]*Do not modify files[\s\S]*every requirement/);
+  assert.match(verify.prompt, /exactly "No findings"/);
+  assert.doesNotMatch(verify.prompt, /You own this whole change/);
+  assert.match(verify.controller, /--repair/);
+  assert.throws(() => briefTask(brief, mergeConfig(), catalog, { verify: true, repair: 'x' }), /--verify/);
+  assert.throws(() => briefTask({ ...brief, role: 'research' }, mergeConfig(), catalog, { verify: true }), /--verify/);
   const repair = briefTask(brief, mergeConfig(), catalog,
     { repair: Array.from({ length: 50 }, (_, index) => `finding ${index + 1}`).join('\r\n') });
   assert.equal(repair.repair, true);
@@ -162,6 +173,10 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   { encoding: 'utf8' });
   assert.equal(repairCli.status, 0, repairCli.stdout);
   assert.match(JSON.parse(repairCli.stdout).prompt, /Findings:\ngate: hard-linked target accepted/);
+  const verifyCli = spawnSync(process.execPath, [script, 'brief', join(value.directory, 'brief.json'),
+    '--catalog', join(value.directory, 'catalog.json'), '--verify'], { encoding: 'utf8' });
+  assert.equal(verifyCli.status, 0, verifyCli.stdout);
+  assert.equal(JSON.parse(verifyCli.stdout).role, 'review');
 });
 
 test('one batched settle binds, returns and serially integrates parallel writers, then closes', (t) => {
