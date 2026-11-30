@@ -2,7 +2,7 @@
   "name": "skills",
   "metadata": {
     "description": "Workloom skills marketplace for coding agent workflows",
-    "version": "3.0.0"
+    "version": "3.1.0"
   },
   "owner": {
     "name": "Sebastien Levert",
@@ -13,7 +13,7 @@
       "name": "workloom",
       "source": "./",
       "description": "Skills for evidence-backed planning, implementation, review, writing, and personal productivity.",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "author": {
         "name": "Sebastien Levert",
         "email": "sebastienlevert@users.noreply.github.com"

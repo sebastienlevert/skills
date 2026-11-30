@@ -1,9 +1,12 @@
 # HTML authoring contract
 
 The canonical [paper.html](../assets/paper.html) is an offline authoring atlas:
-all 83 declared patterns, twelve visual themes, native light/dark appearance,
-left navigation, progress, print, exact code copy, responsive SVG cameras and
-progressive reader personas. Components are optional inspiration, not a
+all 85 declared patterns, twelve author-selected visual themes, light/dark
+appearance, left navigation, progress, print, exact code copy, responsive SVG
+cameras and native subsection anchors. [Product story](../assets/product-story.html)
+is a second layout derived from that same atlas, not a replacement. It adds
+selective gradient headings, responsibility cards and interactive concept panels.
+Components are optional inspiration, not a
 requirement to fill every specimen.
 
 The seven files in `templates/` are self-contained HTML drafts generated from
@@ -15,8 +18,9 @@ sections. Author actual content and add useful optional depth.
 ## Structure and editable slots
 
 The embedded `paper-template-contract` is the machine-readable reference.
-There are nine metadata/footer fields, five heading/body pairs, and
-`TERMINOLOGY_HTML`. Text fields are escaped; HTML fields are explicitly authored
+There are eight metadata fields, five heading/body pairs, `TERMINOLOGY_HTML`,
+optional inline `HERO_TITLE_HTML`, and deprecated `FOOTER_HTML`.
+Text fields are escaped; HTML fields are explicitly authored
 markup. Optional JSON input to `paper.py init --content` maps those exact keys:
 
 ```json
@@ -45,6 +49,16 @@ add empty aliases to bypass required content.
 Keep at most five direct main sections/h2 headings, use h3/h4 for depth, and
 place `#terminology` inside the main paper. Definitions use meaningful dt/dd
 pairs, not titles or empty placeholders.
+Every h2/h3/h4 has a stable source-level ID and permalink, even without
+JavaScript. Legacy details/summary inputs become native sections; duplicate
+summary/heading titles collapse to one while preserving both anchor IDs.
+Legacy `FOOTER_HTML` content moves to an ordinary Additional context subsection
+in the fifth group. The renderer never silently discards its facts or links.
+
+Use `--template enriched` (default) or `--template product-story` for any of the
+seven paper types. Optional `HERO_TITLE_HTML` accepts safe inline formatting,
+for example `A <span class="gradient-text">bounded direction</span>`; `TITLE`
+remains plain escaped metadata. Neither layout changes the semantic coverage.
 
 ## Copy components, not sample claims
 
@@ -58,7 +72,11 @@ code/data properly escaped and all examples honestly labelled.
 | Technical | Six diagram layouts, complete build-map/inventory, sequence/dependency views, architecture legend, contracts, file trees, YAML/JSON/JavaScript/CLI code, diffs, tabs, request/response and JSON inspectors. |
 | Data | Filtering/sorting/column chooser, matrices, metrics, bar/histogram/time-series charts, heatmap, funnel, scorecards and ownership tables. |
 | Planning | Horizontal phase roadmap (vertical on phones), calendar/Gantt, milestones, dependencies, scope cards, risk map, kanban, priorities and synthetic what-if/readiness controls. |
-| Interaction | Animated artifact lifecycle, stepper, accessible tabs, option cards, reader depth, keyboard help, empty/error/status feedback and reset behavior. |
+| Interaction | Animated artifact lifecycle, stepper, accessible tabs, option cards, interactive product concepts, keyboard help, empty/error/status feedback and reset behavior. |
+
+Legacy footer/persona/disclosure specimens remain author-only inspiration.
+They are not the finished paper defaults. Remove the entire optional catalog,
+including its palette preview controls, from delivered papers.
 
 Diagrams fit the full world first, including on phones; provide expanded viewing,
 fit/reset, keyboard, pinch and pan rather than min-width clipping. Short labels
@@ -72,35 +90,58 @@ Keep playback, stage selection and scenario changes browser-local and synthetic.
 Never imply their controls start a service, upload files, grade real output,
 approve gates or change a schedule.
 
-## Theme and reader defaults
+## Theme, layout and reader defaults
 
 Set `paper-default-palette` to Azure, Forest, Plum, Ember, Slate, Rose, Ocean,
 Indigo, Olive, Terracotta, Graphite or Sand (lowercase IDs). `paper.py init`
-accepts `--palette`. Readers may override the palette and light/dark appearance;
-**Use default** clears their local override.
+accepts `--palette`. Only the author catalog has palette preview/default/export
+controls. Finished readers can switch light/dark appearance, not palette or
+persona. They keep print/PDF, progress, back-to-top and mobile Contents.
 
 The atlas's author configuration exports the configured, self-contained source.
 Export normalizes injected controls/cameras so reopening does not duplicate them.
 Do not export a reader's expanded temporary state as an author requirement.
-Themes change color, offline system-font stacks, spacing, reading measure,
+Themes change color, offline system-font stacks, spacing,
 header/metadata placement and card/table density through CSS. They do not change
 HTML structure, content, controls or reading order. The left navigation stays
-left; desktop metadata rails become ordinary stacked headers on phones.
+left. Every treatment uses a 1,040px maximum reading column and a 1,560px shared
+document/topbar container, with a 210px left rail and 36px gap. Desktop side
+padding is 32px, 901–1100px uses 24px, and phones use 20px. Heading/body/table
+edges remain left-aligned. Desktop metadata rails become stacked headers on phones.
 Code and SVG labels keep their stable technical fonts. Print keeps a readable
 single-column layout with the chosen typography.
 
 The [theme preset data](theme-presets.json) defines these treatments:
 editorial Forest/Rose, studio Plum, briefing Ember/Slate/Graphite, technical
-Indigo, wide Ocean, and book/field-guide Olive/Terracotta/Sand. Azure retains the
+Indigo, spacious Ocean, and book/field-guide Olive/Terracotta/Sand. Azure retains the
 balanced default. These are style choices, not mandatory paper-type assignments.
 Keep source defaults, reduced motion, mobile fit and safe storage fallback.
 
-Retain `paper-default-reader=overview` and `#paper-reader-persona`. Level 1 details
-open for Product/delivery; level 2 for Technical/evidence. Per-section controls
-can override either. Deep links reveal ancestor details. Terms and decisive
-qualifications remain in the overview; advanced code/inventories may collapse.
-Use `data-paper-critical="true"` on material caveats for a deterministic
-collapsed-caveat check.
+Use ordinary visible native subsections, not reader-level attributes or
+collapsible sections. Keep the primary navigation to the five main groups;
+subsections have their own permanent source anchors. Detailed inventories,
+code and evidence remain available without selecting a persona or running JS.
+Only genuine exhaustive reference material may use `data-paper-reference="true"`
+to stay outside the core-word budget. This is visible content, not a hidden
+argument or an exemption from author review.
+
+When adapting an existing paper, preserve exact wording, tables, evidence
+qualifications, references, authorship, revision dates and old deep links.
+Use existing source IDs or invisible aliases rather than breaking shared links.
+Do not add footer content or a cloud-preview troubleshooting paragraph.
+
+## Browser and saved-copy behavior
+
+The shared runtime rebuilds generated heading links, code wrappers, diagram
+controls and artifact stages idempotently. It clears stale dialog content and
+mobile Gantt controls before rebuilding saved HTML. Configured export preserves
+source-level anchors and resets only transient interaction state.
+
+Fragment clicks in sandboxed `about:srcdoc` stay inside the paper rather than
+resolving against the preview host. ResizeObserver callbacks coalesce geometry
+writes onto animation frames; disposing a diagram also cancels pending frames.
+Never suppress browser resize warnings. Verify actual `window.error` events
+in addition to Playwright page exceptions and console output.
 
 ## Regeneration and validation
 
@@ -112,7 +153,9 @@ python "<skill-base>\scripts\paper.py" templates
 ```
 
 When intentionally changing theme presets, build their CSS/embedded contract
-with `themes`, then regenerate the seven starters. `templates` replaces only
-those named generated files. Normal paper creation never rebuilds the atlas.
+with `themes`, then regenerate the seven starters and derived Product story
+atlas. `reading.css` and `product-story.css` are embedded by the same generator;
+all resulting HTML remains self-contained. `templates` replaces only those
+named generated files. Normal paper creation never rebuilds the atlas.
 Final papers still need the [integrated light review](review.md), not just a
 successful generation or a format check.

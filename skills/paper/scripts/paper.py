@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import sys
+import unicodedata
 from urllib.parse import unquote, urlsplit
 
 BASE = Path(__file__).resolve().parents[1]
@@ -18,6 +19,7 @@ BLOCKED = {"base", "embed", "foreignobject", "iframe", "img", "image", "link", "
 CSS_ATTRIBUTES = {"style", "fill", "stroke", "filter", "mask", "clip-path", "marker-start", "marker-mid", "marker-end", "cursor", "color-profile"}
 PLACEHOLDER = re.compile(r"\{\{[A-Z][A-Z_0-9]*\}\}|\[Author:[^\]]*\]")
 PALETTES = ("azure", "forest", "plum", "ember", "slate", "rose", "ocean", "indigo", "olive", "terracotta", "graphite", "sand")
+LAYOUTS = {"enriched": "paper.html", "product-story": "product-story.html"}
 
 
 @dataclass
@@ -107,11 +109,120 @@ def json_script(source, identifier):
     return json.loads("".join(node.text))
 
 
+def replace_node(source, identifier, content):
+    node = Document(source).by_id(identifier)
+    if not node:
+        raise ValueError(f"Missing template component: {identifier}")
+    return source[:node.start] + content + source[node.end:]
+
+
+def native_sections(source):
+    """Keep authored content/IDs while replacing legacy disclosure markup."""
+    document = Document(source)
+    for node in sorted((node for node in document.nodes if "heading-anchor" in (node.attrs.get("class") or "").split()),
+                       key=lambda node: node.start, reverse=True):
+        source = source[:node.start] + source[node.end:]
+    document = Document(source)
+    main = document.by_id("paper")
+    if not main:
+        raise ValueError("Declare main#paper before normalizing subsections.")
+    used = {node.attrs["id"] for node in document.nodes if node.attrs.get("id")}
+    patches = []
+
+    def unique(value):
+        candidate, index = value, 2
+        while candidate in used:
+            candidate = f"{value}-{index}"
+            index += 1
+        used.add(candidate)
+        return candidate
+
+    def slug(value):
+        value = unicodedata.normalize("NFKD", value).encode("ascii", "ignore").decode()
+        return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "subsection"
+
+    def link(identifier, title):
+        return f'<a class="heading-anchor" href="#{html.escape(identifier, quote=True)}" aria-label="Link to {html.escape(title, quote=True)}">#</a>'
+
+    def heading(level, identifier, title):
+        return f'<h{level} id="{html.escape(identifier, quote=True)}">' + html.escape(title) + link(identifier, title) + f"</h{level}>"
+
+    def aliases(node, identifier):
+        return "".join(f'<span id="{html.escape(child.attrs["id"], quote=True)}" class="paper-legacy-anchor" aria-hidden="true"></span>'
+                       for child in document.nodes if child.inside(node) and child.attrs.get("id") and child.attrs["id"] != identifier)
+
+    removed_headings = set()
+    for node in [node for node in document.nodes if node.inside(main) and node.tag in {"details", "footer"}]:
+        summary = next((child for child in document.nodes if child.parent is node and child.tag == "summary"), None)
+        title = "".join(summary.text).strip() if summary else "Additional context"
+        title = title or "[Author: Subsection heading]"
+        repeated = next((child for child in document.nodes if child.parent is node and child.tag in {"h3", "h4"}), None)
+        repeated = repeated if summary and repeated and "".join(repeated.text).strip() == title else None
+        identifier = (summary.attrs.get("id") if summary else None) or (repeated.attrs.get("id") if repeated else None) or unique(slug(title) + "-heading")
+        section_id = node.attrs.get("id") or unique(slug(title))
+        level = 4 if any(parent.tag == "details" for parent in node.ancestors()) else 3
+        attrs = {key: value for key, value in node.attrs.items() if key not in {"open", "data-reader-depth", "class", "role"}}
+        classes = [item for item in (node.attrs.get("class") or "").split() if item not in {"reader-depth", "paper-footer"}]
+        attrs.update({"id": section_id, "class": " ".join(dict.fromkeys(classes + ["paper-subsection", "paper-native-subsection"])), "aria-labelledby": identifier})
+        encoded = "".join(f' {key}="{html.escape(value or "", quote=True)}"' for key, value in attrs.items())
+        opening = source.find(">", node.start) + 1
+        closing = source.rfind("</" + node.tag, opening, node.end)
+        patches.extend([(node.start, opening, "<section" + encoded + ">" + ("" if summary else heading(level, identifier, title))),
+                        (closing, node.end, "</section>")])
+        if summary:
+            patches.append((summary.start, summary.end, aliases(summary, identifier) + heading(level, identifier, title)))
+        if repeated:
+            removed_headings.add(repeated.start)
+            patches.append((repeated.start, repeated.end, aliases(repeated, identifier)))
+    for node in document.nodes:
+        if not node.inside(main) or node.tag not in {"h2", "h3", "h4"} or node.start in removed_headings:
+            continue
+        if node.attrs.get("id") == "fv-inspector-title" or "data-hr-title" in node.attrs:
+            continue
+        title = "".join(node.text).strip()
+        identifier = node.attrs.get("id")
+        if not identifier:
+            base = node.parent.attrs["id"] if node.tag == "h2" and node.parent.parent is main else slug(title)
+            identifier = unique(base + "-heading")
+        nested = node.tag == "h3" and any(parent.tag == "details" for parent in node.ancestors())
+        widget = any(parent.attrs.get("id") == "file-flow-viewer" or
+                     set((parent.attrs.get("class") or "").split()) & {"paper-card-grid", "paper-metrics"}
+                     for parent in node.ancestors())
+        level = 4 if nested and not widget else int(node.tag[1])
+        opening = source.find(">", node.start) + 1
+        closing = source.rfind("</" + node.tag, opening, node.end)
+        attrs = {**node.attrs, "id": identifier}
+        encoded = "".join(f' {key}="{html.escape(value or "", quote=True)}"' for key, value in attrs.items())
+        patches.append((node.start, node.end, f"<h{level}{encoded}>" + source[opening:closing] + link(identifier, title) + f"</h{level}>"))
+    for start, end, value in sorted(patches, reverse=True):
+        source = source[:start] + value + source[end:]
+    return source
+
+
+def sync_product_story(check=False):
+    source = (BASE / "assets" / "paper.html").read_text(encoding="utf-8")
+    source = source.replace('<html lang="en"', '<html lang="en" data-template-variant="product-story"', 1)
+    source = source.replace('name="paper-template-name" content="Enriched left-nav paper"',
+                            'name="paper-template-name" content="Product story paper"', 1)
+    contract = json_script(source, "paper-template-contract")
+    contract.update({"name": "Product story paper", "variant": "product-story"})
+    node = Document(source).by_id("paper-template-contract")
+    opening = source.find(">", node.start) + 1
+    closing = source.rfind("</script", opening, node.end)
+    source = source[:opening] + json.dumps(contract, ensure_ascii=False).replace("<", r"\u003c") + source[closing:]
+    file = BASE / "assets" / "product-story.html"
+    if check:
+        if not file.exists() or file.read_text(encoding="utf-8") != source:
+            raise ValueError("Product-story atlas is stale; run templates.")
+    else:
+        write_new(file, source, overwrite=True)
+
+
 def sync_themes(check=False):
     definitions = json.loads((BASE / "references" / "theme-presets.json").read_bytes().decode("utf-8"))
     presets, defaults = definitions["presets"], definitions["defaults"]
     if tuple(item["id"] for item in presets) != PALETTES:
-        raise ValueError("Theme presets must cover the twelve supported reader choices in order.")
+        raise ValueError("Theme presets must cover the twelve supported author choices in order.")
     properties = {
         "bodyFont": "body-font", "headingFont": "heading-font", "lineHeight": "leading",
         "copyWidth": "copy-width", "layoutWidth": "layout-width", "navWidth": "nav-width",
@@ -176,8 +287,15 @@ h1,h2,h3,h4{font-family:var(--paper-heading-font)}
     style = f'<style id="paper-theme-presentation">\n{css}\n</style>'
     node = Document(source).by_id("paper-theme-presentation")
     source = source[:node.start] + style + source[node.end:] if node else source.replace("</head>", style + "</head>", 1)
+    reading = '<style id="paper-reading-style">\n' + (BASE / "assets" / "reading.css").read_text(encoding="utf-8") + "\n</style>"
+    node = Document(source).by_id("paper-reading-style")
+    source = source[:node.start] + reading + source[node.end:] if node else source.replace("</head>", reading + "</head>", 1)
+    story = '<style id="paper-product-story-style">\n' + (BASE / "assets" / "product-story.css").read_text(encoding="utf-8") + "\n</style>"
+    node = Document(source).by_id("paper-product-story-style")
+    source = source[:node.start] + story + source[node.end:] if node else source.replace("</head>", story + "</head>", 1)
     contract = json_script(source, "paper-template-contract")
     contract["themeRule"] = definitions["rule"]
+    contract["criticalRules"].update({"readerPersona": False, "nativeSubsections": True, "footer": False})
     for theme in contract["themes"]:
         preset = next(item for item in presets if item["id"] == theme["id"])
         values = {**defaults, **preset}
@@ -226,13 +344,15 @@ def remote_css(value):
         for match in re.finditer(r"url\(([^)]*)\)", value, re.I))
 
 
-def scaffold(identifier, overrides=None, palette="azure"):
+def scaffold(identifier, overrides=None, palette="azure", layout="enriched"):
     selected = paper_type(identifier)
     if not selected:
         raise ValueError(f"Unknown paper type: {identifier}")
     if palette not in PALETTES:
         raise ValueError(f"Unknown palette: {palette}")
-    source = (BASE / "assets" / "paper.html").read_text(encoding="utf-8")
+    if layout not in LAYOUTS:
+        raise ValueError(f"Unknown paper layout: {layout}")
+    source = (BASE / "assets" / LAYOUTS[layout]).read_text(encoding="utf-8")
     contract = json_script(source, "paper-template-contract")
     kinds = {slot["key"]: slot["kind"] for slot in contract["slots"]}
     fields = {
@@ -244,7 +364,8 @@ def scaffold(identifier, overrides=None, palette="azure"):
         "DATE": "Undated",
         "AUDIENCE": "[Author: Intended readers]",
         "SIDEBAR_NOTE": selected["goal"],
-        "FOOTER_HTML": "<p>Prepared for review. Source coverage and limits belong in the paper.</p>",
+        "FOOTER_HTML": "",
+        "HERO_TITLE_HTML": "",
         "TERMINOLOGY_HTML": "<dl><dt>[Author: Actual term]</dt><dd>[Author: Definition, distinction and material limit]</dd></dl>",
     }
     topics = {item["id"]: item for kind in ("required", "recommended", "conditional") for item in selected[kind]}
@@ -255,8 +376,8 @@ def scaffold(identifier, overrides=None, palette="azure"):
             if key == "terminology":
                 continue
             topic = topics[key]
-            content.append(f'<div class="paper-subsection" id="{key}"><h3>{html.escape(topic["title"])}</h3>'
-                           f'<p>[Author: {html.escape(topic["purpose"])}]</p></div>')
+            content.append(f'<section class="paper-subsection paper-native-subsection" id="{key}"><h3>{html.escape(topic["title"])}</h3>'
+                           f'<p>[Author: {html.escape(topic["purpose"])}]</p></section>')
         fields[f"SECTION_{index}_HTML"] = "".join(content)
     overrides = overrides or {}
     unknown = set(overrides) - set(kinds)
@@ -265,9 +386,17 @@ def scaffold(identifier, overrides=None, palette="azure"):
     fields.update(overrides)
     if any(not isinstance(value, str) for value in fields.values()):
         raise ValueError("Template fields must be strings.")
+    if not fields["HERO_TITLE_HTML"]:
+        fields["HERO_TITLE_HTML"] = html.escape(fields["TITLE"], quote=True)
     for key, value in fields.items():
         if kinds[key] == "html":
             slot_guard(value)
+    if any(node.tag not in {"span", "em", "strong", "code", "br", "small", "sup", "sub", "b", "i"}
+           for node in Document(fields["HERO_TITLE_HTML"]).nodes):
+        raise ValueError("HERO_TITLE_HTML accepts inline title formatting only.")
+    # Keep legacy footer facts/links, but make them ordinary context in group five.
+    if fields["FOOTER_HTML"]:
+        fields["SECTION_5_HTML"] += "<footer>" + fields["FOOTER_HTML"] + "</footer>"
     document = Document(source)
     main = document.by_id("paper")
     if not main or main.tag != "main":
@@ -282,6 +411,9 @@ def scaffold(identifier, overrides=None, palette="azure"):
         raise ValueError("The source atlas must provide five section slots.")
     for section, content in reversed(list(zip(sections, groups))):
         source = source[:section.start] + content + source[section.end:]
+    for runtime_id in ("template-palette-script", "paper-type-guide-script"):
+        if Document(source).by_id(runtime_id):
+            source = replace_node(source, runtime_id, "")
     source = re.sub(r"\{\{([A-Z][A-Z_0-9]*)\}\}",
                     lambda match: html.escape(fields[match[1]], quote=True)
                     if kinds[match[1]] == "text" else fields[match[1]], source)
@@ -290,7 +422,7 @@ def scaffold(identifier, overrides=None, palette="azure"):
     source = re.sub(r'(<html\b[^>]*>)', lambda match: re.sub(
         r'(data-(?:default-)?palette=")[^"]*', lambda attr: attr[1] + palette, match[1]), source, count=1)
     source = source.replace("</head>", f'<meta name="paper-type" content="{identifier}"></head>', 1)
-    return source
+    return native_sections(source)
 
 
 def rubric(selected):
@@ -298,7 +430,7 @@ def rubric(selected):
         ("claims-and-sources", "Trace decisive claims to sources actually read; distinguish verified facts, reports, inference, proposals and unknowns."),
         ("reasoning-and-alternatives", "Explain causality and the strongest alternative path or explanation where relevant, including contrary evidence."),
         ("scope-and-commitments", "Keep non-goals, uncertainty and stop conditions visible; do not invent owners, dates, capacity, metrics, approval or delivery."),
-        ("reader-depth-and-terms", "Define actual terms; keep the main argument and decisive caveats in Overview, with useful advanced detail rather than filler."),
+        ("reader-depth-and-terms", "Define actual terms; make every subsection visible, meaningfully anchored and concise, with decisive caveats beside the claims they qualify."),
     ]
     return [{"id": key, "question": question} for key, question in common] + [
         {"id": f"type-outcome-{index}", "question": question}
@@ -343,18 +475,23 @@ def review(source, suffix=".html", receipt=None):
     elif (sum(node.tag == "dt" for node in definitions) != sum(node.tag == "dd" for node in definitions)
           or any(not "".join(node.text).strip() for node in definitions)):
         issues.append("Each terminology entry needs a nonempty term and definition.")
-    persona = document.by_id("paper-reader-persona")
-    levels = {node.attrs.get("value") for node in document.nodes if persona and node.inside(persona) and node.tag == "option"}
-    if levels != {"overview", "product", "technical"}:
-        issues.append("Retain all three reader personas: Overview, Product/delivery and Technical/evidence.")
-    for identifier in ("reader-depth-script", "paper-shell-script", "template-palette-script", "responsive-diagrams-script"):
+    if document.by_id("paper-reader-persona") or document.by_id("paper-palette") or document.by_id("paper-use-default"):
+        issues.append("Remove reader persona/theme selectors and their reset controls; theme choice belongs to the author.")
+    if any(node.tag in {"details", "summary"} or "data-reader-depth" in node.attrs for node in body):
+        issues.append("Replace collapsible content with native h3/h4 subsections and stable anchors.")
+    if any(node.tag == "footer" for node in document.nodes):
+        issues.append("Remove the footer; retain genuine sources and context in the final main group.")
+    for node in body:
+        if node.tag in {"h2", "h3", "h4"} and "data-hr-title" not in node.attrs and (not node.attrs.get("id") or not "".join(node.text).strip()):
+            issues.append("Give every subsection heading a nonempty title and a stable source-level ID.")
+    for identifier in ("paper-shell-script", "paper-srcdoc-anchor-script", "responsive-diagrams-script"):
         if not document.by_id(identifier):
             issues.append(f"Retain the shared reader runtime: {identifier}")
     visible_text, all_prose = [], []
     for text, stack in document.data:
         if main in stack:
             all_prose.append(text)
-            if not any(node.tag in NON_PROSE or (node.tag == "details" and node.attrs.get("data-reader-depth")) for node in stack):
+            if not any(node.tag in NON_PROSE or node.attrs.get("data-paper-reference") == "true" for node in stack):
                 visible_text.append(text)
     words = len(re.findall(r"\b[\w]+(?:['’-][\w]+)*\b", " ".join(visible_text)))
     result["coreWords"] = words
@@ -374,7 +511,7 @@ def review(source, suffix=".html", receipt=None):
             issues.append("Move data-paper-critical qualifications out of collapsible detail.")
         depth = node.attrs.get("data-reader-depth")
         if depth and (node.tag != "details" or depth not in {"1", "2"}):
-            issues.append("Reader-depth content must use details at level 1 or 2.")
+            issues.append("Remove obsolete reader-depth attributes from finished papers.")
     for topic in selected["required"]:
         node = coverage.get(topic["id"])
         if not node or not document.prose(node):
@@ -472,6 +609,7 @@ def main():
     init.add_argument("--content", help="Optional JSON mapping of the template's text/HTML slots.")
     init.add_argument("--title")
     init.add_argument("--palette", choices=PALETTES, default="azure")
+    init.add_argument("--template", choices=LAYOUTS, default="enriched", help="Choose the enriched or product-story layout.")
     init.add_argument("--overwrite", action="store_true")
     check = sub.add_parser("review", help="Check structure and require a substantive, exact-file author review.")
     check.add_argument("paper")
@@ -493,12 +631,13 @@ def main():
                 raise ValueError("Content must be a JSON object of template fields.")
             if args.title:
                 fields["TITLE"] = args.title
-            write_new(args.output, scaffold(args.type, fields, args.palette), args.overwrite)
-            print(json.dumps({"status": "draft", "output": args.output, "type": args.type}))
+            write_new(args.output, scaffold(args.type, fields, args.palette, args.template), args.overwrite)
+            print(json.dumps({"status": "draft", "output": args.output, "type": args.type, "template": args.template}))
         elif args.command == "themes":
             sync_themes(args.check)
             print(json.dumps({"status": "current", "themes": len(PALETTES)}))
         elif args.command == "templates":
+            sync_product_story(args.check)
             for selected in catalog()["types"]:
                 target = BASE / "templates" / f"{selected['id']}.html"
                 expected = scaffold(selected["id"])

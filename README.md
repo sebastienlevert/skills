@@ -44,3 +44,12 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | Codex | `codex plugin marketplace add sebastienlevert/skills` | `codex plugin add workloom@skills` |
 
 Restart your session after installing.
+
+## HTML papers
+
+`workloom:paper` bundles enriched and optional Product story layouts, seven
+outcome-driven starters and an author atlas with 85 component patterns.
+All twelve themes keep a wide, left-aligned reading frame, native linked
+subsections and light/dark switching. Finished papers have no persona/theme
+dropdowns, collapsibles or footer. The shared runtime handles saved copies,
+embedded-preview anchors and responsive diagrams without external assets.

@@ -1,0 +1,63 @@
+html[data-template-variant="product-story"][data-palette="azure"]{
+ --cp-link:#5b5fc7;--cp-blue-ink:#4f46a5;--cp-blue-soft:#f4f1ff;--cp-blue-border:#ded9ef;
+ --story-purple:#805ad5;--story-teal:#138a72
+}
+html[data-template-variant="product-story"][data-palette="azure"][data-theme="dark"]{
+ --cp-link:#bcb7ef;--cp-blue-ink:#d0ccec;
+ --cp-blue-soft:color-mix(in srgb,var(--cp-link) 6%,var(--cp-surface));
+ --cp-blue-border:color-mix(in srgb,var(--cp-link) 18%,var(--cp-border));
+ --story-purple:#aea3bd;--story-teal:#a0bbb2
+}
+html[data-template-variant="product-story"] body{
+ background:radial-gradient(circle at 75% -10%,color-mix(in srgb,var(--story-purple,var(--cp-link)) 9%,transparent),transparent 34rem),
+ radial-gradient(circle at 15% 12%,color-mix(in srgb,var(--story-teal,var(--cp-link)) 7%,transparent),transparent 28rem),var(--cp-surface)
+}
+html[data-template-variant="product-story"][data-theme="dark"] body{background:var(--cp-bg)}
+html[data-template-variant="product-story"] .topbar{
+ border-top:0;background:color-mix(in srgb,var(--cp-surface) 92%,transparent);
+ border-bottom:1px solid var(--cp-border);backdrop-filter:blur(18px);box-shadow:none
+}
+html[data-template-variant="product-story"] .brand{color:var(--cp-text);font-weight:650}
+html[data-template-variant="product-story"] .paper-head h1{
+ color:var(--cp-text);font-size:clamp(36px,4.4vw,56px);line-height:1.08;letter-spacing:-.045em;font-weight:560
+}
+.gradient-text{
+ color:var(--cp-blue-ink);
+ background:linear-gradient(110deg,var(--cp-blue-ink) 5%,var(--story-purple,var(--syntax-keyword)) 45%,var(--story-teal,var(--syntax-string)) 100%);
+ background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent
+}
+html[data-template-variant="product-story"] .metadata span{background:transparent;border:0;padding:0}
+html[data-template-variant="product-story"] figure.architecture{
+ border:1px solid var(--cp-blue-border);border-radius:16px;
+ background:linear-gradient(135deg,var(--cp-surface),var(--cp-blue-soft));box-shadow:none
+}
+.story-roles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:22px 0}
+.story-role{
+ min-width:0;background:var(--cp-surface);border:1px solid var(--cp-border);
+ border-top:3px solid var(--cp-link);border-radius:14px;padding:17px
+}
+.story-role:nth-child(2){border-top-color:var(--syntax-keyword)}
+.story-role:nth-child(3){border-top-color:var(--diagram-execute)}
+.story-role h4{margin-top:0!important}
+.story-role p{font-size:14px}
+.story-mock{overflow:hidden;border:1px solid var(--cp-blue-border);border-radius:12px;background:var(--cp-surface-soft);margin:18px 0 24px}
+.story-mock-bar{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 18px;border-bottom:1px solid var(--cp-border);background:var(--cp-surface);font-size:13px}
+.story-tag{padding:4px 8px;border-radius:5px;background:var(--cp-blue-soft);color:var(--cp-blue-ink);font-size:12px}
+.story-mock .paper-tabs{max-width:none;margin:0;border:0;border-radius:0}
+.story-mock .paper-tabs [role="tablist"]{padding:6px 12px}
+.story-mock .paper-tabs [role="tab"]{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent}
+.story-mock .paper-tabs [aria-selected="true"]{border-bottom-color:var(--cp-link)}
+.story-mock-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.story-card{min-width:0;padding:17px;border:1px solid var(--cp-border);border-radius:9px;background:var(--cp-surface)}
+.story-card h4{margin-top:0!important}
+.story-card p{font-size:14px}
+@media(max-width:900px){.story-roles,.story-mock-grid{grid-template-columns:1fr}}
+@media(forced-colors:active){.gradient-text{background:none;-webkit-text-fill-color:currentColor;color:CanvasText}}
+@media print{
+ html[data-template-variant="product-story"][data-palette][data-theme]{
+  --cp-link:#5b5fc7;--cp-blue-ink:#4f46a5;--cp-blue-soft:#f4f1ff;--cp-blue-border:#ded9ef
+ }
+ .gradient-text{background:none;-webkit-text-fill-color:currentColor;color:#4f46a5}
+ html[data-template-variant="product-story"] body{background:#fff}
+ .story-mock{box-shadow:none}.story-card,.story-role{break-inside:avoid}
+}

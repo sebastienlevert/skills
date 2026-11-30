@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "bodyWordCeiling": 1500,
   "selectionRule": "Choose one primary type by the reader's intended outcome, not the topic, size, HTML components or the word research alone.",
   "sectionRules": {
@@ -9,7 +9,7 @@
     "unknowns": "State evidence, ownership, capacity, dates and baselines as unknown or proposed when unverified. Never invent values to fill a section.",
     "sources": "Ground claims in actually read sources and preserve meaningful limits. Respect explicit reader-facing citation restrictions without inventing attribution.",
     "authority": "A document, selected option or readiness control never approves investment, publication, release or external actions.",
-    "advanced": "Use progressive details for advanced scenarios and references. Never collapse material qualifications out of the overview."
+    "advanced": "Use visible native h3/h4 subsections with stable IDs for advanced/reference material. No disclosure widgets or repeated summary/heading titles."
   },
   "types": [
     {
@@ -90,8 +90,8 @@
         "Every requested question is answered or explicitly unresolved.",
         "Claims have evidence and relevant limits.",
         "No invented problem, urgency, funding ask or default recommendation.",
-        "No more than five major sections; terminology and reader-persona controls are present.",
-        "Advanced references are collapsible, while decisive conclusions and critical qualifications remain visible."
+        "No more than five major sections; actual terminology and native source-level subsection anchors are present.",
+        "Advanced references and decisive qualifications stay visible; authors select themes without adding reader dropdowns or a footer."
       ],
       "mainSections": [
         {
@@ -238,8 +238,8 @@
         "A reader can describe the intended experience and its value.",
         "The bounded first proof and future ambition are distinct.",
         "The direction is proposed, not invented team agreement or delivered capability.",
-        "No more than five major sections; terminology and reader-persona controls are present.",
-        "Advanced references are collapsible, while decisive conclusions and critical qualifications remain visible."
+        "No more than five major sections; actual terminology and native source-level subsection anchors are present.",
+        "Advanced references and decisive qualifications stay visible; authors select themes without adding reader dropdowns or a footer."
       ],
       "mainSections": [
         {
@@ -384,8 +384,8 @@
         "One actual choice and its strongest alternative are explicit.",
         "Scope, resource uncertainty and stop conditions are visible.",
         "The ask enables an investment decision rather than a generic vision endorsement.",
-        "No more than five major sections; terminology and reader-persona controls are present.",
-        "Advanced references are collapsible, while decisive conclusions and critical qualifications remain visible."
+        "No more than five major sections; actual terminology and native source-level subsection anchors are present.",
+        "Advanced references and decisive qualifications stay visible; authors select themes without adding reader dropdowns or a footer."
       ],
       "mainSections": [
         {
@@ -534,8 +534,8 @@
         "The shared contract and compatibility meaning are explicit.",
         "Required code/ownership boundaries are understood without reading between boxes.",
         "Migration proof and the anti-duplication/retirement choice are actionable.",
-        "No more than five major sections; terminology and reader-persona controls are present.",
-        "Advanced references are collapsible, while decisive conclusions and critical qualifications remain visible."
+        "No more than five major sections; actual terminology and native source-level subsection anchors are present.",
+        "Advanced references and decisive qualifications stay visible; authors select themes without adding reader dropdowns or a footer."
       ],
       "mainSections": [
         {
@@ -673,8 +673,8 @@
         "The recommendation follows from decisive evidence, not the desired answer.",
         "Limits and contrary findings can change the choice.",
         "The next action is bounded and separate from broad investment or release authority.",
-        "No more than five major sections; terminology and reader-persona controls are present.",
-        "Advanced references are collapsible, while decisive conclusions and critical qualifications remain visible."
+        "No more than five major sections; actual terminology and native source-level subsection anchors are present.",
+        "Advanced references and decisive qualifications stay visible; authors select themes without adding reader dropdowns or a footer."
       ],
       "mainSections": [
         {
@@ -832,8 +832,8 @@
         "Each target has scope, dependencies and required proof.",
         "Every requested period and explicit coverage target is represented.",
         "Ownership/capacity and event-date uncertainty are visible; simulations never approve or deploy.",
-        "No more than five major sections; terminology and reader-persona controls are present.",
-        "Advanced references are collapsible, while decisive conclusions and critical qualifications remain visible."
+        "No more than five major sections; actual terminology and native source-level subsection anchors are present.",
+        "Advanced references and decisive qualifications stay visible; authors select themes without adding reader dropdowns or a footer."
       ],
       "mainSections": [
         {
@@ -981,8 +981,8 @@
         "Success is a completed/repeated user journey, not just reach or installs.",
         "Routine operation has accountable ownership and a concrete independence proof.",
         "Expansion and exceptions use evidence rather than assumed adoption.",
-        "No more than five major sections; terminology and reader-persona controls are present.",
-        "Advanced references are collapsible, while decisive conclusions and critical qualifications remain visible."
+        "No more than five major sections; actual terminology and native source-level subsection anchors are present.",
+        "Advanced references and decisive qualifications stay visible; authors select themes without adding reader dropdowns or a footer."
       ],
       "mainSections": [
         {
@@ -1046,11 +1046,12 @@
   "outputFormat": "html",
   "maxMainSections": 5,
   "terminologyRequired": true,
-  "readerPersonas": [
-    "overview",
-    "product",
-    "technical"
-  ],
   "criticalRules": "references/critical-content-rules.json",
-  "sharedHtmlTemplate": "assets/paper.html"
+  "sharedHtmlTemplate": "assets/paper.html",
+  "nativeSubsections": true,
+  "footer": false,
+  "layouts": {
+    "enriched": "assets/paper.html",
+    "product-story": "assets/product-story.html"
+  }
 }

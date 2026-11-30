@@ -1,28 +1,29 @@
 {
-  "version": 1,
+  "version": 2,
   "delivery": {
     "format": "html",
     "maxMainSections": 5,
     "subsections": "Use h3/h4 inside the five meaningful h2 groups; do not create additional top-level sections.",
     "templates": [
       "Enriched left-nav paper",
+      "Product story paper",
       "Seven outcome-driven HTML starters"
     ],
     "defaultTemplate": "Enriched left-nav paper",
     "terminologyRequired": true,
-    "readerPersonaRequired": true,
-    "advancedDetail": "Use labelled details blocks with reader depths. Every main group has an overview and optional depth; preserve requested reference material.",
-    "coreNarrativeCeiling": 1500
+    "readerPersonaRequired": false,
+    "advancedDetail": "Native visible subsections with stable anchors, not collapsible reader-depth controls. Keep the left navigation to the main groups.",
+    "coreNarrativeCeiling": 1500,
+    "nativeSubsections": true,
+    "footer": false,
+    "readingWidth": 1040,
+    "layoutWidth": 1560
   },
   "general": [
     "Choose one primary paper type by reader goal/outcome, then satisfy its required semantic coverage within at most five main groups.",
     "Informational research opens with questions/scope and findings, not an invented problem, investment ask or default recommendation.",
     "Decision-oriented papers explain the problem/context before the proposal and solution.",
     "Every paper defines the actual terminology, distinctions and limits readers need. A definition is not evidence of agreement or implementation.",
-    "Every main group has useful overview content. Persona selection changes reading depth, never permissions, authority, evidence or result meanings.",
-    "Use Overview, Product/delivery and Technical/evidence reader levels. Let readers expand individual sections regardless of the global choice.",
-    "Collapse advanced code, full inventories, detailed data, optional scenarios and deep evidence. Do not hide material risks, unsupported claims, critical limits, recommendation conditions or scope exclusions.",
-    "Keep the core narrative concise. Requested implementation/reference detail may remain in collapsible subsections; do not conceal an oversized argument to game the budget.",
     "Preserve exact authored facts, quotations, citations, IDs/deep anchors and prior versions during regrouping.",
     "Cite sources actually read; distinguish documented, reported, verified, inferred, proposed and unresolved statements.",
     "Never invent executed experiments, delivery, stakeholder agreement, owners, staffing, baselines, numeric targets or official event dates.",
@@ -34,6 +35,15 @@
     "Publish only on an explicit current-turn request. Template selection, paper approval, prior receipts and reader controls are not publication or external-write authority.",
     "Prepare a coherent bounded decision or conclusion and an honest source boundary. Keep unconfirmed commitments labelled.",
     "Explicit current user outline/citation requirements are respected without abandoning the five-group, terminology or HTML standard.",
-    "Load additional topic-specific constraints only from the caller's supplied or authorized project context; do not turn one project's decisions into universal paper rules."
+    "Load additional topic-specific constraints only from the caller's supplied or authorized project context; do not turn one project's decisions into universal paper rules.",
+    "Finished papers have no persona/theme dropdown, reset-depth control or footer. Keep light/dark switching, print, native anchors and at most five main navigation groups.",
+    "Use a 1040px left-aligned reading frame and a shared 1560px header/document container. Header title aligns with the left navigation; subsection titles align with their paragraphs and tables at every breakpoint.",
+    "Every subsection is native visible h3/h4 content with a permanent source-level ID and permalink, including without JavaScript. Avoid repeated disclosure titles and preserve old deep links when regrouping.",
+    "Themes are author-selected, offline CSS presets with both light and dark appearances. Retain typography/spacing treatments without centering or narrowing the reading frame.",
+    "Preserve exact original narrative, quotations, source tables, references, authorship, historical revision dates and evidence limits when restyling; adding a navigation shell is not a source refresh.",
+    "Use data-paper-reference=true only for genuine exhaustive evidence/reference material kept visible in the document; it is not a way to hide or relabel the core argument.",
+    "Do not add cloud-preview warnings to the paper. Keep it self-contained and verify its actual embedded behavior instead.",
+    "In srcdoc, internal fragment links must stay inside the paper. Browser-saved copies must not duplicate heading links, code wrappers or diagram controls.",
+    "Schedule ResizeObserver-driven layout writes on an animation frame and dispose pending frames/observers on removal. Test window error events without suppressing resize warnings."
   ]
 }

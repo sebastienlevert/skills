@@ -1,63 +1,89 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { pathToFileURL } from 'node:url';
-import { fixture } from './helpers/paper-fixture.mjs';
+import { base, fixture } from './helpers/paper-fixture.mjs';
 
-test('every visual theme keeps readable desktop/mobile typography and a single-column print layout', {
-  skip: !process.env.PAPER_BROWSER, timeout: 120_000,
+test('both layouts and twelve themes keep wide left alignment, both appearances, mobile fit and print', {
+  skip: !process.env.PAPER_BROWSER, timeout: 180_000,
 }, async (t) => {
-  const value = fixture(t, 'product-vision');
+  const palettes = JSON.parse(readFileSync(join(base, 'references', 'theme-presets.json'), 'utf8')).presets;
   const channel = process.env.PAPER_BROWSER;
   const browser = await chromium.launch({ headless: true, ...(channel === 'chromium' ? {} : { channel }) });
   t.after(() => browser.close());
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage();
-  const errors = [], requests = [];
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    window.__paperErrors = [];
+    window.addEventListener('error', (event) => window.__paperErrors.push(event.message));
+  });
+  const page = await context.newPage(), errors = [], requests = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   await page.route(/^https?:/, (route) => { requests.push(route.request().url()); return route.abort(); });
-  await page.goto(pathToFileURL(value.paper).href);
-  const colors = await page.locator('#paper-palette').evaluate((node) => Array.from(node.options, (option) => option.value));
-  for (const color of colors) {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.locator('#paper-palette').selectOption(color);
-    const desktop = await page.locator('.paper-head').evaluate((node) => ({
-      display: getComputedStyle(node).display,
-      heading: getComputedStyle(node.querySelector('h1')).fontFamily,
-      content: node.textContent,
-    }));
-    assert(desktop.content.includes('Synthetic paper fixture'));
-    if (['ember', 'slate', 'graphite'].includes(color)) assert.equal(desktop.display, 'grid');
-    if (['indigo', 'graphite'].includes(color)) assert.match(desktop.heading, /monospace/);
-    for (const appearance of ['light', 'dark']) {
-      await page.evaluate((mode) => { document.documentElement.dataset.theme = mode; }, appearance);
-      const contrast = await page.evaluate(() => {
-        const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
-        const rgb = (css) => { ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1); return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3); };
-        const luminance = (channels) => channels.map((channel) => {
-          const value = channel / 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
-        }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
-        const style = getComputedStyle(document.body), a = luminance(rgb(style.color)), b = luminance(rgb(style.backgroundColor));
-        return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
-      });
-      assert(contrast >= 4.5, `${color}/${appearance}: prose contrast ${contrast}`);
+  for (const template of ['enriched', 'product-story']) {
+    const treatments = new Set();
+    for (const { id: palette } of palettes) {
+      const value = fixture(t, 'product-vision', { palette, template });
+      await page.goto(pathToFileURL(value.paper).href);
+      assert.equal(await page.locator('#paper-palette,#paper-reader-persona,details,footer').count(), 0);
+      for (const appearance of ['light', 'dark']) {
+        await page.evaluate((mode) => { document.documentElement.dataset.theme = mode; }, appearance);
+        for (const width of [1722, 1440, 1024, 320]) {
+          await page.setViewportSize({ width, height: 900 });
+          const geometry = await page.evaluate(() => {
+            const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+            const heading = document.querySelector('#paper-section-2 h3');
+            return {
+              viewport: innerWidth, overflow: document.documentElement.scrollWidth,
+              brand: box('.brand').x, nav: box('.sidebar').x,
+              readingWidth: box('#paper').width,
+              title: heading.getBoundingClientRect().x,
+              prose: heading.nextElementSibling.getBoundingClientRect().x,
+              headerDisplay: getComputedStyle(document.querySelector('.paper-head')).display,
+              fontSize: parseFloat(getComputedStyle(document.body).fontSize),
+              treatment: JSON.stringify({
+                body: getComputedStyle(document.body).fontFamily,
+                leading: getComputedStyle(document.body).lineHeight,
+                heading: getComputedStyle(document.querySelector('h1')).fontFamily,
+                spacing: getComputedStyle(document.querySelector('#paper-section-2')).paddingTop,
+                radius: getComputedStyle(document.documentElement).getPropertyValue('--paper-radius'),
+              }),
+            };
+          });
+          const label = `${template}/${palette}/${appearance}/${width}`;
+          assert(geometry.overflow <= width, `${label}: overflow ${JSON.stringify(geometry)}`);
+          assert(Math.abs(geometry.title - geometry.prose) < 1, `${label}: subsection offset ${JSON.stringify(geometry)}`);
+          if (width > 900) assert(Math.abs(geometry.brand - geometry.nav) < 1, `${label}: header/nav offset`);
+          if (width >= 1440) {
+            assert.equal(geometry.readingWidth, 1040, `${label}: reading frame`);
+            treatments.add(geometry.treatment);
+          }
+          if (width === 320) {
+            assert.equal(geometry.headerDisplay, 'block');
+            assert(geometry.fontSize >= 16);
+          }
+        }
+        const contrast = await page.evaluate(() => {
+          const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+          const rgb = (css) => { ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1); return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3); };
+          const luminance = (channels) => channels.map((channel) => {
+            const value = channel / 255; return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+          }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+          const style = getComputedStyle(document.body), a = luminance(rgb(style.color)), b = luminance(rgb(style.backgroundColor));
+          return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        });
+        assert(contrast >= 4.5, `${template}/${palette}/${appearance}: prose contrast ${contrast}`);
+      }
+      await page.emulateMedia({ media: 'print' });
+      assert.equal(await page.locator('.document-layout').evaluate((node) => getComputedStyle(node).display), 'block');
+      assert(await page.locator('#deep-target').isVisible());
+      assert.equal(await page.locator('body').evaluate((node) => getComputedStyle(node).backgroundColor), 'rgb(255, 255, 255)');
+      await page.emulateMedia({ media: 'screen' });
+      assert.deepEqual(await page.evaluate(() => window.__paperErrors), []);
     }
-    await page.setViewportSize({ width: 320, height: 740 });
-    const phone = await page.evaluate(() => ({
-      width: document.documentElement.scrollWidth,
-      viewport: innerWidth,
-      header: getComputedStyle(document.querySelector('.paper-head')).display,
-      fontSize: parseFloat(getComputedStyle(document.body).fontSize),
-      terms: document.querySelector('#terminology').getBoundingClientRect().width,
-    }));
-    assert(phone.width <= phone.viewport, `${color}: mobile overflow ${JSON.stringify(phone)}`);
-    assert.equal(phone.header, 'block');
-    assert(phone.fontSize >= 16);
-    assert(phone.terms <= phone.viewport);
-    await page.emulateMedia({ media: 'print' });
-    assert.equal(await page.locator('.document-layout').evaluate((node) => getComputedStyle(node).display), 'block');
-    assert(await page.locator('#paper').isVisible());
-    await page.emulateMedia({ media: 'screen' });
+    assert.equal(treatments.size, 12, `${template}: retain twelve distinct typography/spacing treatments`);
   }
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, []);

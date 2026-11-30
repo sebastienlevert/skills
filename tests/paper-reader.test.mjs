@@ -24,7 +24,8 @@ test('type starters regenerate from one atlas and preserve each outcome without 
     const source = readFileSync(join(base, 'templates', `${selected.id}.html`), 'utf8');
     assert.equal((source.match(/<section id="paper-section-/g) || []).length, 5);
     assert.match(source, /id="terminology"/);
-    assert.match(source, /id="paper-reader-persona"/);
+    assert.doesNotMatch(source, /id="(?:paper-reader-persona|paper-palette|paper-use-default)"|<footer\b|<details\b/);
+    assert.match(source, /class="heading-anchor" href="#[^"]+-heading"/);
     assert.doesNotMatch(source, /id="component-library"/);
     const coverage = selected.mainSections.flatMap((group) => group.required);
     assert.deepEqual([...coverage].sort(), selected.required.map((topic) => topic.id).sort());
@@ -39,6 +40,9 @@ test('template regeneration remains portable when Git checks out CRLF without at
   cpSync(base, portable, { recursive: true });
   for (const path of [
     join(portable, 'assets', 'paper.html'),
+    join(portable, 'assets', 'product-story.html'),
+    join(portable, 'assets', 'reading.css'),
+    join(portable, 'assets', 'product-story.css'),
     ...types.map((selected) => join(portable, 'templates', `${selected.id}.html`)),
   ]) {
     writeFileSync(path, readFileSync(path, 'utf8').replace(/\r?\n/g, '\r\n'));
@@ -51,14 +55,22 @@ test('template regeneration remains portable when Git checks out CRLF without at
   }
 });
 
-test('atlas retains valid executable reader scripts and generic SVG-only examples', () => {
-  const source = readFileSync(atlas, 'utf8');
-  for (const [, attrs, script] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
-    if (!attrs.includes('application/json')) new Script(script);
+test('both atlases retain valid executable scripts, generic SVG examples and the complete component catalog', () => {
+  for (const file of [atlas, join(base, 'assets', 'product-story.html')]) {
+    const source = readFileSync(file, 'utf8');
+    for (const [, attrs, script] of source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+      if (!attrs.includes('application/json')) new Script(script);
+    }
+    const contract = JSON.parse(source.match(/<script[^>]+id="paper-template-contract"[^>]*>([\s\S]*?)<\/script>/)[1]);
+    assert.equal(contract.criticalRules.readerPersona, false);
+    assert.equal(contract.criticalRules.nativeSubsections, true);
+    for (const component of contract.components) {
+      assert(source.includes(`data-template-component="${component}"`), component);
+    }
+    assert.doesNotMatch(source, /Pensieve|slevert|sharepoint|INC-104|M365-Copilot-Agent-Evals|@microsoft\/vally/i);
+    assert.doesNotMatch(source, /<(?:img|image|foreignObject|iframe|footer)\b/i);
+    assert.match(source, /<svg\b[^>]*viewBox=/i);
   }
-  assert.doesNotMatch(source, /Pensieve|slevert|sharepoint|INC-104|M365-Copilot-Agent-Evals|@microsoft\/vally/i);
-  assert.doesNotMatch(source, /<(?:img|image|foreignObject|iframe)\b/i);
-  assert.match(source, /<svg\b[^>]*viewBox=/i);
 });
 
 test('creation is a draft and unfinished placeholders cannot pass review', (t) => {
@@ -90,7 +102,8 @@ test('all seven types require substantive review, not just a successful HTML che
     const value = fixture(t, selected.id);
     const source = readFileSync(value.paper, 'utf8');
     assert.match(source, /<header\b[^>]*class="paper-head"[^>]*>[\s\S]*?<h1\b[^>]*>Synthetic paper fixture<\/h1>/);
-    assert.match(source, /<footer\b[^>]*class="paper-footer"[^>]*>[\s\S]*?synthetic verification fixture/);
+    assert.doesNotMatch(source, /<footer\b/);
+    assert.match(source, /<h3[^>]*>Additional context[\s\S]*?synthetic verification fixture/);
     const incomplete = runPaper('review', value.paper);
     assert.equal(incomplete.data.status, 'needs-author-review', JSON.stringify(incomplete.data));
     assert.equal(incomplete.status, 1);
@@ -143,7 +156,7 @@ test('structural holds catch local source links, duplicate/broken IDs, missing t
   assert(runPaper('review', value.paper).data.issues.some((issue) => issue.includes('terms')));
 });
 
-test('core budget includes the argument while leaving genuine collapsed technical reference available', (t) => {
+test('core budget includes the argument while leaving genuine visible technical reference available', (t) => {
   const value = fixture(t);
   let source = readFileSync(value.paper, 'utf8');
   const reference = 'reference '.repeat(1600);
@@ -152,6 +165,43 @@ test('core budget includes the argument while leaving genuine collapsed technica
   assert.equal(runPaper('review', value.paper, '--structure-only').status, 0);
   writeFileSync(value.paper, source.replace('</main>', `<p>${reference}</p></main>`));
   assert(runPaper('review', value.paper).data.issues.some((issue) => issue.includes('Core narrative')));
+});
+
+test('both layouts support every outcome and preserve legacy titles, deep IDs, tables and footer context', (t) => {
+  for (const selected of types) {
+    const value = fixture(t, selected.id, { template: 'product-story' });
+    const checked = runPaper('review', value.paper, '--structure-only');
+    assert.equal(checked.status, 0, JSON.stringify(checked.data));
+    assert.match(readFileSync(value.paper, 'utf8'), /data-template-variant="product-story"/);
+  }
+  const value = fixture(t, 'product-vision', { fields: {
+    HERO_TITLE_HTML: 'A <span class="gradient-text">bounded direction</span>',
+    SECTION_3_HTML: '<p>Scope remains visible.</p><details id="legacy-detail"><summary id="old-summary">Proof <span id="summary-fragment">&amp; limits</span></summary>' +
+      '<h3 id="old-heading"><span id="heading-fragment">Proof &amp; limits</span></h3><table id="exact-table"><tbody><tr><td>12 &amp; 14</td></tr></tbody></table>' +
+      '<p><a href="#old-heading">Historical deep link</a></p></details>',
+  } });
+  const source = readFileSync(value.paper, 'utf8');
+  assert.match(source, /<h1[^>]*>A <span class="gradient-text">bounded direction<\/span><\/h1>/);
+  assert.match(source, /<section[^>]*id="legacy-detail"/);
+  assert.match(source, /<h3 id="old-summary">Proof &amp; limits<a/);
+  assert.match(source, /<span id="old-heading" class="paper-legacy-anchor"/);
+  assert.match(source, /<span id="summary-fragment" class="paper-legacy-anchor"/);
+  assert.match(source, /<span id="heading-fragment" class="paper-legacy-anchor"/);
+  assert(source.includes(value.fields.SECTION_3_HTML.match(/<table[\s\S]*?<\/table>/)[0]));
+  assert.doesNotMatch(source, /<details\b|<summary\b|<footer\b/);
+  const inline = join(value.directory, 'inline.json');
+  writeFileSync(inline, JSON.stringify({ HERO_TITLE_HTML: '<section>Invalid title structure</section>' }));
+  assert.equal(runPaper('init', join(value.directory, 'invalid.html'), '--type', 'product-vision', '--content', inline).status, 1);
+});
+
+test('normalizing legacy IDs cannot turn escaped attribute data into executable markup', (t) => {
+  const value = fixture(t, 'product-vision', { fields: {
+    SECTION_3_HTML: '<p>Explicitly synthetic context.</p><details><summary id="safe&quot; onmouseover=&quot;alert(1)">A safe title</summary>' +
+      '<h3 id="old&quot; onfocus=&quot;alert(2)">A safe title</h3><p>Actual content survives.</p></details>',
+  } });
+  const source = readFileSync(value.paper, 'utf8');
+  assert.match(source, /href="#safe&amp;quot;|href="#safe&quot;/);
+  assert.doesNotMatch(source, /(?:id|href)="[^"]*"\s+on(?:mouseover|focus)="/);
 });
 
 test('malformed receipt structures return a hold instead of an exception', (t) => {
