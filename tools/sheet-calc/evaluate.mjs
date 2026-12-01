@@ -1,6 +1,6 @@
 // Formula and whole-sheet evaluation.
-import { FormulaError, parseFormula, rangeCells } from './parse.mjs';
-import { callFunction, cleanNumber, isError, toNumber, toText } from './functions.mjs';
+import { compareAddresses, FormulaError, parseAddress, parseFormula } from './parse.mjs';
+import { callFunction, cleanNumber, isError, ReferenceRange, toNumber, toText } from './functions.mjs';
 import { buildGraph, findCycles, recalcOrder } from './graph.mjs';
 
 const error = (code) => ({ error: code });
@@ -61,8 +61,8 @@ function concatenate(left, right) {
 
 // A reference or range written directly as a function argument becomes an array of cell values.
 function argument(node, lookup) {
-  if (node.type === 'ref') return [lookup(node.ref)];
-  if (node.type === 'range') return rangeCells(node.from, node.to).map(lookup);
+  if (node.type === 'ref') return [lookup.value(node.ref)];
+  if (node.type === 'range') return lookup.range(node.from, node.to);
   return evaluateNode(node, lookup);
 }
 
@@ -73,7 +73,7 @@ function evaluateNode(node, lookup) {
     case 'boolean':
       return node.value;
     case 'ref':
-      return lookup(node.ref);
+      return lookup.value(node.ref);
     case 'range':
       return error('#VALUE!');
     case 'error':
@@ -106,7 +106,24 @@ function evaluateNode(node, lookup) {
 // A formula whose result is blank shows 0, like a spreadsheet cell that points at an empty cell.
 const settle = (value) => (value === null || value === undefined ? 0 : typeof value === 'number' ? cleanNumber(value) : value);
 
-const reader = (values) => (address) => (Object.hasOwn(values, address) ? values[address] ?? null : null);
+function reader(values) {
+  const value = (address) => (Object.hasOwn(values, address) ? values[address] ?? null : null);
+  return {
+    value,
+    range(from, to) {
+      const start = parseAddress(from), end = parseAddress(to);
+      return new ReferenceRange((end.col - start.col + 1) * (end.row - start.row + 1), function* () {
+        const addresses = Object.keys(values).filter((address) =>
+          address === address.toUpperCase() && parseAddress(address));
+        for (const address of addresses.sort(compareAddresses)) {
+          const position = parseAddress(address);
+          if (position.col >= start.col && position.col <= end.col &&
+              position.row >= start.row && position.row <= end.row) yield value(address);
+        }
+      });
+    },
+  };
+}
 
 export function evaluateFormula(source, values = {}) {
   let tree;

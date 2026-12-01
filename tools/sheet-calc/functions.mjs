@@ -4,6 +4,20 @@ import { formatNumber } from './io.mjs';
 const NUMBER_TEXT = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const error = (code) => ({ error: code });
 
+// Internal range arguments retain rectangle arity while iterating only defined cells.
+export class ReferenceRange {
+  constructor(length, values) {
+    this.length = length;
+    this.values = values;
+  }
+
+  [Symbol.iterator]() {
+    return this.values();
+  }
+}
+
+const isReference = (value) => Array.isArray(value) || value instanceof ReferenceRange;
+
 export const isError = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value) && typeof value.error === 'string';
 
@@ -44,8 +58,8 @@ export function toBoolean(value) {
 
 // A reference argument (array) fills a scalar parameter only when it covers exactly one cell.
 function scalar(arg) {
-  if (!Array.isArray(arg)) return arg ?? null;
-  return arg.length === 1 ? arg[0] ?? null : error('#VALUE!');
+  if (!isReference(arg)) return arg ?? null;
+  return arg.length === 1 ? arg[Symbol.iterator]().next().value ?? null : error('#VALUE!');
 }
 
 const scalarNumber = (arg) => toNumber(scalar(arg));
@@ -55,7 +69,7 @@ const scalarText = (arg) => toText(scalar(arg));
 function collectNumbers(args) {
   const numbers = [];
   for (const arg of args) {
-    if (Array.isArray(arg)) {
+    if (isReference(arg)) {
       for (const value of arg) {
         if (isError(value)) return value;
         if (typeof value === 'number') numbers.push(value);
@@ -73,7 +87,7 @@ function collectNumbers(args) {
 function collectBooleans(args) {
   const booleans = [];
   for (const arg of args) {
-    if (Array.isArray(arg)) {
+    if (isReference(arg)) {
       for (const value of arg) {
         if (isError(value)) return value;
         if (typeof value === 'boolean') booleans.push(value);
@@ -101,7 +115,9 @@ const withBooleans = (reduce) => (args) => {
 function countNumbers(args) {
   let count = 0;
   for (const arg of args) {
-    if (Array.isArray(arg)) count += arg.filter((value) => typeof value === 'number').length;
+    if (isReference(arg)) {
+      for (const value of arg) if (typeof value === 'number') count += 1;
+    }
     else if (typeof arg === 'number' || typeof arg === 'boolean') count += 1;
     else if (typeof arg === 'string' && !isError(toNumber(arg))) count += 1;
   }
@@ -111,8 +127,9 @@ function countNumbers(args) {
 function countValues(args) {
   let count = 0;
   for (const arg of args) {
-    const values = Array.isArray(arg) ? arg : [arg];
-    count += values.filter((value) => value !== null && value !== undefined).length;
+    for (const value of isReference(arg) ? arg : [arg]) {
+      if (value !== null && value !== undefined) count += 1;
+    }
   }
   return count;
 }
@@ -151,7 +168,7 @@ function ifError([valueArg, fallback]) {
 function concat(args) {
   let text = '';
   for (const arg of args) {
-    for (const value of Array.isArray(arg) ? arg : [arg]) {
+    for (const value of isReference(arg) ? arg : [arg]) {
       const piece = toText(value);
       if (isError(piece)) return piece;
       text += piece;
