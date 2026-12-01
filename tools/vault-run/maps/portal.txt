@@ -1,0 +1,7 @@
+; Use the teleporter pair to reach the sealed exit room after taking the coin.
+!limit 50
+#########
+#@.$#..E#
+#.###.###
+#1..#..1#
+#########
