@@ -35,6 +35,7 @@ rules:
       - "skills/watch/**"
       - "skills/pr/**"
       - "skills/implement/**"
+      - "skills/plan-issue/**"
       - "skills/factory/**"
       - "skills/address/**"
       - "skills/setup-repo/**"

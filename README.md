@@ -12,12 +12,13 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [init-toolkit](skills/init-toolkit/SKILL.md) | Initialize a workspace with skill routing. |
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
 | [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue. |
+| [plan-issue](skills/plan-issue/SKILL.md) | Create and maintain a new issue containing the full implementation plan. |
 | [new-epic](skills/new-epic/SKILL.md) | Break an outcome into a scoped epic. |
 | [new-spec](skills/new-spec/SKILL.md) | Write a project-native specification. |
 | [new-adr](skills/new-adr/SKILL.md) | Record an architectural decision and its tradeoffs. |
 | [investigate](skills/investigate/SKILL.md) | Trace a failure and establish its root cause. |
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
-| [implement](skills/implement/SKILL.md) | Deliver a change through validation and a draft PR. |
+| [implement](skills/implement/SKILL.md) | Create a full-plan issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
 | [factory](skills/factory/SKILL.md) | Orchestrate issue-to-PR delivery. |
 | [pr](skills/pr/SKILL.md) | Assess readiness, publish, or explicitly mark a PR ready. |
@@ -34,6 +35,12 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [ship](skills/ship/SKILL.md) | Coordinate publication, review, fixes, proof, and approval. |
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
+
+`/implement` always invokes `/plan-issue` before code changes. The new tracking
+issue contains the complete current plan even when a source issue/PR already
+exists. `/plan-issue` reuses `/new-issue` for creation; other workflows reuse this
+owner rather than duplicating planning. Interrupted executions recover their
+verified issue, and material plan changes update its full body before edits.
 
 `/address`, `/resolve` and `/review` support `--watch`: run once immediately,
 then repeat after **1h, 2h, 4h, 12h, then every 24h** while enabled. Newly detected
