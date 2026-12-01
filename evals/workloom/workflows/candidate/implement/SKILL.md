@@ -39,7 +39,8 @@ keeps its own context small, verifies the result and owns the final gate,
 commit and delivery. **When you delegate, the worker performs sections 3 and 4
 and stages 1-2 of section 5** (scoping, test plan, edits, focused checks and
 functional verification): go from section 2 straight to the brief without
-reading source, tests or the test-plan skill. Then resume at stage 3 of section
+reading source, tests or the test-plan skill, naming any acceptance tests the
+request points to as brief checks the worker must run. Then resume at stage 3 of section
 5 under the swarm controller budget, which replaces the complete-diff read: an
 independent read-only verification worker for a medium or large change, then the
 final gate and the diff stat, with any finding sent to a repair worker. Do not

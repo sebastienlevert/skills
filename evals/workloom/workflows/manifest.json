@@ -10,9 +10,9 @@
   },
   "candidate": {
     "repository": "sebastienlevert/skills",
-    "revision": "8343e84769cb54e0bd974a0fb0c5db3f3400190d",
-    "commitTree": "1d6b23908627fc0f1951c5e614a5b59536761867",
-    "sourceTreeSha256": "c834bb73447d616232bcab65b7cbace245764a96f568a3645f4391aeb8a6bc63",
+    "revision": "a3e391de3c8996727300d7f3f84ea8e631c8cde3",
+    "commitTree": "d2fa4140c82865f4d6eb424441908bcc9dc70d9b",
+    "sourceTreeSha256": "3049d4f0165d5bc81af571a0c7f3034a45098cbb7b9d899818698f644a55787f",
     "skills": ["implement", "test-plan", "swarm"]
   },
   "sourceHashFormat": "SHA-256 of sorted /relative/path + NUL + canonical LF UTF-8 Git content, recursively. Candidate files verified from git show at the exact owner-supplied revision/tree; baseline content is unchanged.",
