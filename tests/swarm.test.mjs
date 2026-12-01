@@ -223,6 +223,14 @@ test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-un
     '--catalog', join(value.directory, 'catalog.json')], { encoding: 'utf8' });
   assert.equal(cli.status, 0, cli.stderr);
   assert.equal(JSON.parse(cli.stdout).units.length, 2);
+  writeFileSync(join(value.directory, 'time.json'), JSON.stringify({ priority: 'time' }));
+  const config = spawnSync(process.execPath, [script, 'config', value.root, '--catalog', join(value.directory, 'catalog.json'),
+    '--config', join(value.directory, 'time.json')], { encoding: 'utf8' });
+  assert.equal(config.status, 0, config.stderr);
+  const effective = JSON.parse(config.stdout);
+  assert.equal(effective.priority, 'time');
+  assert.equal(effective.worker.model, 'gpt-6.1-luna');
+  assert.match(effective.routes, /large separable modules\/files -> fanout/);
 });
 
 test('one batched settle binds, returns and serially integrates parallel writers, then closes', (t) => {

@@ -669,6 +669,7 @@ const usage = {
   status: 'usage',
   commands: {
     brief: 'brief <brief.json> --catalog <models.json> [--verify | --repair <findings.txt>] [--config <override.json>]  -> one-owner {request, prompt, controller}; no ledger',
+    config: 'config <checkout> [--catalog <models.json>] [--config <override.json>]  -> effective enabled, priority, concurrency and worker model',
     fanout: 'fanout <plan.json> --catalog <models.json> [--repair <findings.json>] [--config <override.json>]  -> parallel unit {request, prompt}s, verify and controller steps; no ledger',
     route: 'route <plan.json> [--config <override.json>]  -> delegate | split | direct',
     init: 'init <state.json> --plan <plan.json> --catalog <models.json> [--config <override.json>]',
@@ -705,6 +706,15 @@ function main() {
       console.log(JSON.stringify(briefTask(brief, loadConfig(brief.checkout, { configFile: values.config }),
         readJson(values.catalog), { verify: Boolean(values.verify), repair: values.repair === undefined ? undefined
           : readFileSync(values.repair, 'utf8') }))); return;
+    }
+    if (command === 'config' && file) {
+      const effective = loadConfig(file, { configFile: values.config });
+      const worker = values.catalog ? resolveModels(effective, readJson(values.catalog)).implementation.request : null;
+      console.log(JSON.stringify({ enabled: effective.enabled, priority: effective.priority,
+        maxConcurrency: effective.maxConcurrency, worker,
+        routes: effective.priority === 'time'
+          ? 'time: small or coupled -> direct; large single-trace -> delegate; large separable modules/files -> fanout'
+          : 'cost: delegate by default; split only for substantial independent units' })); return;
     }
     if (command === 'fanout' && file && values.catalog) {
       const plan = readJson(file);

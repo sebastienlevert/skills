@@ -33,10 +33,19 @@ change elapsed time, and each split adds coordination turns.
 
 ## Choose the route
 
+Start with one preflight command; it reports the effective configuration
+(user, repository and override layers merged) and the resolved worker model:
+
+```text
+node <skill>\scripts\swarm.mjs config <checkout> [--catalog <models.json>]
+```
+
 The `priority` setting (default `cost`) sets the objective; a user who asks for
-speed means `time`. Under `cost`, delegate by default. Under `time`, keep small or
-coupled changes direct (a worker only adds latency), delegate large single-trace
-work (it avoids a long, slow controller session) and fan out large separable work.
+speed means `time` regardless of configuration. Under `cost`, delegate by default.
+Under `time`, keep small or coupled changes direct (a worker only adds latency),
+delegate large single-trace work (it avoids a long, slow controller session) and
+**fan out** large work that splits into separate modules or files: that is the
+only route that cuts elapsed time below a single session's.
 
 | Route | Use when | Shape |
 |---|---|---|
