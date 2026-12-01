@@ -137,7 +137,10 @@ export function buildConsult(input, config, catalog, { ledger: ledgerFile } = {}
   const prompt = `Advisor consult: ${packet.id} (${packet.checkpoint}).\n` +
     `You advise an executor model working in checkout: ${checkout}. Advise only: do not edit files, run ` +
     'state-changing commands, start agents, commit or publish. Read only the paths listed below plus git status ' +
-    'and git diff; keep reading targeted. You do not see the executor transcript; rely on this packet.\n' +
+    'and git diff. You do not see the executor transcript; rely on this packet.\n' +
+    'Be brief in tool use: every turn re-reads your context, so read what you need in ONE batch of parallel ' +
+    'calls (at most 8 reads), then answer. Do not explore beyond the listed paths, run tests or re-derive what ' +
+    'the packet already states.\n' +
     `Checkpoint: ${CHECKPOINTS[packet.checkpoint]}\n` +
     `Question: ${packet.question}\nContext:\n${packet.context}\n` +
     list('Options considered', packet.options) + list('Evidence', packet.evidence) +
@@ -150,7 +153,8 @@ export function buildConsult(input, config, catalog, { ledger: ledgerFile } = {}
   }
   return { route: 'advisor', taskId: packet.id, checkpoint: packet.checkpoint, request, prompt,
     used: ledgerFile ? ledger.consults.length : null, budget: effective.maxConsults,
-    controller: 'Pass request and prompt unchanged to one synchronous read-only native task; its return is ' +
+    controller: 'Pass request and prompt unchanged to one synchronous native task, using a read-only agent type ' +
+      '(for example explore) when the host offers one; its return is ' +
       'final, do not poll. Record one line "Advisor (checkpoint): advice -> action". The request, project rules ' +
       'and acceptance tests win over advice; the advisor never edits, tests or publishes.' };
 }

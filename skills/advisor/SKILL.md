@@ -43,7 +43,10 @@ host reports them.
 ## 2. Execute everything yourself
 
 Follow the owner skill in full: scoping, edits, focused and functional checks, the
-final gate and delivery. Never hand work to the advisor. Consult only here:
+final gate and delivery. Never hand work to the advisor. A cheaper executor pays
+for itself only in few turns: batch independent reads and edits as parallel tool
+calls, write each file whole where you can, and run focused checks once after a
+batch of edits, rerunning only what failed. Consult only here:
 
 | Checkpoint | When | Skip when |
 |---|---|---|
@@ -82,8 +85,9 @@ large change typically uses `plan` and `review`.
    ```
 
 3. Pass the returned `request` model/effort and `prompt` unchanged to **one
-   synchronous** native task. Its return is final: never poll or read its
-   transcript.
+   synchronous** native task, using a read-only agent type (for example
+   `explore`) when the host offers one. The consult reads in one batch and
+   answers. Its return is final: never poll or read its transcript.
 4. Act on it. Record one line, `Advisor (<checkpoint>): <advice> -> <action>`.
    Adopt advice that fits the request; when you decline it, say why. The user's
    request, project rules and acceptance tests win over advice.
