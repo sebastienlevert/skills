@@ -19,9 +19,9 @@
   "note": "Request bank v2 and namespaced transformation v1 accompany the final candidate snapshot refresh. The 24 v1 trials selected identical ambient implement content without delegation and are invalid treatment evidence; preserve their artifacts, never relabel or pool them with v2. Product tests are owner-reported, not live benchmark evidence.",
   "advisor": {
     "repository": "sebastienlevert/skills",
-    "revision": "448407cfc1839fe654b1f481587e2c03522dd4c4",
-    "commitTree": "2544153cea8fe3d4891c7998418f4ae5d2a66a43",
-    "sourceTreeSha256": "2085f4324071ab6343d003a8bb71bbb45965997922bc70695fb5cf15e8cd2222",
+    "revision": "e49edc7d4235e090dda6855dfc286285c523eba2",
+    "commitTree": "e649900292ae0560e0d6c3c81f6d78302486c7f8",
+    "sourceTreeSha256": "0a6e50cc283114199d4bd45fbeecb36e2d13f252d675d6bdcdf2f50dd9d98eb4",
     "skills": ["implement", "test-plan", "advisor"]
   }
 }

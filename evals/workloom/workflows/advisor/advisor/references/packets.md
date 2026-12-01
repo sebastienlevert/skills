@@ -3,6 +3,9 @@
 A consult is only as good as its packet. The advisor cannot see the executor's
 transcript, so a packet must carry the judgment needed, the facts behind it and
 where to look. Keep it short: a focused packet costs less and gets sharper advice.
+The advisor reads at most about eight files in one batch, so list the few paths
+that matter most (the request, the key source files and the decisive tests)
+rather than every file you touched.
 
 ## Plan
 
