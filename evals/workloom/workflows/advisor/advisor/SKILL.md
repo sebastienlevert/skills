@@ -86,10 +86,11 @@ or risky change typically uses `plan` and `review`.
    node <skill>\scripts\advisor.mjs consult <packet.json> --catalog <models.json> --ledger <session-dir>\advisor-ledger.json
    ```
 
-3. Pass the returned `request` model/effort and `prompt` unchanged to **one
-   synchronous** native task, using a read-only agent type (for example
-   `explore`) when the host offers one. The consult reads in one batch and
-   answers. Its return is final: never poll or read its transcript.
+3. Pass the returned `request` model/effort and `prompt` verbatim to **one
+   synchronous** native task named by the packet id (fill any name or
+   description the host's task tool requires), using a read-only agent type (for
+   example `explore`) when the host offers one. The consult reads in one batch
+   and answers. Its return is final: never poll or read its transcript.
 4. Act on it. Record one line, `Advisor (<checkpoint>): <advice> -> <action>`.
    Adopt advice that fits the request; when you decline it, say why. The user's
    request, project rules and acceptance tests win over advice.

@@ -169,7 +169,8 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
         : 'Return at most 250 words of findings with file references and confidence. ') +
     'Actual model/effort are unknown unless the host reports them.';
   const controller = writer
-    ? 'Pass request and prompt verbatim to one synchronous task; its return is final, do not poll. ' +
+    ? 'Pass request and prompt verbatim to one synchronous task named by taskId (fill any name or description ' +
+      'the host task tool requires); its return is final, do not poll. ' +
       'For a medium or large change, then rerun this command with --verify and send that prompt as one ' +
       'synchronous read-only task. Write findings from verification or a failing final gate to a file and ' +
       'rerun with --repair <file> once. Accept when the final gate passes and no findings remain. ' +
@@ -272,7 +273,8 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
     controller: repairs
       ? 'Send every repair request (prompt verbatim) in ONE response as parallel synchronous native tasks, then ' +
         'rerun the final gate and every plan check in one quiet shell command.'
-      : 'Send every unit request (prompt verbatim) in ONE response as parallel synchronous native tasks; their ' +
+      : 'Send every unit request (prompt verbatim, task named by its taskId) in ONE response as parallel synchronous ' +
+        'native tasks; their ' +
         'returns are final, do not poll. Check first: run the final gate and every plan check in ONE quiet shell ' +
         'command. Accept ' +
         'when all pass and no unit reported a cross-unit need, contract question or unresolved risk; do not ' +
