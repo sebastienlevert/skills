@@ -44,7 +44,7 @@ test('consults build a read-only, self-contained advisor contract within the led
   assert.ok(result.prompt.includes(`Checkpoint: ${CHECKPOINTS.plan}`));
   assert.match(result.prompt, /Question: Is streaming[\s\S]*Options considered:\n- Stream rows[\s\S]*Paths you may read:\n- src\/validator\.ts/);
   assert.match(result.prompt, /Return at most 200 words: Recommendation[\s\S]*Confidence/);
-  assert.match(result.controller, /one synchronous native task, using a read-only agent type[\s\S]*do not poll[\s\S]*win over advice/);
+  assert.match(result.controller, /one synchronous native task named "plan-1" \(fill any name or description[\s\S]*read-only agent type[\s\S]*do not poll[\s\S]*win over advice/);
   assert.equal(result.used, 1);
   buildConsult(packet(checkout, { id: 'review-1', checkpoint: 'review' }), mergeConfig({ maxConsults: 2 }), catalog, { ledger });
   assert.throws(() => buildConsult(packet(checkout, { id: 'stuck-1', checkpoint: 'stuck' }), mergeConfig({ maxConsults: 2 }),

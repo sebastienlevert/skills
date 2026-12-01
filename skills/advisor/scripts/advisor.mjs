@@ -153,8 +153,9 @@ export function buildConsult(input, config, catalog, { ledger: ledgerFile } = {}
   }
   return { route: 'advisor', taskId: packet.id, checkpoint: packet.checkpoint, request, prompt,
     used: ledgerFile ? ledger.consults.length : null, budget: effective.maxConsults,
-    controller: 'Pass request and prompt unchanged to one synchronous native task, using a read-only agent type ' +
-      '(for example explore) when the host offers one; its return is ' +
+    controller: `Pass request and prompt verbatim to one synchronous native task named "${packet.id}" (fill any ` +
+      'name or description the host task tool requires), using a read-only agent type (for example explore) ' +
+      'when the host offers one; its return is ' +
       'final, do not poll. Record one line "Advisor (checkpoint): advice -> action". The request, project rules ' +
       'and acceptance tests win over advice; the advisor never edits, tests or publishes.' };
 }
