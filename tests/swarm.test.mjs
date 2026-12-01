@@ -124,7 +124,8 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /acceptance tests run with exit codes/);
   assert.match(result.prompt, /review your complete diff against every requirement as a strict reviewer/);
   assert.match(result.prompt, /parallel tool calls[\s\S]*browser checks after edits settle/);
-  assert.match(result.prompt, /nothing under protected paths[\s\S]*binding: never work around them/);
+  assert.match(result.prompt, /nothing changed under protected paths[\s\S]*binding: never work around them/);
+  assert.match(result.prompt, /git-ignored paths such as node_modules\/: never run package-manager installs/);
   assert.doesNotMatch(result.prompt, /Repair pass/);
   assert.match(result.controller, /do not poll[\s\S]*--verify[\s\S]*--repair[\s\S]*Do not read source or edit/);
   assert.ok(result.prompt.length < 2400);
@@ -199,6 +200,7 @@ test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-un
     /Write only these paths[\s\S]*- tools\/game\/engine\.mjs[\s\S]*Other units own:\n- cli: tools\/game\/cli\.mjs, README\.md, package\.json/);
   assert.match(result.units[0].prompt, /Shared contract every unit relies on:\nengine\.mjs exports step/);
   assert.match(result.units[1].prompt, /Never edit paths outside your list/);
+  assert.match(result.units[1].prompt, /never run package-manager installs, updates or lockfile refreshes/);
   assert.match(result.verify.prompt, /^Scoped native worker: fanout-verify \(review\)\./);
   assert.match(result.controller, /ONE response as parallel[\s\S]*final gate and the verify task in parallel[\s\S]*--repair/);
   const repairs = fanoutTasks(plan, mergeConfig(), catalog, { repairs: { cli: 'exit code 2 expected for invalid maps' } });

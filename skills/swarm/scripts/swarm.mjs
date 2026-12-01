@@ -91,6 +91,10 @@ export function routePlan(plan, config = {}) {
 }
 
 const briefKeys = ['id', 'role', 'checkout', 'outcome', 'acceptance', 'constraints', 'checks', 'protected'];
+// git status hides ignored directories, so workers cannot confirm them; dependency tools rewrite them silently.
+const ignoredPaths = 'Git status does not show git-ignored paths such as node_modules/: never run package-manager ' +
+  'installs, updates or lockfile refreshes (for example npm install --package-lock-only) unless the brief allows ' +
+  'dependency changes; edit manifest and lock files directly instead. ';
 const lines = (value, max) => value === undefined ? [] : Array.isArray(value) && value.length <= max &&
   value.every(text) ? value : null;
 
@@ -149,12 +153,13 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
       'related checks in one command; run slow functional or browser checks after edits settle and again only ' +
       'to confirm a fix. Before returning, review your complete diff against every requirement as a strict ' +
       'reviewer (correctness; security such as paths, links and malformed input; compatibility; docs; missed ' +
-      'consumers), fix what you find, and confirm git status shows nothing under protected paths. '
+      'consumers), fix what you find, and confirm nothing changed under protected paths. '
       : verify ? requirements + contracts + 'Report each failure with a short output excerpt. Check every ' +
         'requirement against git status and git diff, reading code only where the diff leaves it unclear. '
         : 'Investigate only what the outcome needs. ') +
     'Constraints and protected paths are binding: never work around them (for example, with a tool that ' +
     'rewrites a protected directory as a side effect); if one blocks the outcome, report it instead. ' +
+    ignoredPaths +
     'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
     'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
     (writer ? 'Return at most 200 words: files changed; every requirement of the authoritative request with ' +
@@ -246,6 +251,7 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
       'contract change, report it. Other units may be unfinished while you work: report their failures instead ' +
       'of fixing them. Work in few turns: batch independent reads and edits as parallel tool calls. Before ' +
       'returning, review your own diff against your requirements. Constraints and protected paths are binding. ' +
+      ignoredPaths +
       'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
       'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
       'Return at most 150 words: files written; requirements covered with the evidencing test or command; ' +
