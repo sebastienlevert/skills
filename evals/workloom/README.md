@@ -3,8 +3,9 @@
 This is an opt-in development harness built on
 [Microsoft Vally](https://github.com/microsoft/vally), pinned to `0.21.0`.
 It evaluates complete workflows, not persuasive completion summaries.
-The default bank replays **six real historical changes and three authored
-greenfield builds in full pinned repository snapshots**. The original 12
+The default bank replays **six real historical changes, three authored
+greenfield builds and one authored brownfield change in full pinned repository
+snapshots**. The original 12
 synthetic cases remain a separate smoke suite.
 No paid trials,
 LLM judges, dashboard server or scheduled benchmark start automatically.
@@ -22,16 +23,25 @@ LLM judges, dashboard server or scheduled benchmark start automatically.
 | Large | Build the `vault-run` game from a predefined rule set: map, engine, solver, analyzer, generator, replay and CLI modules | Adaptive |
 | Large | Build `sheet-calc`, a spreadsheet engine: formula parser, functions, dependency graph and cycles, evaluation with error propagation, CSV I/O and CLI | Adaptive |
 | Large | Build `task-graph`, a build orchestrator simulator: Taskfile parser with interpolation, graph and cycles, globs, staleness, N-worker schedule with critical path, DOT/JSON export and CLI | Adaptive |
+| Large | Add opt-in `vault-run` rules 2 (guard sight, alarm, shadows) across all seven existing modules, with a versioned replay format, migration and new CLI flags, keeping rules 1 intact | Adaptive (coupled) |
 
 The first six are actual changes from this repository's history, with 35–83
 tracked starting files, not function stubs with a prescribed edit list.
-The last three are authored greenfield builds (family `greenfield-build`) on the
+The next three are authored greenfield builds (family `greenfield-build`) on the
 same full repository: six or seven modules behind explicit contracts, each with
 its own public contract test file (26-55 tests per task), so they test whether
 subagents pay off on separable work. Their references live on the public
 `benchmark/vault-run-reference`, `benchmark/sheet-calc-reference` and
 `benchmark/task-graph-reference` branches, not in `main`; their tests were
-mutation-checked against deliberately broken references. The requests
+mutation-checked against deliberately broken references.
+The last is an authored brownfield change (family `brownfield-feature`): its
+starting snapshot already contains the complete `vault-run` game, and one new
+state shape (rules, alarm, shadows) must thread through all seven modules while
+the 26 existing contract tests keep passing beside 24 new ones. It is coupled by
+design (`units: 1`), so it tests whether a strategy keeps one owner where a
+module split would conflict. Its reference is on `benchmark/vault-run-v2-reference`;
+the starter fails every new test file and 34 of 34 targeted mutations were caught.
+The requests
 describe outcomes and public contracts; the agent discovers relevant files,
 existing tests, conventions and dependent consumers. "Large" is relative to
 this repository, not a calibrated duration or a cross-project difficulty claim.
@@ -123,7 +133,7 @@ npm.cmd run eval:plan
 npm.cmd run eval:oracle
 ```
 
-These commands default to the nine repository tasks. To explicitly run
+These commands default to the ten repository tasks. To explicitly run
 the original tiny smoke suite, use:
 
 ```powershell

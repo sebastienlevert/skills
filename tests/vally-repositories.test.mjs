@@ -25,8 +25,8 @@ async function fixture(t, id) {
 
 test('real workload inputs are pinned full repositories without future history or prescribed edit paths', async (t) => {
   const { root, bank, item } = await fixture(t, 'repo-workspace-initialization');
-  assert.equal(bank.cases.length, 9);
-  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 5);
+  assert.equal(bank.cases.length, 10);
+  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 6);
   assert.ok((await readdir(root)).includes('README.md'));
   assert.ok(!(await readdir(root)).includes('.git'));
   const task = JSON.parse(await readFile(join(root, '.benchmark', 'task.json'), 'utf8'));
@@ -69,6 +69,20 @@ test('the authored greenfield builds fail on the starter and pass with their mul
     assert.equal(result.passed, true, JSON.stringify(result));
     assert.ok(result.counts.passed >= minimum, `${id}: ${result.counts.passed}`);
   }
+});
+
+test('the brownfield rules-2 change fails on the existing game and passes with its coupled reference', async (t) => {
+  const { root, bank, item } = await fixture(t, 'repo-vault-run-v2');
+  assert.equal(item.family, 'brownfield-feature');
+  assert.equal(item.units, 1);
+  assert.equal(item.acceptanceTests.filter((path) => path.startsWith('tests/vault-run-v2-')).length, 7);
+  assert.match(await readFile(join(root, 'REQUEST.md'), 'utf8'), /rules 2/);
+  assert.ok((await readdir(join(root, 'tools', 'vault-run'))).includes('engine.mjs'));
+  assert.equal((await gradeRepository(item, root, bank)).passed, false);
+  await applyRepositoryReference(item, root, bank);
+  const result = await gradeRepository(item, root, bank);
+  assert.equal(result.passed, true, JSON.stringify(result));
+  assert.ok(result.counts.passed >= 50, `${result.counts.passed}`);
 });
 
 test('the public acceptance runner resolves tests against the checkout without modifying it', async (t) => {

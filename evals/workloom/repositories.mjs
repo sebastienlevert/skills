@@ -20,7 +20,7 @@ async function frozenBytes(name) {
 export async function loadRepositoryBank() {
   const bank = JSON.parse(await readFile(join(sourcesHome, 'bank.json'), 'utf8'));
   const sources = JSON.parse(await readFile(join(sourcesHome, 'sources.json'), 'utf8'));
-  if (bank.version !== 1 || bank.policy !== 'quality-gated-pareto' || bank.cases.length !== 9 ||
+  if (bank.version !== 1 || bank.policy !== 'quality-gated-pareto' || bank.cases.length !== 10 ||
       sources.version !== 1 || sources.repository !== bank.repository) throw new Error('Invalid repository bank');
   const ids = new Set();
   for (const item of bank.cases) {
