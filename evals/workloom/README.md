@@ -3,8 +3,8 @@
 This is an opt-in development harness built on
 [Microsoft Vally](https://github.com/microsoft/vally), pinned to `0.21.0`.
 It evaluates complete workflows, not persuasive completion summaries.
-The default bank replays **six real historical changes and one authored
-greenfield build in full pinned repository snapshots**. The original 12
+The default bank replays **six real historical changes and three authored
+greenfield builds in full pinned repository snapshots**. The original 12
 synthetic cases remain a separate smoke suite.
 No paid trials,
 LLM judges, dashboard server or scheduled benchmark start automatically.
@@ -20,14 +20,18 @@ LLM judges, dashboard server or scheduled benchmark start automatically.
 | Large | Build the deterministic approval-policy engine and lifecycle integration | Adaptive |
 | Large | Deliver the portable HTML paper tool, reader, templates and review | Adaptive |
 | Large | Build the `vault-run` game from a predefined rule set: map, engine, solver, analyzer, generator, replay and CLI modules | Adaptive |
+| Large | Build `sheet-calc`, a spreadsheet engine: formula parser, functions, dependency graph and cycles, evaluation with error propagation, CSV I/O and CLI | Adaptive |
+| Large | Build `task-graph`, a build orchestrator simulator: Taskfile parser with interpolation, graph and cycles, globs, staleness, N-worker schedule with critical path, DOT/JSON export and CLI | Adaptive |
 
 The first six are actual changes from this repository's history, with 35–83
 tracked starting files, not function stubs with a prescribed edit list.
-`repo-vault-run-cli` is an authored greenfield build (family
-`greenfield-build`) on the same full repository: seven modules behind explicit
-contracts, each with its own public contract test file, so it tests whether
-subagents pay off on separable work. Its reference lives on the public
-`benchmark/vault-run-reference` branch, not in `main`. The requests
+The last three are authored greenfield builds (family `greenfield-build`) on the
+same full repository: six or seven modules behind explicit contracts, each with
+its own public contract test file (26-55 tests per task), so they test whether
+subagents pay off on separable work. Their references live on the public
+`benchmark/vault-run-reference`, `benchmark/sheet-calc-reference` and
+`benchmark/task-graph-reference` branches, not in `main`; their tests were
+mutation-checked against deliberately broken references. The requests
 describe outcomes and public contracts; the agent discovers relevant files,
 existing tests, conventions and dependent consumers. "Large" is relative to
 this repository, not a calibrated duration or a cross-project difficulty claim.
@@ -114,7 +118,7 @@ npm.cmd run eval:plan
 npm.cmd run eval:oracle
 ```
 
-These commands default to the seven repository tasks. To explicitly run
+These commands default to the nine repository tasks. To explicitly run
 the original tiny smoke suite, use:
 
 ```powershell
@@ -184,6 +188,7 @@ family at `high`) through Vally's `/defaults/model` variant override:
 |---|---|---|---|
 | `direct` | session default (`gpt-6.2-sol`) | baseline `implement` + `test-plan` | none |
 | `auto` | session default | candidate + `swarm` | bounded scoped workers |
+| `fast` | session default | candidate + `swarm` with `profiles/fast.json` (`priority: time`) | fast-lane fan-out of disjoint owners on separable work |
 | `advisor` | cheaper executor | advisor snapshot (`implement` + `test-plan` + `advisor`, entry `advisor`) | read-only advisor consults only |
 | `luna` | cheaper executor | baseline (control) | none |
 

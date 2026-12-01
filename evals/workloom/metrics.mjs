@@ -203,7 +203,7 @@ const median = (values) => {
 };
 
 // Treatment arms compared against the direct (current default) arm; auto* report fields describe the treatment.
-export const TREATMENTS = ['auto', 'advisor', 'luna'];
+export const TREATMENTS = ['auto', 'advisor', 'luna', 'fast'];
 
 export function compareRecords(records, bank, minimumPairs = 3, workflowInputs, { treatment = 'auto' } = {}) {
   if (!Number.isInteger(minimumPairs) || minimumPairs < 1) throw new Error('Invalid repetition minimum');

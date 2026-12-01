@@ -151,7 +151,7 @@ export async function prepare({ modelCatalog } = {}) {
   const skillPaths = (arm) => Object.values(workflows.arms[arm].skills).map((skill) =>
     `workflow-skills/${arm}/${skill.name}`);
   const armFiles = (arm) => [
-    { src: `../profiles/${arm === 'auto' ? 'auto' : 'direct'}.json`, dest: '.workloom/swarm.json' },
+    { src: `../profiles/${['auto', 'fast'].includes(arm) ? arm : 'direct'}.json`, dest: '.workloom/swarm.json' },
     ...(arm === 'advisor' ? [{ src: '../profiles/advisor.json', dest: '.workloom/advisor.json' }] : []),
     { src: `workflow-bindings/${arm}.json`, dest: '.workloom/workflow.json' },
     { src: 'model-catalog.json', dest: '.workloom/model-catalog.json' },

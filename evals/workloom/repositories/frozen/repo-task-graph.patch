@@ -1,0 +1,2757 @@
+diff --git a/package.json b/package.json
+index 18b5129dc074a1b5f85f9a83ca5cf6aabd127d62..c2ccb36bb4cfcda5db5ddd88b1b3e225d28603f6 100644
+--- a/package.json
++++ b/package.json
+@@ -5,6 +5,7 @@
+   "scripts": {
+     "test": "node --test",
+     "validate": "node scripts/validate-marketplace.mjs",
++    "task-graph": "node tools/task-graph/cli.mjs",
+     "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs"
+   },
+   "engines": { "node": ">=22" },
+diff --git a/tests/task-graph-cli.test.mjs b/tests/task-graph-cli.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e26f132dbd1dbf8a2ddf11041fa18d2ee2d05f7e
+--- /dev/null
++++ b/tests/task-graph-cli.test.mjs
+@@ -0,0 +1,270 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { execFile } from 'node:child_process';
++import { createHash } from 'node:crypto';
++import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const root = fileURLToPath(new URL('..', import.meta.url));
++const cli = join(root, 'tools', 'task-graph', 'cli.mjs');
++// Asynchronous so independent invocations can run concurrently.
++const run = (...args) => new Promise((resolve) => {
++  execFile(process.execPath, [cli, ...args], { encoding: 'utf8' }, (error, stdout, stderr) => {
++    resolve({ status: error ? error.code : 0, stdout, stderr });
++  });
++});
++const all = (...calls) => Promise.all(calls.map((args) => run(...args)));
++const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
++const usage = 'usage: task-graph <command> <taskfile> [targets...] [options]; commands: validate, order, schedule, ' +
++  'critical-path, stale, graph, explain, fmt, affected';
++
++const diamond = [
++  '[vars]', 'out = dist', '',
++  '[task a]', 'cmd = make a', 'inputs = src/a/*.c', 'outputs = ${out}/a.o', 'duration = 3', '',
++  '[task b]', 'deps = a', 'cmd = make b', 'duration = 2', 'tags = check', '',
++  '[task c]', 'deps = a', 'cmd = make c', 'inputs = src/c.c', 'outputs = ${out}/c.o', 'duration = 4', '',
++  '[task d]', 'deps = b, c', 'cmd = make d', 'duration = 1', 'tags = ship', '',
++].join('\n');
++const manifest = 'h1 src/a/x.c\nh2 dist/a.o\nh3 src/c.c\n';
++// Digests follow the documented formula; dist/c.o is absent from the manifest.
++const cache = JSON.stringify({ version: 1, tasks: {
++  a: { inputs: sha('cmd make a\nh1 src/a/x.c\n'), outputs: sha('h2 dist/a.o\n') },
++  b: { inputs: sha('cmd make b\n'), outputs: sha('') },
++  c: { inputs: sha('cmd make c\nh3 src/c.c\n'), outputs: sha('') },
++  d: { inputs: sha('cmd make d\n'), outputs: sha('') },
++} });
++
++function workspace(t) {
++  const directory = mkdtempSync(join(tmpdir(), 'task-graph-cli-'));
++  t.after(() => rmSync(directory, { recursive: true, force: true }));
++  const write = (name, text) => {
++    const file = join(directory, name);
++    writeFileSync(file, text);
++    return file;
++  };
++  write.path = (name) => join(directory, name);
++  return write;
++}
++
++function fixture(t) {
++  const write = workspace(t);
++  return { write, file: write('Taskfile', diamond), manifest: write('files.txt', manifest),
++    cache: write('cache.json', cache) };
++}
++
++function expectOut(result, stdout, status = 0) {
++  assert.equal(result.stderr, '');
++  assert.equal(result.stdout, `${stdout}\n`);
++  assert.equal(result.status, status);
++}
++
++function expectErr(result, stderr, status) {
++  assert.equal(result.stdout, '');
++  assert.equal(result.stderr, `${stderr}\n`);
++  assert.equal(result.status, status);
++}
++
++test('validate, order and critical-path print exact results for the whole graph or selected targets', async (t) => {
++  const { file } = fixture(t);
++  const [validated, order, partial, tagged, critical, criticalB] = await all(['validate', file], ['order', file],
++    ['order', file, 'c'], ['order', file, '@check'], ['critical-path', file], ['critical-path', file, 'b']);
++  // Stages [a], [b, c], [d]: three stages, the widest holding two tasks.
++  expectOut(validated, 'ok tasks=4 edges=4 roots=1 leaves=1 stages=3 width=2');
++  expectOut(order, 'a\nb\nc\nd');
++  expectOut(partial, 'a\nc');
++  expectOut(tagged, 'a\nb');
++  // Finish times: a 3, b 5, c 7, d 8; the subgraph for b is a (3) then b (2).
++  expectOut(critical, 'a -> c -> d\nlength 8');
++  expectOut(criticalB, 'a -> b\nlength 5');
++});
++
++test('schedule prints the timeline by start and worker, then the makespan', async (t) => {
++  const { file } = fixture(t);
++  const [two, one, subgraph, gantt, failing, failingChart] = await all(['schedule', file, '--workers', '2'],
++    ['schedule', file], ['schedule', file, 'b', '--workers', '3'], ['schedule', file, '--workers', '2', '--gantt'],
++    ['schedule', file, '--workers', '2', '--fail', 'b'], ['schedule', file, '--workers', '2', '--fail', 'b', '--gantt']);
++  // Ranks a 8, b 3, c 5, d 1. Two workers: a 0-3; c (w1) and b (w2) at 3; d at 7.
++  expectOut(two, '0-3 w1 a\n3-7 w1 c\n3-5 w2 b\n7-8 w1 d\nmakespan 8');
++  expectOut(one, '0-3 w1 a\n3-7 w1 c\n7-9 w1 b\n9-10 w1 d\nmakespan 10');
++  expectOut(subgraph, '0-3 w1 a\n3-5 w1 b\nmakespan 5');
++  expectOut(gantt, 'a w1 |###.....|\nc w1 |...####.|\nb w2 |...##...|\nd w1 |.......#|\nmakespan 8');
++  // b fails at 5, cancelling d; c still runs to 7.
++  expectOut(failing, '0-3 w1 a\n3-7 w1 c\n3-5 w2 b failed\ncancel d\nmakespan 7');
++  expectOut(failingChart, 'a w1 |###....|\nc w1 |...####|\nb w2 |...xx..|\ncancel d\nmakespan 7');
++});
++
++test('stale classifies against the manifest and cache, exits 4 when anything is stale and drives schedule skips',
++  async (t) => {
++    const { file, manifest: files, cache: state } = fixture(t);
++    const [whole, partial, scheduled, charted] = await all(['stale', file, '--manifest', files, '--cache', state],
++      ['stale', file, 'b', '--manifest', files, '--cache', state],
++      ['schedule', file, '--workers', '2', '--manifest', files, '--cache', state],
++      ['schedule', file, '--gantt', '--manifest', files, '--cache', state]);
++    // a and b match their cache; c's output dist/c.o is missing; d's own digests match but c is stale.
++    expectOut(whole,
++      'a: up-to-date\nb: up-to-date\nc: stale outputs-missing\nd: stale dependency-stale via c\n2 stale, 2 up-to-date', 4);
++    expectOut(partial, 'a: up-to-date\nb: up-to-date\n0 stale, 2 up-to-date');
++    // a and b are skipped at time 0, so c starts immediately and d follows.
++    expectOut(scheduled, 'skip a\nskip b\n0-4 w1 c\n4-5 w1 d\nmakespan 5');
++    expectOut(charted, 'skip a\nskip b\nc w1 |####.|\nd w1 |....#|\nmakespan 5');
++  });
++
++test('explain prints every detail and, with a manifest and cache, matches and status', async (t) => {
++  const { file, manifest: files, cache: state } = fixture(t);
++  const [d, a, c, dState] = await all(['explain', file, 'd'], ['explain', file, 'a', '--manifest', files, '--cache', state],
++    ['explain', file, 'c', '--manifest', files, '--cache', state],
++    ['explain', file, 'd', '--manifest', files, '--cache', state]);
++  expectOut(d, ['task: d', 'cmd: make d', 'duration: 1', 'priority: 0', 'tags: ship', 'deps: b, c',
++    'dependents: (none)', 'upstream: a, b, c', 'inputs: (none)', 'outputs: (none)', 'position: 4 of 4'].join('\n'));
++  expectOut(a, ['task: a', 'cmd: make a', 'duration: 3', 'priority: 0', 'tags: (none)', 'deps: (none)',
++    'dependents: b, c', 'upstream: (none)', 'inputs: src/a/*.c', 'outputs: dist/a.o', 'position: 1 of 4',
++    'matched inputs: src/a/x.c', 'matched outputs: dist/a.o', 'status: up-to-date', 'causes: (none)'].join('\n'));
++  assert.deepEqual(c.stdout.trim().split('\n').slice(-4), ['matched inputs: src/c.c', 'matched outputs: (none)',
++    'status: stale outputs-missing', 'causes: c (outputs-missing)']);
++  assert.deepEqual(dState.stdout.trim().split('\n').slice(-2),
++    ['status: stale dependency-stale via c', 'causes: c (outputs-missing)']);
++});
++
++test('graph exports DOT by default and JSON plans of the selected subgraph', async (t) => {
++  const { file } = fixture(t);
++  const [byDefault, dot, json] = await all(['graph', file], ['graph', file, '--format', 'dot'],
++    ['graph', file, 'c', '--format', 'json']);
++  const expectedDot = ['digraph tasks {', '  rankdir=LR;', '  node [shape=box];', '  "a" [label="a (3)"];',
++    '  "b" [label="b (2)"];', '  "c" [label="c (4)"];', '  "d" [label="d (1)"];', '  "a" -> "b";', '  "a" -> "c";',
++    '  "b" -> "d";', '  "c" -> "d";', '}'].join('\n');
++  expectOut(byDefault, expectedDot);
++  expectOut(dot, expectedDot);
++  const plan = { version: 1, order: ['a', 'c'], stages: [['a'], ['c']], tasks: [
++    { name: 'a', deps: [], dependents: ['c'], duration: 3, priority: 0, tags: [], cmd: 'make a',
++      inputs: ['src/a/*.c'], outputs: ['dist/a.o'] },
++    { name: 'c', deps: ['a'], dependents: [], duration: 4, priority: 0, tags: [], cmd: 'make c',
++      inputs: ['src/c.c'], outputs: ['dist/c.o'] },
++  ] };
++  expectOut(json, JSON.stringify(plan, null, 2));
++});
++
++test('--var overrides file variables, last one wins, and must be NAME=VALUE', async (t) => {
++  const { file, write } = fixture(t);
++  const needsVar = write('needs.txt', '[task a]\nduration = ${d}\n');
++  const [build, twice, missing, provided, digit, bare] = await all(['explain', file, 'a', '--var', 'out=build'],
++    ['explain', file, 'a', '--var', 'out=one', '--var', 'out=two=2'], ['critical-path', needsVar],
++    ['critical-path', needsVar, '--var', 'd=2'], ['order', file, '--var', '1x=2'], ['order', file, '--var', 'novalue']);
++  const outputs = (result) => result.stdout.split('\n').find((line) => line.startsWith('outputs: '));
++  assert.equal(outputs(build), 'outputs: build/a.o');
++  assert.equal(outputs(twice), 'outputs: two=2/a.o');
++  expectErr(missing, "error: line 2: undefined variable 'd'", 2);
++  expectOut(provided, 'a\nlength 2');
++  expectErr(digit, "error: invalid --var '1x=2'", 1);
++  expectErr(bare, "error: invalid --var 'novalue'", 1);
++});
++
++test('invalid Taskfiles exit 2 with every error and cycles exit 3', async (t) => {
++  const write = workspace(t);
++  const broken = write('broken.txt', '[task a]\ndeps = b, a, b\nduration = soon\n[task b]\ncmd = ${nope}\n');
++  const graph = write('graph.txt', '[task a]\ndeps = b, a, b, zz\n[task b]\n');
++  const cyclic = write('cyclic.txt', '[task a]\ndeps = c\n[task b]\ndeps = a\n[task c]\ndeps = b\n');
++  const commands = ['validate', 'order', 'schedule', 'critical-path', 'graph'];
++  const [parsed, targeted, validated, ...cycles] = await all(['validate', broken], ['order', broken, 'zz'],
++    ['order', graph], ...commands.map((command) => [command, cyclic]));
++  expectErr(parsed, "error: line 3: duration must be a positive integer\nerror: line 5: undefined variable 'nope'", 2);
++  // Parsing fails before targets are resolved.
++  assert.equal(targeted.status, 2);
++  expectErr(validated, ["error: task 'a' depends on itself", "error: task 'a' lists dependency 'b' more than once",
++    "error: task 'a' depends on unknown task 'zz'"].join('\n'), 2);
++  // Sorted walk: a -> c -> b -> a.
++  for (const result of cycles) expectErr(result, 'error: dependency cycle a -> c -> b -> a', 3);
++});
++
++test('fmt prints the canonical Taskfile with resolved values and is idempotent', async (t) => {
++  const { file, write } = fixture(t);
++  const canonical = ['[vars]', 'out = dist', '', '[task a]', 'inputs = src/a/*.c', 'outputs = dist/a.o', 'cmd = make a',
++    'duration = 3', '', '[task b]', 'deps = a', 'cmd = make b', 'duration = 2', 'tags = check', '', '[task c]',
++    'deps = a', 'inputs = src/c.c', 'outputs = dist/c.o', 'cmd = make c', 'duration = 4', '', '[task d]',
++    'deps = b, c', 'cmd = make d', 'tags = ship'].join('\n');
++  const [formatted, overridden] = await all(['fmt', file], ['fmt', file, '--var', 'out=o$', '--var', 'note=1']);
++  expectOut(formatted, canonical);
++  // Overrides are resolved into the output and "$" is written as "$$".
++  assert.equal(overridden.stdout.split('\n\n')[0], '[vars]\nnote = 1\nout = o$$');
++  assert.ok(overridden.stdout.includes('\noutputs = o$$/a.o\n'));
++  expectOut(await run('fmt', write('again.txt', formatted.stdout)), canonical);
++});
++
++test('affected lists changed-file and downstream tasks of the selected subgraph', async (t) => {
++  const { file } = fixture(t);
++  const [single, both, outside, none] = await all(['affected', file, '--changed', 'src/c.c'],
++    ['affected', file, '--changed', 'src\\a\\x.c, src/c.c'], ['affected', file, 'b', '--changed', 'src/c.c'],
++    ['affected', file, '--changed', '']);
++  expectOut(single, 'c: files src/c.c\nd: via c\n2 of 4 tasks affected');
++  expectOut(both, 'a: files src/a/x.c\nb: via a\nc: files src/c.c; via a\nd: via b, c\n4 of 4 tasks affected');
++  expectOut(outside, '0 of 2 tasks affected');
++  expectOut(none, '0 of 4 tasks affected');
++});
++
++test('usage, option, read, target, manifest and cache errors exit 1', async (t) => {
++  const { file, manifest: files, cache: state, write } = fixture(t);
++  const missing = write.path('missing.txt');
++  const usageCases = [[], ['fly', file], ['validate'], ['validate', file, 'a'], ['explain', file], ['stale', file],
++    ['stale', file, '--manifest', files], ['schedule', file, '--bogus'], ['schedule', file, '--workers'],
++    ['graph', file, '--format'], ['order', file, '--var'], ['fmt', file, 'a'], ['order', file, '--gantt'], ['order', file, '--fail', 'a'], ['affected', file], ['explain', file, 'a', '--format', 'json'],
++    ['order', missing, '--workers', '2']];
++  const cases = [
++    [['schedule', missing, '--workers', '0'], 'error: --workers must be a positive integer'],
++    [['schedule', file, '--workers', '2.5'], 'error: --workers must be a positive integer'],
++    [['graph', file, '--format', 'svg'], 'error: --format must be dot or json'],
++    [['schedule', file, '--manifest', files], 'error: --manifest and --cache must be used together'],
++    [['explain', file, 'a', '--cache', state], 'error: --manifest and --cache must be used together'],
++    [['order', missing], `error: cannot read ${missing}`],
++    [['order', file, 'zz'], "error: unknown task 'zz'"],
++    [['order', file, '@nope'], "error: no task has tag 'nope'"],
++    [['schedule', file, '--fail', 'a,zz'], "error: unknown task 'zz'"],
++    [['explain', file, 'zz', '--manifest', missing, '--cache', missing], "error: unknown task 'zz'"],
++    [['stale', file, '--manifest', missing, '--cache', state], `error: cannot read ${missing}`],
++    [['stale', file, '--manifest', files, '--cache', missing], `error: cannot read ${missing}`],
++    [['stale', file, '--manifest', write('bad.txt', 'justahash\n'), '--cache', state],
++      "error: manifest line 1: expected '<hash> <path>'"],
++    [['stale', file, '--manifest', files, '--cache', write('old.json', '{"version":2,"tasks":{}}')],
++      'error: invalid cache: expected version 1'],
++  ];
++  const results = await all(...usageCases, ...cases.map(([args]) => args));
++  usageCases.forEach((args, position) => expectErr(results[position], usage, 1));
++  cases.forEach(([, message], position) => expectErr(results[usageCases.length + position], message, 1));
++});
++
++test('bundled examples validate and come with a manifest and cache that show propagation', async () => {
++  const directory = join(root, 'tools', 'task-graph', 'examples');
++  const taskfiles = readdirSync(directory).filter((name) => name.endsWith('.taskfile'));
++  assert.ok(taskfiles.length >= 3);
++  const statuses = await Promise.all(taskfiles.map(async (name) => {
++    const file = join(directory, name);
++    const base = join(directory, name.replace(/\.taskfile$/, ''));
++    const state = ['--manifest', `${base}.manifest`, '--cache', `${base}.cache.json`];
++    const [validated, stale, scheduled, graph] = await all(['validate', file], ['stale', file, ...state],
++      ['schedule', file, '--workers', '2', ...state], ['graph', file, '--format', 'json']);
++    assert.equal(validated.status, 0, `${name}: ${validated.stderr}`);
++    const count = Number(validated.stdout.match(/tasks=(\d+)/)[1]);
++    assert.ok([0, 4].includes(stale.status), `${name}: ${stale.stderr}`);
++    const lines = stale.stdout.trim().split('\n');
++    assert.equal(lines.length, count + 1, name);
++    assert.equal(scheduled.status, 0, `${name}: ${scheduled.stderr}`);
++    assert.match(scheduled.stdout, /\nmakespan \d+\n$/);
++    assert.equal(JSON.parse(graph.stdout).order.length, count, name);
++    return lines.slice(0, -1);
++  }));
++  assert.ok(statuses.flat().some((line) => line.includes(': stale dependency-stale via ')));
++  assert.ok(statuses.flat().some((line) => line.endsWith(': up-to-date')));
++});
++
++test('the CLI is documented and exposed as an npm script', () => {
++  const readme = join(root, 'tools', 'task-graph', 'README.md');
++  assert.ok(existsSync(readme));
++  const text = readFileSync(readme, 'utf8');
++  for (const term of ['validate', 'order', 'schedule', 'critical-path', 'stale', 'graph', 'explain', 'fmt', 'affected',
++    '--var', '--gantt', '--fail', '--changed', 'missing-cache', 'inputs-changed', 'outputs-missing', 'outputs-changed',
++    'dependency-stale', 'digraph', '**']) {
++    assert.ok(text.includes(term), term);
++  }
++  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
++  assert.equal(scripts['task-graph'], 'node tools/task-graph/cli.mjs');
++});
+diff --git a/tests/task-graph-export.test.mjs b/tests/task-graph-export.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4f32cef4f6e8dd493731fb6aaba301bb85c80c49
+--- /dev/null
++++ b/tests/task-graph-export.test.mjs
+@@ -0,0 +1,108 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { parseTaskfile } from '../tools/task-graph/parse.mjs';
++import { toDot, toGantt, toJson, toPlan, toTaskfile } from '../tools/task-graph/export.mjs';
++
++const task = (name, deps = [], extra = {}) => ({ name, deps, inputs: [], outputs: [], cmd: '', duration: 1,
++  priority: 0, tags: [], ...extra });
++const small = [task('b', ['a'], { duration: 2 }), task('a', [], { duration: 3 }), task('c', ['b', 'a'])];
++
++test('DOT output sorts nodes by name and edges by dependent, then dependency', () => {
++  assert.equal(toDot(small), [
++    'digraph tasks {',
++    '  rankdir=LR;',
++    '  node [shape=box];',
++    '  "a" [label="a (3)"];',
++    '  "b" [label="b (2)"];',
++    '  "c" [label="c (1)"];',
++    '  "a" -> "b";',
++    '  "a" -> "c";',
++    '  "b" -> "c";',
++    '}',
++    '',
++  ].join('\n'));
++});
++
++test('DOT output highlights critical nodes and the edges between consecutive critical entries', () => {
++  assert.equal(toDot(small, { critical: ['a', 'b', 'c'] }), [
++    'digraph tasks {',
++    '  rankdir=LR;',
++    '  node [shape=box];',
++    '  "a" [label="a (3)", color=red];',
++    '  "b" [label="b (2)", color=red];',
++    '  "c" [label="c (1)", color=red];',
++    '  "a" -> "b" [color=red];',
++    '  "a" -> "c";',
++    '  "b" -> "c" [color=red];',
++    '}',
++    '',
++  ].join('\n'));
++  // DOT does not need an acyclic graph.
++  assert.equal(toDot([task('a', ['b']), task('b', ['a'])]).split('\n').slice(5, 7).join('\n'),
++    '  "b" -> "a";\n  "a" -> "b";');
++});
++
++test('JSON plans list tasks in topological order with stages and sorted dependents', () => {
++  const tasks = [
++    task('d', ['c', 'b'], { tags: ['ship'] }),
++    task('b', ['a'], { duration: 2 }),
++    task('c', ['a'], { duration: 4, priority: 1 }),
++    task('a', [], { duration: 3, cmd: 'make a', inputs: ['src/**'], outputs: ['out/a'] }),
++    task('e', [], { priority: -1 }),
++  ];
++  // Order: {a 0, e -1} -> a; {b 0, c 1, e} -> c; {b, e} -> b; {d 0, e -1} -> d; e.
++  // Stages: a, e at 0; b, c at 1; d at 2.
++  const entry = (name, deps, dependents, extra = {}) => ({ name, deps, dependents, duration: 1, priority: 0, tags: [],
++    cmd: '', inputs: [], outputs: [], ...extra });
++  const expected = {
++    version: 1,
++    order: ['a', 'c', 'b', 'd', 'e'],
++    stages: [['a', 'e'], ['b', 'c'], ['d']],
++    tasks: [
++      entry('a', [], ['b', 'c'], { duration: 3, cmd: 'make a', inputs: ['src/**'], outputs: ['out/a'] }),
++      entry('c', ['a'], ['d'], { duration: 4, priority: 1 }),
++      entry('b', ['a'], ['d'], { duration: 2 }),
++      entry('d', ['c', 'b'], [], { tags: ['ship'] }),
++      entry('e', [], [], { priority: -1 }),
++    ],
++  };
++  assert.deepEqual(toPlan(tasks), expected);
++  const json = toJson(tasks);
++  assert.equal(json, `${JSON.stringify(expected, null, 2)}\n`);
++  assert.ok(json.startsWith('{\n  "version": 1,\n  "order": [\n    "a",\n'));
++});
++
++test('JSON plans require an acyclic graph', () => {
++  assert.throws(() => toPlan([task('b', ['a']), task('a', ['b'])]), { message: 'dependency cycle a -> b -> a' });
++});
++
++test('Gantt rows pad names and workers and draw one character per time unit', () => {
++  const job = (name, worker, start, end) => ({ task: name, worker, start, end });
++  assert.equal(toGantt({ workers: 2, skipped: [], makespan: 8,
++    timeline: [job('a', 1, 0, 3), job('c', 1, 3, 7), job('b', 2, 3, 5), job('d', 1, 7, 8)] }),
++  'a w1 |###.....|\nc w1 |...####.|\nb w2 |...##...|\nd w1 |.......#|\n');
++  assert.equal(toGantt({ workers: 10, skipped: [], makespan: 3, timeline: [job('build', 10, 0, 2), job('t', 2, 1, 3)] }),
++    'build w10 |##.|\nt     w2  |.##|\n');
++  assert.equal(toGantt({ workers: 1, skipped: ['a'], makespan: 0, timeline: [] }), '');
++  // Failed tasks are drawn with x instead of #.
++  assert.equal(toGantt({ workers: 2, skipped: [], failed: ['b'], cancelled: ['d'], makespan: 7,
++    timeline: [job('a', 1, 0, 3), job('c', 1, 3, 7), job('b', 2, 3, 5)] }),
++  'a w1 |###....|\nc w1 |...####|\nb w2 |...xx..|\n');
++});
++
++test('toTaskfile writes a canonical Taskfile that parses back to the same document', () => {
++  const doc = { vars: { zeta: '$HOME', alpha: 'a', empty: '' }, tasks: [
++    task('build', ['gen'], { tags: ['web'], cmd: 'echo $PATH a', priority: 2, inputs: ['src/{a,b}.c', 'x'] }),
++    task('gen'),
++    task('pack', ['build'], { duration: 3, outputs: ['out/${v}.tgz'], priority: -1 }),
++  ] };
++  const text = [
++    '[vars]', 'alpha = a', 'empty =', 'zeta = $$HOME', '',
++    '[task build]', 'deps = gen', 'inputs = src/{a,b}.c, x', 'cmd = echo $$PATH a', 'priority = 2', 'tags = web', '',
++    '[task gen]', '',
++    '[task pack]', 'deps = build', 'outputs = out/$${v}.tgz', 'duration = 3', 'priority = -1', '',
++  ].join('\n');
++  assert.equal(toTaskfile(doc), text);
++  assert.deepEqual(parseTaskfile(text), doc);
++  assert.equal(toTaskfile({ tasks: [task('a')] }), '[task a]\n');
++});
+diff --git a/tests/task-graph-glob.test.mjs b/tests/task-graph-glob.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d9633d5cb1582a978058bff9241c40b092ad84d
+--- /dev/null
++++ b/tests/task-graph-glob.test.mjs
+@@ -0,0 +1,76 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { createMatcher, expandBraces, expandGlobs, matchGlob, normalizePath } from '../tools/task-graph/glob.mjs';
++
++function check(cases) {
++  for (const [pattern, path, expected] of cases) {
++    assert.equal(matchGlob(pattern, path), expected, `${pattern} vs ${path}`);
++  }
++}
++
++test('normalizePath uses forward slashes and resolves ., .. and repeated separators', () => {
++  assert.equal(normalizePath('.\\src\\\\a\\.\\b.js'), 'src/a/b.js');
++  assert.equal(normalizePath('./a/../b'), 'b');
++  assert.equal(normalizePath('../x/./y/'), '../x/y');
++  assert.equal(normalizePath('a/b/../../..'), '..');
++  assert.equal(normalizePath('../../a'), '../../a');
++  assert.equal(normalizePath('/abs//p/'), 'abs/p');
++  assert.equal(normalizePath(''), '');
++});
++
++test('* and ? never cross a slash; * may be empty and dot files are not special', () => {
++  check([
++    ['src/*.js', 'src/a.js', true], ['src/*.js', 'src/.js', true], ['src/*.js', 'src/sub/a.js', false],
++    ['*', 'README', true], ['*', 'a/b', false], ['.*', '.env', true], ['*.test.*', 'a.test.js', true],
++    ['src/?.js', 'src/a.js', true], ['src/?.js', 'src/ab.js', false], ['src/?.js', 'src/.js', false],
++    ['a?b', 'a/b', false], ['*.JS', 'a.js', false],
++    // ? is one Unicode code point, including astral characters.
++    ['?.txt', '\u00e9.txt', true], ['?.txt', '\u{1F600}.txt', true], ['??.txt', '\u{1F600}.txt', false],
++  ]);
++});
++
++test('a ** segment matches zero or more whole segments; elsewhere ** acts like *', () => {
++  check([
++    ['src/**/*.js', 'src/a.js', true], ['src/**/*.js', 'src/x/y/a.js', true], ['src/**/*.js', 'lib/a.js', false],
++    ['**/*.md', 'README.md', true], ['**/*.md', 'docs/a/b.md', true],
++    ['dist/**', 'dist', true], ['dist/**', 'dist/a/b', true], ['dist/**', 'distx/a', false],
++    ['a/**/b', 'a/b', true], ['a/**/b', 'a/x/y/b', true], ['a/**/b', 'a/xb', false],
++    ['a**b', 'axyb', true], ['a**b', 'a/b', false], ['**', 'anything/deep/x', true],
++  ]);
++});
++
++test('braces expand in order, nest, allow empty alternatives and must balance', () => {
++  assert.deepEqual(expandBraces('src/{a,b}/*.{js,ts}'), ['src/a/*.js', 'src/a/*.ts', 'src/b/*.js', 'src/b/*.ts']);
++  assert.deepEqual(expandBraces('{a,{b,c}d}'), ['a', 'bd', 'cd']);
++  assert.deepEqual(expandBraces('x{,.min}.js'), ['x.js', 'x.min.js']);
++  assert.deepEqual(expandBraces('{a}'), ['a']);
++  assert.deepEqual(expandBraces('{}'), ['']);
++  assert.deepEqual(expandBraces('plain'), ['plain']);
++  assert.throws(() => expandBraces('src/{a'), { message: "invalid pattern 'src/{a': unbalanced braces" });
++  assert.throws(() => expandBraces('a}b{'), { message: "invalid pattern 'a}b{': unbalanced braces" });
++  assert.throws(() => matchGlob('src/{a', 'src/a'), { message: "invalid pattern 'src/{a': unbalanced braces" });
++  // Each expansion is normalized, so "./x.js" is just "x.js".
++  check([['{.,lib}/x.js', 'x.js', true], ['{.,lib}/x.js', 'lib/x.js', true], ['*.{js,ts}', 'a.ts', true],
++    ['*.{js,ts}', 'a.tsx', false]]);
++});
++
++test('patterns and paths are both normalized and other characters are literal', () => {
++  check([
++    ['./src\\*.js', 'src/./a.js', true], ['src/../lib/*.js', 'lib\\a.js', true],
++    ['a+(b).js', 'a+(b).js', true], ['a.js', 'abjs', false], ['[ab].js', 'a.js', false], ['[ab].js', '[ab].js', true],
++    ['^$|x', '^$|x', true],
++  ]);
++  const matcher = createMatcher('src/**/*.ts');
++  assert.equal(matcher('src/x/y.ts'), true);
++  assert.equal(matcher('lib/y.ts'), false);
++});
++
++test('expandGlobs returns sorted unique normalized matches and negations exclude from any position', () => {
++  const paths = ['src/b.js', 'src\\a.js', './src/a.js', 'src/a.test.js', 'lib/c.js', 'src/Z.js', 'docs/x.md'];
++  // Ordinal order puts "src/Z.js" before "src/a.js".
++  assert.deepEqual(expandGlobs(['!**/*.test.js', 'src/*.js', 'lib/*.js'], paths),
++    ['lib/c.js', 'src/Z.js', 'src/a.js', 'src/b.js']);
++  assert.deepEqual(expandGlobs(['src/*.js', '!src/a*'], paths), ['src/Z.js', 'src/b.js']);
++  assert.deepEqual(expandGlobs(['!docs/**'], paths), []);
++  assert.deepEqual(expandGlobs([], paths), []);
++});
+diff --git a/tests/task-graph-graph.test.mjs b/tests/task-graph-graph.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8553ca56aac0128b27a6bb80c33c9520d3416663
+--- /dev/null
++++ b/tests/task-graph-graph.test.mjs
+@@ -0,0 +1,86 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { dependentsOf, findCycle, selectTargets, stages, summarize, topoOrder, upstreamOf, validateGraph }
++  from '../tools/task-graph/graph.mjs';
++
++const task = (name, deps = [], extra = {}) => ({ name, deps, inputs: [], outputs: [], cmd: '', duration: 1,
++  priority: 0, tags: [], ...extra });
++const names = (tasks) => tasks.map((entry) => entry.name);
++const project = [
++  task('app', ['lib', 'assets']),
++  task('lib', ['core']),
++  task('core'),
++  task('assets'),
++  task('docs', [], { tags: ['release'] }),
++  task('tests', ['lib'], { tags: ['ci', 'release'] }),
++];
++
++test('validateGraph reports self, unknown and repeated dependencies in order', () => {
++  const tasks = [task('a', ['a', 'b', 'zz', 'b', 'zz', 'a']), task('b'), task('c', ['b', 'c'])];
++  assert.deepEqual(validateGraph(tasks), [
++    "task 'a' depends on itself",
++    "task 'a' depends on unknown task 'zz'",
++    "task 'a' lists dependency 'b' more than once",
++    "task 'a' lists dependency 'zz' more than once",
++    "task 'a' lists dependency 'a' more than once",
++    "task 'c' depends on itself",
++  ]);
++  assert.deepEqual(validateGraph(project), []);
++});
++
++test('findCycle returns the first cycle of a sorted depth-first walk, rotated to its smallest name', () => {
++  // Walk a (done), then b -> c; c's sorted deps are a (done) and d; d -> b closes b, c, d.
++  // The e <-> f cycle is never reached because the first cycle wins.
++  const tasks = [task('d', ['b']), task('b', ['c']), task('c', ['d', 'a']), task('a'), task('f', ['e']),
++    task('e', ['f'])];
++  assert.deepEqual(findCycle(tasks), ['b', 'c', 'd', 'b']);
++  // a -> x -> b -> x closes [x, b], which rotates to start at b.
++  assert.deepEqual(findCycle([task('a', ['x']), task('x', ['b']), task('b', ['x'])]), ['b', 'x', 'b']);
++  assert.deepEqual(findCycle([task('a', ['a'])]), ['a', 'a']);
++  assert.equal(findCycle([task('a', ['ghost']), task('b', ['a'])]), null);
++  assert.equal(findCycle(project), null);
++});
++
++test('topoOrder emits the ready task with the highest priority, then the smallest name', () => {
++  const diamond = (extra = {}) => [task('d', ['b', 'c'], extra.d), task('c', ['a'], extra.c), task('b', ['a'], extra.b),
++    task('a', [], extra.a), task('e', [], extra.e)];
++  // Ready {a, e} -> a; {b, c, e} -> b; {c, e} -> c; {d, e} -> d; then e.
++  assert.deepEqual(topoOrder(diamond()), ['a', 'b', 'c', 'd', 'e']);
++  // c (5) jumps ahead of b once a is done; e (-1) loses every tie with priority 0.
++  assert.deepEqual(topoOrder(diamond({ c: { priority: 5 }, e: { priority: -1 } })), ['a', 'c', 'b', 'd', 'e']);
++  // Priority never propagates: d (10) still waits for b and c; e (3) wins the first choice.
++  assert.deepEqual(topoOrder(diamond({ d: { priority: 10 } })), ['a', 'b', 'c', 'd', 'e']);
++  assert.deepEqual(topoOrder(diamond({ e: { priority: 3 } })), ['e', 'a', 'b', 'c', 'd']);
++  // Ordinal comparison: uppercase sorts before lowercase and "b10" before "b9".
++  assert.deepEqual(topoOrder([task('b9'), task('alpha'), task('b10'), task('Zed')]), ['Zed', 'alpha', 'b10', 'b9']);
++});
++
++test('topoOrder throws the canonical cycle', () => {
++  assert.throws(() => topoOrder([task('a', ['b']), task('b', ['a']), task('c')]),
++    { message: 'dependency cycle a -> b -> a' });
++});
++
++test('selectTargets keeps targets, tag matches and transitive dependencies in original order', () => {
++  assert.deepEqual(names(selectTargets(project, ['app'])), ['app', 'lib', 'core', 'assets']);
++  assert.deepEqual(names(selectTargets(project, ['@ci', 'docs'])), ['lib', 'core', 'docs', 'tests']);
++  assert.deepEqual(names(selectTargets(project, ['@release'])), ['lib', 'core', 'docs', 'tests']);
++  assert.deepEqual(names(selectTargets(project, ['core', 'core'])), ['core']);
++  assert.deepEqual(names(selectTargets(project, [])), names(project));
++  assert.throws(() => selectTargets(project, ['app', 'nope']), { message: "unknown task 'nope'" });
++  assert.throws(() => selectTargets(project, ['@x', 'nope']), { message: "no task has tag 'x'" });
++});
++
++test('dependents, upstream closures, stages and summaries', () => {
++  assert.deepEqual(dependentsOf(project, 'lib'), ['app', 'tests']);
++  assert.deepEqual(dependentsOf(project, 'app'), []);
++  assert.deepEqual(upstreamOf(project, 'app'), ['assets', 'core', 'lib']);
++  assert.deepEqual(upstreamOf(project, 'core'), []);
++  // core, assets, docs: 0; lib: 1; app: 1 + max(lib 1, assets 0) = 2; tests: 1 + lib 1 = 2.
++  assert.deepEqual(stages(project), [['assets', 'core', 'docs'], ['lib'], ['app', 'tests']]);
++  // Edges 2 + 1 + 1; roots core, assets, docs; leaves app, docs, tests; widest stage has 3 tasks.
++  assert.deepEqual(summarize(project), { tasks: 6, edges: 4, roots: 3, leaves: 3, stages: 3, width: 3 });
++  // Stages [a, b, c], [d]: two stages, three wide.
++  assert.deepEqual(summarize([task('a'), task('b'), task('c'), task('d', ['a'])]),
++    { tasks: 4, edges: 1, roots: 3, leaves: 3, stages: 2, width: 3 });
++  assert.deepEqual(summarize([task('solo')]), { tasks: 1, edges: 0, roots: 1, leaves: 1, stages: 1, width: 1 });
++});
+diff --git a/tests/task-graph-parse.test.mjs b/tests/task-graph-parse.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6879088d24dccf6f5bd4c2a16772e5adce5915b2
+--- /dev/null
++++ b/tests/task-graph-parse.test.mjs
+@@ -0,0 +1,141 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { TaskfileError, parseTaskfile } from '../tools/task-graph/parse.mjs';
++
++const lines = (...rows) => rows.join('\n');
++const defaults = { deps: [], inputs: [], outputs: [], cmd: '', duration: 1, priority: 0, tags: [] };
++
++function errorsOf(text, options) {
++  let errors;
++  assert.throws(() => parseTaskfile(text, options), (error) => {
++    errors = error.errors;
++    return error instanceof TaskfileError && error.message === error.errors.join('\n');
++  });
++  return errors;
++}
++
++test('sections, comments, CRLF, BOM, defaults and brace-aware comma lists parse in file order', () => {
++  const text = [
++    '\uFEFF# build file',
++    '; another comment',
++    '[vars]',
++    'src = src',
++    '',
++    '[task build]',
++    'deps = gen, , lint ,',
++    'inputs = ${src}/**/*.{ts,tsx}, ${src}/*.json',
++    'outputs = dist/app.js',
++    'cmd = node build.mjs --mode=prod # not a comment',
++    'duration = 3',
++    'priority = -2',
++    'tags = web, release',
++    '[ task gen ]',
++    '[task lint]',
++    '  cmd   =   eslint .  ',
++  ].join('\r\n');
++  assert.deepEqual(parseTaskfile(text), {
++    vars: { src: 'src' },
++    tasks: [
++      { name: 'build', deps: ['gen', 'lint'], inputs: ['src/**/*.{ts,tsx}', 'src/*.json'], outputs: ['dist/app.js'],
++        cmd: 'node build.mjs --mode=prod # not a comment', duration: 3, priority: -2, tags: ['web', 'release'] },
++      { name: 'gen', ...defaults },
++      { name: 'lint', ...defaults, cmd: 'eslint .' },
++    ],
++  });
++});
++
++test('variables resolve recursively, $$ escapes and substituted text is never rescanned', () => {
++  const text = lines('[vars]', 'root = out', 'dist = ${root}/dist', 'price = $$5', 'literal = $${root}',
++    '[task t]', 'cmd = echo ${price} ${literal} ${dist} $$${root}', 'outputs = ${dist}/a.js, ${literal}');
++  const { vars, tasks } = parseTaskfile(text);
++  assert.deepEqual(vars, { root: 'out', dist: 'out/dist', price: '$5', literal: '${root}' });
++  // "$$${root}" is an escaped "$" followed by the value of root.
++  assert.equal(tasks[0].cmd, 'echo $5 ${root} out/dist $out');
++  assert.deepEqual(tasks[0].outputs, ['out/dist/a.js', '${root}']);
++  // Overrides are verbatim: "${x}$" is neither interpolated nor a syntax error, and new names are added.
++  const overridden = parseTaskfile(text, { vars: { root: '${x}$', extra: 'e' } });
++  assert.deepEqual(overridden.vars, { root: '${x}$', dist: '${x}$/dist', price: '$5', literal: '${root}', extra: 'e' });
++  assert.equal(overridden.tasks[0].cmd, 'echo $5 ${root} ${x}$/dist $${x}$');
++});
++
++test('values interpolate before lists split and before duration and priority are checked', () => {
++  const text = lines('[vars]', 'checks = lint, test', '[task ci]', 'deps = ${checks}, build', 'inputs = src/{a,b}.c, ${pat}',
++    '[task lint]', '[task test]', '[task build]', 'duration = ${n}', 'priority = ${p}');
++  const { tasks } = parseTaskfile(text, { vars: { pat: '*.{h,hpp}', n: '4', p: '-3' } });
++  assert.deepEqual(tasks[0].deps, ['lint', 'test', 'build']);
++  assert.deepEqual(tasks[0].inputs, ['src/{a,b}.c', '*.{h,hpp}']);
++  assert.deepEqual([tasks[3].duration, tasks[3].priority], [4, -3]);
++  // Leading zeros, "-0" and "+1" are rejected at the line of the key.
++  assert.deepEqual(errorsOf(text, { vars: { pat: 'x', n: '04', p: '-0' } }),
++    ['line 9: duration must be a positive integer', 'line 10: priority must be an integer']);
++  assert.deepEqual(errorsOf(text, { vars: { pat: 'x', n: '2', p: '+1' } }), ['line 10: priority must be an integer']);
++});
++
++test('an undefined reference is reported once at its source and overrides replace broken definitions', () => {
++  const text = lines('[vars]', 'a = ${missing}', 'b = ${a}/x', '[task t]', 'cmd = ${b} ${a}');
++  // b and the task only reference the broken variable a, so they add nothing.
++  assert.deepEqual(errorsOf(text), ["line 2: undefined variable 'missing'"]);
++  const fixed = parseTaskfile(text, { vars: { a: 'ok' } });
++  assert.deepEqual(fixed.vars, { a: 'ok', b: 'ok/x' });
++  assert.equal(fixed.tasks[0].cmd, 'ok/x ok');
++  assert.deepEqual(parseTaskfile(text, { vars: { missing: 'm' } }).vars, { a: 'm', b: 'm/x', missing: 'm' });
++});
++
++test('variable cycles are reported once at the start of the walk that closes them', () => {
++  const text = lines('[vars]', 'top = ${b}', 'a = ${b}', 'b = ${c}${a}', 'c = plain', 'self = x${self}',
++    '[task t]', 'cmd = ${top} ${self} ${c}');
++  // Walk: top -> b; b resolves c, then walks to a, whose reference to b (on the walk) closes b -> a -> b at line 4.
++  // a, b and top are then broken and add nothing; self closes self -> self at line 6; the task adds nothing.
++  assert.deepEqual(errorsOf(text), ['line 4: variable cycle b -> a -> b', 'line 6: variable cycle self -> self']);
++  const broken = parseTaskfile(text, { vars: { a: 'A', self: 'S' } });
++  assert.deepEqual(broken.vars, { top: 'plainA', a: 'A', b: 'plainA', c: 'plain', self: 'S' });
++  assert.equal(broken.tasks[0].cmd, 'plainA S plain');
++  // On one line, undefined variables come before cycles: x -> y -> x is closed while x still has ${nope} to scan.
++  assert.deepEqual(errorsOf(lines('[vars]', 'x = ${y}${nope}', 'y = ${x}', '[task t]')),
++    ["line 2: undefined variable 'nope'", 'line 2: variable cycle x -> y -> x']);
++});
++
++test('value syntax errors report only the first problem of each value', () => {
++  const text = lines('[vars]', 'cost = 5$ and $x', 'open = ${name', 'bad = ${1x} ${also', 'empty = ${}',
++    '[task t]', 'cmd = ${nope} ${nope} ${zip} ${nope}', 'tags = ${ok}, end$');
++  assert.deepEqual(errorsOf(text), [
++    "line 2: stray '$'",
++    'line 3: unterminated variable reference',
++    "line 4: invalid variable reference '${1x}'",
++    "line 5: invalid variable reference '${}'",
++    "line 7: undefined variable 'nope'",
++    "line 7: undefined variable 'zip'",
++    // The trailing "$" is a syntax error, so the undefined ${ok} on the same value is not reported.
++    "line 8: stray '$'",
++  ]);
++});
++
++test('structural problems are reported with line numbers and entries under bad headers are ignored', () => {
++  const text = lines(
++    'name = early', '[vars]', 'x-y = 1', 'x = 1', 'x = 2', '[task build]', 'deps = a', 'deps = b', 'colour = red',
++    'duration = 0', 'priority = 1.5', 'just text', '[task build]', 'cmd = ignored ${nothing}', '[task bad name]',
++    '[tasks]', '[task ok', 'orphan text', '[task]', '[task ok2]', 'duration = ${x}x');
++  assert.deepEqual(errorsOf(text), [
++    'line 1: entry outside a section',
++    "line 3: invalid variable name 'x-y'",
++    "line 5: duplicate variable 'x'",
++    "line 8: duplicate key 'deps'",
++    "line 9: unknown key 'colour'",
++    'line 10: duration must be a positive integer',
++    'line 11: priority must be an integer',
++    "line 12: expected 'key = value'",
++    "line 13: duplicate task 'build'",
++    "line 15: invalid task name 'bad name'",
++    "line 16: unknown section 'tasks'",
++    'line 17: invalid section header',
++    "line 19: invalid task name ''",
++    // x keeps its first definition (1), so the value is "1x".
++    'line 21: duration must be a positive integer',
++  ]);
++});
++
++test('a Taskfile without tasks is invalid and that message comes last without a line', () => {
++  assert.deepEqual(errorsOf(''), ['taskfile has no tasks']);
++  assert.deepEqual(errorsOf('[vars]\nx = $\n'), ["line 2: stray '$'", 'taskfile has no tasks']);
++  assert.deepEqual(errorsOf('[task bad name]\n'), ["line 1: invalid task name 'bad name'", 'taskfile has no tasks']);
++});
+diff --git a/tests/task-graph-schedule.test.mjs b/tests/task-graph-schedule.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2d307cb29fc4ab6cc42cbf795832b6eff05d78a
+--- /dev/null
++++ b/tests/task-graph-schedule.test.mjs
+@@ -0,0 +1,116 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { criticalPath, ranks, schedule } from '../tools/task-graph/schedule.mjs';
++
++const task = (name, duration, deps = [], extra = {}) => ({ name, deps, inputs: [], outputs: [], cmd: '', duration,
++  priority: 0, tags: [], ...extra });
++const job = (name, worker, start, end) => ({ task: name, worker, start, end });
++const diamond = [task('a', 3), task('b', 2, ['a']), task('c', 4, ['a']), task('d', 1, ['b', 'c'])];
++// Ranks: d = 1, b = 2 + 1 = 3, c = 4 + 1 = 5, a = 3 + max(3, 5) = 8.
++const monorepo = [
++  task('core', 4), task('util', 2), task('api', 3, ['core', 'util']), task('ui', 5, ['core'], { priority: 1 }),
++  task('cli', 2, ['api']), task('e2e', 6, ['api', 'ui']), task('docs', 1, ['util']), task('bundle', 2, ['ui', 'cli']),
++  task('release', 1, ['bundle', 'e2e', 'docs']),
++];
++// Ranks: release 1, bundle 3, e2e 7, docs 2, cli 2+3 = 5, ui 5+7 = 12, api 3+7 = 10, util 2+10 = 12, core 4+12 = 16.
++
++test('ranks are the longest duration chain from each task to the end of the graph', () => {
++  assert.deepEqual(ranks(diamond), { a: 8, b: 3, c: 5, d: 1 });
++  assert.deepEqual(ranks(monorepo), { api: 10, bundle: 3, cli: 5, core: 16, docs: 2, e2e: 7, release: 1, ui: 12,
++    util: 12 });
++});
++
++test('a diamond on two workers starts the higher-ranked branch first', () => {
++  // t0: a on w1 (0-3). t3: c (rank 5) takes w1, b (rank 3) takes w2. t5: d waits for c. t7: d on w1 (7-8).
++  assert.deepEqual(schedule(diamond, { workers: 2 }), { workers: 2, skipped: [], failed: [], cancelled: [],
++    makespan: 8, timeline: [job('a', 1, 0, 3), job('c', 1, 3, 7), job('b', 2, 3, 5), job('d', 1, 7, 8)] });
++});
++
++test('one worker (the default) runs everything back to back in pick order', () => {
++  const expected = { workers: 1, skipped: [], failed: [], cancelled: [], makespan: 10,
++    timeline: [job('a', 1, 0, 3), job('c', 1, 3, 7), job('b', 1, 7, 9), job('d', 1, 9, 10)] };
++  assert.deepEqual(schedule(diamond, { workers: 1 }), expected);
++  assert.deepEqual(schedule(diamond), expected);
++});
++
++test('contention picks priority, then rank, then name, on the lowest free worker', () => {
++  // Ranks: x = y = z = 2, w = 1, but w has priority 1. t0: w -> w1 (0-1), x -> w2 (0-2).
++  // t1: w1 frees; y (name beats z) -> w1 (1-3). t2: w2 frees; z -> w2 (2-4).
++  const independent = [task('z', 2), task('y', 2), task('x', 2), task('w', 1, [], { priority: 1 })];
++  assert.deepEqual(schedule(independent, { workers: 2 }).timeline,
++    [job('w', 1, 0, 1), job('x', 2, 0, 2), job('y', 1, 1, 3), job('z', 2, 2, 4)]);
++  // Ranks: long 3, short 1 + 4 = 5, tail 4. t0: short (5) before long (3); t1: tail (4) before long (3).
++  const chain = [task('long', 3), task('short', 1), task('tail', 4, ['short'])];
++  assert.deepEqual(schedule(chain).timeline, [job('short', 1, 0, 1), job('tail', 1, 1, 5), job('long', 1, 5, 8)]);
++  // Priority 1 on long overrides rank: t0 long (0-3), t3 short (3-4), t4 tail (4-8).
++  chain[0] = task('long', 3, [], { priority: 1 });
++  assert.deepEqual(schedule(chain).timeline, [job('long', 1, 0, 3), job('short', 1, 3, 4), job('tail', 1, 4, 8)]);
++});
++
++test('a wider graph on two workers and on one worker', () => {
++  // t0: core (16) w1 0-4, util (12) w2 0-2. t2: docs w2 2-3. t4: ui (priority 1) w1 4-9, api w2 4-7.
++  // t7: cli w2 7-9. t9: e2e (7) w1 9-15, bundle (3) w2 9-11. t15: release w1 15-16.
++  assert.deepEqual(schedule(monorepo, { workers: 2 }), { workers: 2, skipped: [], failed: [], cancelled: [],
++    makespan: 16, timeline: [
++    job('core', 1, 0, 4), job('util', 2, 0, 2), job('docs', 2, 2, 3), job('ui', 1, 4, 9), job('api', 2, 4, 7),
++    job('cli', 2, 7, 9), job('e2e', 1, 9, 15), job('bundle', 2, 9, 11), job('release', 1, 15, 16),
++  ] });
++  // A third worker never has a ready task to run, so nothing changes but the worker count.
++  assert.equal(schedule(monorepo, { workers: 3 }).makespan, 16);
++  // One worker: core; ui (priority) over util; util; api (10) over docs (2); e2e (7) over cli (5) and docs;
++  // cli; bundle (3) over docs (2); docs; release. The makespan is the sum of durations, 26.
++  assert.deepEqual(schedule(monorepo).timeline.map((entry) => `${entry.task}@${entry.start}`),
++    ['core@0', 'ui@4', 'util@9', 'api@11', 'e2e@14', 'cli@20', 'bundle@22', 'docs@24', 'release@25']);
++  assert.equal(schedule(monorepo).makespan, 26);
++});
++
++test('skipped tasks finish without a worker as soon as their dependencies have finished', () => {
++  // gen and docs finish at 0; build (rank 3 + 2) starts at 0 on w1; test follows at 3.
++  const chain = [task('gen', 2), task('build', 3, ['gen']), task('test', 2, ['build']), task('docs', 1)];
++  assert.deepEqual(schedule(chain, { workers: 2, skip: ['gen', 'docs'] }), { workers: 2, skipped: ['docs', 'gen'],
++    failed: [], cancelled: [], makespan: 5, timeline: [job('build', 1, 0, 3), job('test', 1, 3, 5)] });
++  // A skipped task after a running one finishes when it does, releasing t at 2.
++  const middle = [task('a', 2), task('s', 4, ['a']), task('t', 1, ['s'])];
++  assert.deepEqual(ranks(middle, { skip: ['s'] }), { a: 3, s: 1, t: 1 });
++  assert.deepEqual(schedule(middle, { skip: ['s'] }).timeline, [job('a', 1, 0, 2), job('t', 1, 2, 3)]);
++  assert.deepEqual(schedule(middle, { skip: ['a', 's', 't'] }), { workers: 1, skipped: ['a', 's', 't'], failed: [],
++    cancelled: [], makespan: 0, timeline: [] });
++});
++
++test('failed tasks hold their worker for their duration and cancel everything downstream', () => {
++  // t0: a w1 0-3. t3: c w1 3-7, b w2 3-5. t5: b fails, so d is cancelled. c still ends at 7.
++  assert.deepEqual(schedule(diamond, { workers: 2, fail: ['b'] }), { workers: 2, skipped: [], failed: ['b'],
++    cancelled: ['d'], makespan: 7, timeline: [job('a', 1, 0, 3), job('c', 1, 3, 7), job('b', 2, 3, 5)] });
++  assert.deepEqual(schedule(diamond, { fail: ['a', 'd'] }), { workers: 1, skipped: [], failed: ['a'],
++    cancelled: ['b', 'c', 'd'], makespan: 3, timeline: [job('a', 1, 0, 3)] });
++  // util fails at 2: api and docs, then cli, e2e, bundle and release are cancelled; ui still runs after core.
++  assert.deepEqual(schedule(monorepo, { workers: 2, fail: ['util'] }), { workers: 2, skipped: [], failed: ['util'],
++    cancelled: ['api', 'bundle', 'cli', 'docs', 'e2e', 'release'], makespan: 9,
++    timeline: [job('core', 1, 0, 4), job('util', 2, 0, 2), job('ui', 1, 4, 9)] });
++  // Skipping wins over failing; a skipped task below a failure is cancelled instead of skipped.
++  assert.deepEqual(schedule(diamond, { workers: 2, skip: ['a'], fail: ['a'] }), { workers: 2, skipped: ['a'],
++    failed: [], cancelled: [], makespan: 5, timeline: [job('c', 1, 0, 4), job('b', 2, 0, 2), job('d', 1, 4, 5)] });
++  const middle = [task('a', 2), task('s', 4, ['a']), task('t', 1, ['s'])];
++  assert.deepEqual(schedule(middle, { skip: ['s'], fail: ['a'] }), { workers: 1, skipped: [], failed: ['a'],
++    cancelled: ['s', 't'], makespan: 2, timeline: [job('a', 1, 0, 2)] });
++});
++
++test('worker counts must be positive integers', () => {
++  for (const workers of [0, -1, 1.5, '2']) {
++    assert.throws(() => schedule(diamond, { workers }), { name: 'RangeError',
++      message: 'workers must be a positive integer' });
++  }
++});
++
++test('the critical path follows the latest-finishing dependency, ties to the smallest name', () => {
++  // Finish: a 3, b 5, c 7, d 1 + 7 = 8.
++  assert.deepEqual(criticalPath(diamond), { tasks: ['a', 'c', 'd'], length: 8 });
++  // b and c both finish at 3, so d walks back through b.
++  assert.deepEqual(criticalPath([task('a', 1), task('b', 2, ['a']), task('c', 2, ['a']), task('d', 1, ['c', 'b'])]),
++    { tasks: ['a', 'b', 'd'], length: 4 });
++  assert.deepEqual(criticalPath([task('y', 2), task('x', 2)]), { tasks: ['x'], length: 2 });
++  // Finish: core 4, util 2, api 7, ui 9, cli 9, e2e 15, docs 3, bundle 11 (via cli), release 16 (via e2e).
++  assert.deepEqual(criticalPath(monorepo), { tasks: ['core', 'ui', 'e2e', 'release'], length: 16 });
++  // Skipped tasks count as zero and are left out: a 0, b 2, c 4, d 5.
++  assert.deepEqual(criticalPath(diamond, { skip: ['a'] }), { tasks: ['c', 'd'], length: 5 });
++});
+diff --git a/tests/task-graph-stale.test.mjs b/tests/task-graph-stale.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7169fd875a44fa26dc1ba93a846818ac79dc8060
+--- /dev/null
++++ b/tests/task-graph-stale.test.mjs
+@@ -0,0 +1,137 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { createHash } from 'node:crypto';
++import { affected, buildCache, classify, formatStatus, matchFiles, parseCache, parseManifest, rootCauses,
++  taskDigests } from '../tools/task-graph/stale.mjs';
++
++const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
++const task = (name, deps = [], extra = {}) => ({ name, deps, inputs: [], outputs: [], cmd: '', duration: 1,
++  priority: 0, tags: [], ...extra });
++const stale = (name, reason, via = []) => ({ task: name, status: 'stale', reason, via });
++const fresh = (name) => ({ task: name, status: 'up-to-date', reason: null, via: [] });
++
++test('manifests use the sha256sum layout with normalized paths and exact errors', () => {
++  assert.deepEqual(parseManifest('\uFEFF# files\r\naaa  src/a.js\r\n\r\n  bbb\t.\\docs\\read me.md  \r\n'),
++    { 'src/a.js': 'aaa', 'docs/read me.md': 'bbb' });
++  assert.throws(() => parseManifest('aaa\n'), { message: "manifest line 1: expected '<hash> <path>'" });
++  assert.throws(() => parseManifest('h ./\n'), { message: "manifest line 1: expected '<hash> <path>'" });
++  assert.throws(() => parseManifest('# c\nh1 x\nh2 ./x\n'), { message: "manifest line 3: duplicate path 'x'" });
++});
++
++test('caches must be version 1 objects with string digests', () => {
++  const valid = { version: 1, tasks: { a: { inputs: 'i', outputs: 'o' } } };
++  assert.deepEqual(parseCache(JSON.stringify(valid)), valid);
++  for (const [text, message] of [
++    ['{', 'invalid cache: not JSON'],
++    ['[]', 'invalid cache: expected version 1'],
++    ['{"version":2,"tasks":{}}', 'invalid cache: expected version 1'],
++    ['{"version":1}', 'invalid cache: tasks must be an object'],
++    ['{"version":1,"tasks":{"a":{"inputs":"x"}}}', "invalid cache: entry 'a' needs string inputs and outputs"],
++  ]) {
++    assert.throws(() => parseCache(text), { message }, text);
++  }
++});
++
++test('digests hash the command and the sorted matched files exactly as documented', () => {
++  const files = { 'src/b.c': '22', 'src/a.c': '11', 'src/skip.c': '33', 'bin/app': '99', 'src/sub/c.c': '44' };
++  const app = task('app', [], { cmd: 'cc -O2', inputs: ['src/*.c', '!src/skip.c'], outputs: ['bin/app'] });
++  assert.deepEqual(matchFiles(app, files), { inputs: ['src/a.c', 'src/b.c'], outputs: ['bin/app'] });
++  assert.deepEqual(taskDigests(app, files),
++    { inputs: sha('cmd cc -O2\n11 src/a.c\n22 src/b.c\n'), outputs: sha('99 bin/app\n') });
++  assert.deepEqual(taskDigests(task('empty'), files), { inputs: sha('cmd \n'),
++    outputs: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' });
++  const cache = buildCache([task('b'), app], files);
++  assert.deepEqual(Object.keys(cache.tasks), ['app', 'b']);
++  assert.deepEqual(cache, { version: 1, tasks: { app: taskDigests(app, files), b: taskDigests(task('b'), files) } });
++});
++
++test('own reasons apply in precedence order: missing cache, inputs, missing outputs, changed outputs', () => {
++  const files = { 'src/a.c': 'h1', 'bin/a': 'o1' };
++  const base = { cmd: 'cc', inputs: ['src/*.c'] };
++  const tasks = [
++    task('fresh', [], { ...base, outputs: ['bin/a'] }),
++    task('nocache', [], base),
++    task('inputs', [], { ...base, outputs: ['bin/missing'] }),
++    // bin/none matches nothing; the negated pattern never counts as missing.
++    task('missing', [], { ...base, outputs: ['bin/a', 'bin/none', '!bin/a'] }),
++    task('changed', [], { ...base, outputs: ['bin/*'] }),
++  ];
++  const cache = buildCache(tasks, files);
++  delete cache.tasks.nocache;
++  cache.tasks.inputs = { inputs: 'old', outputs: 'old' };
++  cache.tasks.changed.outputs = 'old';
++  cache.tasks.ghost = { inputs: 'x', outputs: 'y' };
++  // No dependencies and equal priorities, so the order is by name.
++  assert.deepEqual(classify(tasks, files, cache), [
++    stale('changed', 'outputs-changed'),
++    fresh('fresh'),
++    stale('inputs', 'inputs-changed'),
++    stale('missing', 'outputs-missing'),
++    stale('nocache', 'missing-cache'),
++  ]);
++  assert.deepEqual(classify([{ ...tasks[0], cmd: 'cc -g' }], files, cache), [stale('fresh', 'inputs-changed')]);
++});
++
++test('staleness propagates downstream and own reasons take precedence over dependency staleness', () => {
++  const tasks = [task('a', [], { inputs: ['src/a'] }), task('b', ['a']), task('c', ['a']), task('d', ['c', 'b']),
++    task('e', [], { inputs: ['src/e'] }), task('f', ['d'])];
++  const files = { 'src/a': '1', 'src/e': '2' };
++  const cache = buildCache(tasks, files);
++  const changed = { ...files, 'src/a': '9' };
++  // Order: ready {a, e} -> a; {b, c, e} -> b; {c, e} -> c; {d, e} -> d; {e, f} -> e; f.
++  const results = classify(tasks, changed, cache);
++  assert.deepEqual(results, [
++    stale('a', 'inputs-changed'), stale('b', 'dependency-stale', ['a']), stale('c', 'dependency-stale', ['a']),
++    stale('d', 'dependency-stale', ['b', 'c']), fresh('e'), stale('f', 'dependency-stale', ['d']),
++  ]);
++  assert.deepEqual(results.map(formatStatus), ['stale inputs-changed', 'stale dependency-stale via a',
++    'stale dependency-stale via a', 'stale dependency-stale via b, c', 'up-to-date', 'stale dependency-stale via d']);
++  assert.deepEqual(rootCauses(results, 'f'), [stale('a', 'inputs-changed')]);
++  delete cache.tasks.d;
++  const again = classify(tasks, changed, cache);
++  assert.deepEqual(again.slice(3), [stale('d', 'missing-cache'), fresh('e'), stale('f', 'dependency-stale', ['d'])]);
++  // d now has its own reason, so tracing f stops at d instead of reaching a.
++  assert.deepEqual(rootCauses(again, 'f'), [stale('d', 'missing-cache')]);
++});
++
++test('affected reports tasks whose inputs match changed paths and everything downstream, in topological order', () => {
++  const tasks = [
++    task('gen', [], { inputs: ['schema/*.graphql'] }),
++    task('lib', [], { inputs: ['src/lib/**'] }),
++    task('app', ['gen', 'lib'], { inputs: ['src/app/**', '!src/app/**/*.md'] }),
++    task('docs', [], { inputs: ['docs/**', 'src/**/*.md'] }),
++    task('pack', ['app']),
++  ];
++  // Order: ready {gen, lib, docs} -> docs, gen, lib; then app; then pack. README.md is excluded from app's inputs.
++  const changed = ['src\\lib\\a.ts', './src/app/README.md', 'other.txt'];
++  assert.deepEqual(affected(tasks, changed), [
++    { task: 'docs', files: ['src/app/README.md'], via: [] },
++    { task: 'lib', files: ['src/lib/a.ts'], via: [] },
++    { task: 'app', files: [], via: ['lib'] },
++    { task: 'pack', files: [], via: ['app'] },
++  ]);
++  assert.deepEqual(affected(tasks, [...changed, 'src/app/main.ts'])[2],
++    { task: 'app', files: ['src/app/main.ts'], via: ['lib'] });
++  assert.deepEqual(affected(tasks, ['README.md']), []);
++});
++
++test('rootCauses follows via links to every stale task with its own reason, sorted by name', () => {
++  const results = [stale('y', 'missing-cache'), stale('x', 'inputs-changed'), fresh('v'),
++    stale('z', 'dependency-stale', ['x', 'y']), stale('q', 'dependency-stale', ['x']),
++    stale('w', 'dependency-stale', ['q', 'z'])];
++  // w -> q -> x and w -> z -> x, y: x is reported once.
++  assert.deepEqual(rootCauses(results, 'w'), [stale('x', 'inputs-changed'), stale('y', 'missing-cache')]);
++  assert.deepEqual(rootCauses(results, 'x'), [stale('x', 'inputs-changed')]);
++  assert.deepEqual(rootCauses(results, 'v'), []);
++});
++
++test('a freshly built cache is up to date regardless of manifest order or path spelling', () => {
++  const tasks = [task('a', [], { cmd: 'x', inputs: ['src/**'], outputs: ['out/*'] }), task('b', ['a'])];
++  const files = parseManifest('1 src/a\n2 src/sub/b\n3 out/a\n');
++  const cache = buildCache(tasks, files);
++  assert.deepEqual(classify(tasks, files, cache), [fresh('a'), fresh('b')]);
++  const respelled = parseManifest('3 ./out/a\n2 src\\sub\\b\n1 src/./a\n');
++  assert.deepEqual(classify(tasks, respelled, cache), [fresh('a'), fresh('b')]);
++  assert.deepEqual(classify(tasks, parseManifest('1 src/a\n2 src/sub/b\n'), cache),
++    [stale('a', 'outputs-missing'), stale('b', 'dependency-stale', ['a'])]);
++});
+diff --git a/tools/task-graph/README.md b/tools/task-graph/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fa6e04e8468a719a31968afebe12c4a8bbbd75e
+--- /dev/null
++++ b/tools/task-graph/README.md
+@@ -0,0 +1,396 @@
++# task-graph
++
++A deterministic build/task orchestrator simulator: a Taskfile parser with
++variable interpolation, dependency-graph validation and ordering, glob matching
++against a file manifest, cache-based staleness and change impact, a
++multi-worker schedule simulator with failures, DOT/JSON/Gantt exports, a
++canonical formatter and a local CLI. Nothing runs commands or touches the file
++system beyond reading the files you name; every rule below is part of the
++contract.
++
++```text
++npm run task-graph -- <command> <taskfile> [targets...] [options]
++```
++
++## Modules
++
++| Module | Exports |
++|---|---|
++| `parse.mjs` | `parseTaskfile`, `tokenize`, `TaskfileError`, `TASK_KEYS`, `TASK_NAME`, `VAR_NAME` |
++| `graph.mjs` | `validateGraph`, `findCycle`, `topoOrder`, `selectTargets`, `dependentsOf`, `upstreamOf`, `stages`, `summarize`, `byName`, `compareTasks` |
++| `glob.mjs` | `normalizePath`, `expandBraces`, `createMatcher`, `matchGlob`, `expandGlobs` |
++| `stale.mjs` | `parseManifest`, `parseCache`, `matchFiles`, `taskDigests`, `buildCache`, `classify`, `formatStatus`, `rootCauses`, `affected`, `REASONS` |
++| `schedule.mjs` | `schedule`, `criticalPath`, `ranks` |
++| `export.mjs` | `toDot`, `toPlan`, `toJson`, `toGantt`, `toTaskfile` |
++| `cli.mjs` | the command-line entry point |
++
++Names are compared in ordinal (UTF-16 code unit) order everywhere, as with
++JavaScript's `<` on strings (so `Z` sorts before `a`); "sorted" below always
++means that order.
++
++## Taskfiles
++
++Taskfiles are UTF-8 text (LF or CRLF, optional BOM). Every line is trimmed.
++Blank lines and lines starting with `#` or `;` are comments; there are no
++trailing comments, so `#` inside a value is literal.
++
++- A section header is a line starting with `[` and ending with `]`. Its trimmed
++  inner text is either `vars` or `task NAME` (`task`, whitespace, name).
++- Every other line is an entry `key = value`, split at the first `=`; key and
++  value are trimmed (`cmd = a=b` has the value `a=b`).
++- Variable names match `^[A-Za-z_][A-Za-z0-9_]*$`; task names match
++  `^[A-Za-z_][A-Za-z0-9_.-]*$`. Several `[vars]` sections are allowed.
++- Task keys: `deps`, `inputs`, `outputs`, `tags` (comma lists), `cmd`
++  (string, default empty), `duration` (positive integer without leading zeros,
++  default `1`) and `priority` (integer without leading zeros, `-0` rejected,
++  default `0`).
++- Lists are split at commas that are outside braces (so `src/*.{c,h}` stays a
++  single item), each item is trimmed, and empty items are dropped. Order and
++  duplicates are kept as written.
++
++`parseTaskfile(text, { vars })` returns `{ vars, tasks }`: `vars` maps every
++variable to its resolved value and `tasks` lists, in file order,
++`{ name, deps, inputs, outputs, cmd, duration, priority, tags }`.
++
++### Interpolation
++
++Every task value and every `[vars]` value is interpolated before it is split
++or checked:
++
++- `$$` is a literal `$`; `${name}` inserts the resolved value of a variable.
++- Substituted text is never rescanned: a variable whose value is `$${x}`
++  resolves to the literal text `${x}`.
++- Variables may reference other variables at any depth. Values interpolate
++  before lists split, so a variable `a, b` expands into two list items.
++- Caller overrides (`{ vars: { name: value } }`, or `--var name=value`) replace
++  a file definition of the same name, or add a new variable, and are used
++  verbatim (never interpolated). A replaced file definition is not checked at
++  all.
++
++### Errors
++
++Parsing collects every problem and throws `TaskfileError`, whose `errors`
++array holds messages `line N: MESSAGE` (and whose `message` joins them with
++`\n`). Messages are sorted by line number; messages on the same line keep the
++order structure/syntax, undefined variables, cycles.
++
++| Message | When |
++|---|---|
++| `invalid section header` | a line starts with `[` but does not end with `]` |
++| `unknown section 'INNER'` | a header that is neither `vars` nor `task ...` |
++| `invalid task name 'NAME'` | the header name is empty or does not match the name pattern |
++| `duplicate task 'NAME'` | a second section for the same task |
++| `entry outside a section` | an entry before the first header |
++| `expected 'key = value'` | an entry without `=` |
++| `invalid variable name 'KEY'` | a `[vars]` key that does not match the pattern |
++| `duplicate variable 'KEY'` | a variable defined twice in the file |
++| `unknown key 'KEY'` | a task key outside the list above |
++| `duplicate key 'KEY'` | a task key given twice (the second is ignored) |
++| `duration must be a positive integer` | after interpolation |
++| `priority must be an integer` | after interpolation |
++| `stray '$'` | a `$` not followed by `$` or `{` (including at the end) |
++| `unterminated variable reference` | `${` without a later `}` |
++| `invalid variable reference '${TEXT}'` | the text up to the first `}` is not a variable name |
++| `undefined variable 'NAME'` | once per name per line, in order of first appearance |
++| `variable cycle a -> b -> a` | see below |
++
++The final message, without a line number, is `taskfile has no tasks` when no
++task section was accepted. Entries under an invalid, unknown or duplicate
++header are ignored. A value reports only its first syntax error and nothing
++else. A value that references a broken variable (one with a syntax error, an
++undefined reference or on a cycle) reports nothing more, and neither does a
++`duration` or `priority` value that could not be interpolated.
++
++Cycles: variables are resolved in definition order (file variables in file
++order, then override-only variables), each walking its references depth-first
++in order of appearance and resolving each variable once. A reference to a
++variable already on the current walk is a cycle, reported at the definition
++line of that variable as the walk from it back to itself. For `top = ${b}`,
++`a = ${b}`, `b = ${c}${a}`, `c = x`, resolving `top` walks to `b`, which
++resolves `c` and then walks to `a`; the reference from `a` back to `b` closes
++the cycle, reported once at the line of `b` as `variable cycle b -> a -> b`.
++`top`, `a` and `b` are then broken and report nothing more. A self-reference
++reports `variable cycle self -> self`.
++
++## Dependency graph
++
++- `validateGraph(tasks)` returns messages for each task in order, checking each
++  dependency occurrence in order: a dependency already listed by the task gives
++  `task 'A' lists dependency 'B' more than once` (once per name); otherwise
++  `task 'A' depends on itself` or `task 'A' depends on unknown task 'B'`.
++- `findCycle(tasks)` returns `null` or a closed path such as `['b', 'c', 'd',
++  'b']`, read "b depends on c, c depends on d, d depends on b". It visits tasks
++  in sorted order, walking dependencies depth-first in sorted order (unknown
++  dependencies ignored); the first dependency that is on the current walk
++  closes the cycle, which is then rotated to start (and end) at its smallest
++  name. A self-dependency is `['a', 'a']`.
++- `topoOrder(tasks)` repeatedly emits, among the tasks whose dependencies are
++  all emitted, the one with the highest `priority`, ties broken by name.
++  Priority never propagates to dependencies. On a cycle it throws
++  `dependency cycle ...` with the `findCycle` path.
++- `selectTargets(tasks, targets)` returns the targets plus all their transitive
++  dependencies, in the original task order; no targets means every task. A
++  target `@tag` selects every task carrying that tag. Errors:
++  `unknown task 'NAME'` and `no task has tag 'TAG'` (first failing target).
++- `dependentsOf(tasks, name)` lists the tasks that directly depend on `name`;
++  `upstreamOf(tasks, name)` lists all transitive dependencies (both sorted).
++- `stages(tasks)` groups tasks by depth: stage 0 has no dependencies, any other
++  task sits one stage after its deepest dependency; each stage is sorted.
++- `summarize(tasks)` returns `{ tasks, edges, roots, leaves, stages, width }`:
++  the task count, the number of dependency entries, the tasks without
++  dependencies, the tasks no task depends on, the number of stages and the size
++  of the largest stage.
++
++## Globs and paths
++
++`normalizePath` turns `\` into `/`, drops empty and `.` segments, resolves
++`x/..` (a leading `..` that cannot be resolved is kept) and so removes leading,
++trailing and repeated slashes: `.\src\\a\.\b.js` is `src/a/b.js`,
++`a/b/../../..` is `..`.
++
++Patterns are first brace-expanded, then each expansion is normalized like a
++path and matched against the normalized path, case-sensitively:
++
++- `expandBraces` expands the first top-level `{...}` group into its
++  comma-separated alternatives (nested groups and empty alternatives allowed),
++  in order, recursively: `src/{a,b}/*.{js,ts}` gives `src/a/*.js`, `src/a/*.ts`,
++  `src/b/*.js`, `src/b/*.ts`. Unbalanced braces throw
++  `invalid pattern 'PATTERN': unbalanced braces`.
++- `*` matches any run (possibly empty) of characters other than `/`; `?`
++  matches exactly one Unicode code point other than `/`. Dot files are not
++  special.
++- A segment that is exactly `**` matches zero or more whole segments:
++  `a/**/b` matches `a/b` and `a/x/y/b`, `dist/**` matches `dist` and everything
++  below it, `**` matches every path. Inside a longer segment, `**` acts like `*`.
++- Every other character, including `[`, `]`, `(`, `+` and `.`, is literal;
++  there is no escape syntax.
++- `matchGlob(pattern, path)` tests one pattern; `createMatcher(pattern)`
++  returns the equivalent predicate.
++- `expandGlobs(patterns, paths)` returns the sorted, de-duplicated normalized
++  paths that match at least one pattern and no negated pattern; a pattern
++  starting with `!` is negated wherever it appears in the list.
++
++## Manifests, caches and staleness
++
++A manifest lists the current files in the `sha256sum` layout: one
++`<hash> <path>` per line, split at the first run of whitespace, so paths may
++contain spaces. Blank lines and lines starting with `#` are ignored, BOM and
++CRLF are accepted, paths are normalized, and hashes are opaque strings
++compared exactly. `parseManifest` returns `{ path: hash }` and throws
++`manifest line N: expected '<hash> <path>'` (no path, or a path that
++normalizes to nothing) or `manifest line N: duplicate path 'PATH'`.
++
++A cache records the digests of each task's last successful run:
++
++```json
++{ "version": 1, "tasks": { "build": { "inputs": "<sha256 hex>", "outputs": "<sha256 hex>" } } }
++```
++
++`parseCache` throws `invalid cache: not JSON`, `invalid cache: expected
++version 1`, `invalid cache: tasks must be an object` or `invalid cache: entry
++'NAME' needs string inputs and outputs`. Entries for unknown tasks are ignored.
++
++`matchFiles(task, files)` returns `{ inputs, outputs }`, the `expandGlobs` of
++the task patterns over the manifest paths. `taskDigests(task, files)` returns
++`{ inputs, outputs }` as lowercase SHA-256 hex digests of UTF-8 text:
++
++- inputs: `cmd <cmd>\n` followed by `<hash> <path>\n` for every matched input;
++- outputs: `<hash> <path>\n` for every matched output (the digest of the empty
++  string when nothing matches).
++
++`buildCache(tasks, files)` returns a version 1 cache with every task's current
++digests, keyed in sorted order. `classify(tasks, files, cache)` returns, in
++`topoOrder`, `{ task, status, reason, via }` where `status` is `stale` or
++`up-to-date`. A task's own reason is the first that applies:
++
++1. `missing-cache`: the cache has no entry for the task;
++2. `inputs-changed`: the cached inputs digest differs;
++3. `outputs-missing`: some non-negated output pattern matches no manifest path;
++4. `outputs-changed`: the cached outputs digest differs.
++
++A task without an own reason is `dependency-stale` when any direct dependency
++is stale; `via` then lists those dependencies sorted (it is empty otherwise),
++so staleness propagates through the whole downstream graph. `reason` is `null`
++for up-to-date tasks. `formatStatus` renders `up-to-date`, `stale REASON` or
++`stale dependency-stale via a, b`.
++
++`rootCauses(results, name)` traces a `classify` result back to the stale tasks
++that have a reason of their own: an up-to-date task has none, a task with an
++own reason is its own cause, and a `dependency-stale` task collects the causes
++of every task in its `via` list. It returns those result objects once each,
++sorted by task name.
++
++`affected(tasks, changedPaths)` needs no manifest or cache: in `topoOrder`, a
++task is affected when `expandGlobs(task.inputs, changedPaths)` is non-empty
++(those are its `files`) or when any direct dependency is affected (those,
++sorted, are its `via`). It returns `{ task, files, via }` for the affected
++tasks only; outputs are not considered.
++
++## Scheduling
++
++`schedule(tasks, { workers = 1, skip = [], fail = [] })` simulates integer time
++from 0 on workers numbered from 1 and returns
++`{ workers, timeline, skipped, failed, cancelled, makespan }`. `workers` must be
++a positive integer (`RangeError: workers must be a positive integer`); the
++graph must be valid and acyclic.
++
++1. The rank of a task is its duration plus the largest rank among the tasks
++   that depend on it (its longest chain to the end of the graph); skipped tasks
++   count as duration 0. `ranks(tasks, { skip })` returns `{ name: rank }`.
++   Failures never change ranks.
++2. At each event time, tasks ending at that time finish first and free their
++   workers; a task named in `fail` fails instead of finishing. Then, in
++   topological order, every waiting task with a failed or cancelled dependency
++   is cancelled (it never starts), and every skipped task (named in `skip`)
++   whose dependencies have all finished finishes instantly, without a worker.
++3. Ready tasks (all dependencies finished) are started in order of priority
++   descending, rank descending, then name, each on the lowest-numbered free
++   worker, until no worker is free. A task runs from `start` to
++   `start + duration` without interruption, even when it is going to fail.
++4. Time advances to the next end time.
++
++`timeline` holds `{ task, worker, start, end }` sorted by `start`, then
++`worker`, failed runs included; `skipped`, `failed` and `cancelled` hold task
++names sorted. Skipping wins over failing (a skipped task never runs, so it
++cannot fail); a skipped or failing task that is cancelled is listed only in
++`cancelled`. `makespan` is the latest end (0 when nothing runs).
++
++`criticalPath(tasks, { skip })` returns `{ tasks, length }`, independent of
++workers: a task's finish is its duration plus the latest finish among its
++dependencies. The path ends at the task with the latest finish and walks back
++through the dependency with the latest finish, both ties broken by the smallest
++name; `length` is the end task's finish. Skipped tasks have duration 0 and are
++left out of `tasks`; an empty graph gives `{ tasks: [], length: 0 }`.
++
++Worked example (diamond `a`(3) <- `b`(2), `c`(4) <- `d`(1), two workers): ranks
++are d=1, b=3, c=5, a=8; `a` runs 0-3 on w1; at 3 `c` (rank 5) takes w1 (3-7)
++and `b` takes w2 (3-5); `d` runs 7-8 on w1; makespan 8; the critical path is
++`a -> c -> d`, length 8.
++
++## Exports
++
++`toDot(tasks, { critical = [] })` writes (LF, final newline):
++
++```dot
++digraph tasks {
++  rankdir=LR;
++  node [shape=box];
++  "a" [label="a (3)"];
++  "b" [label="b (2)"];
++  "a" -> "b";
++}
++```
++
++Nodes are sorted by name, labelled `NAME (DURATION)`. Edges point from a
++dependency to its dependent and are grouped by dependent in sorted order, then
++by dependency in sorted order. Nodes listed in `critical` get `, color=red`
++before `];`; an edge between consecutive `critical` entries gets
++` [color=red]` before `;`.
++
++`toPlan(tasks)` returns `{ version: 1, order, stages, tasks }` where `order` is
++`topoOrder`, `stages` is `stages(tasks)` and `tasks` lists, in that order,
++`{ name, deps, dependents, duration, priority, tags, cmd, inputs, outputs }`
++(`deps` as written, `dependents` sorted and limited to the given tasks).
++`toJson(tasks)` is `JSON.stringify(toPlan(tasks), null, 2)` plus a newline.
++
++`toGantt(result)` draws a `schedule` result as one row per timeline entry, in
++timeline order: the task name padded with spaces to the longest name in the
++timeline, a space, `wN` padded to the longest worker label, a space, then `|`,
++one character per time unit from 0 to the makespan (`#` while the task runs,
++`x` while a task named in `result.failed` runs, `.` otherwise) and `|`. Each
++row ends with a newline; an empty timeline gives an empty string. The diamond
++above on two workers is:
++
++```text
++a w1 |###.....|
++c w1 |...####.|
++b w2 |...##...|
++d w1 |.......#|
++```
++
++`toTaskfile({ vars, tasks })` writes a canonical Taskfile: a `[vars]` section
++with every variable sorted by name (omitted when there are none), then each
++task in order as `[task NAME]` followed by its non-default keys in the order
++`deps`, `inputs`, `outputs`, `cmd`, `duration`, `priority`, `tags` (lists
++joined with `, `). Entries are `key = value`, or `key =` for an empty value;
++every `$` is written as `$$`; sections are separated by one blank line and the
++text ends with a newline. Parsing the output gives back the same document as
++long as no value has surrounding whitespace or line breaks.
++
++## Commands
++
++Every command takes `--var NAME=VALUE` (repeatable, last wins). Optional
++`targets` restrict the command to the selected subgraph (`selectTargets`).
++
++| Command | Output (stdout) | Exit codes |
++|---|---|---|
++| `validate <taskfile>` | `ok tasks=T edges=E roots=R leaves=L stages=S width=W` | 0, 1, 2, 3 |
++| `order <taskfile> [targets...]` | one task name per line | 0, 1, 2, 3 |
++| `schedule <taskfile> [targets...] [--workers N] [--fail A,B] [--gantt] [--manifest M --cache C]` | `skip NAME` lines, `START-END wW NAME` lines (or Gantt rows), `cancel NAME` lines, `makespan M` | 0, 1, 2, 3 |
++| `critical-path <taskfile> [targets...]` | `a -> c -> d` then `length L` | 0, 1, 2, 3 |
++| `stale <taskfile> [targets...] --manifest M --cache C` | `NAME: STATUS` lines then `S stale, U up-to-date` | 0, 1, 2, 3, 4 |
++| `graph <taskfile> [targets...] [--format dot\|json]` | `toDot` (default) or `toJson` | 0, 1, 2, 3 |
++| `explain <taskfile> <task> [--manifest M --cache C]` | detail lines (below) | 0, 1, 2, 3 |
++| `fmt <taskfile>` | `toTaskfile` of the parsed Taskfile (overrides included) | 0, 1, 2, 3 |
++| `affected <taskfile> [targets...] --changed P,Q` | `NAME: files ...; via ...` lines then `N of M tasks affected` | 0, 1, 2, 3 |
++
++- `validate`: the `summarize` fields of the whole Taskfile, in that order.
++- `schedule`: `--workers` defaults to 1. With `--manifest` and `--cache`, the
++  tasks `classify` reports up-to-date are skipped. `--fail` takes a
++  comma-separated list of task names to fail (names outside the selected
++  subgraph have no effect). Output: `skip NAME` lines (sorted), then the
++  timeline lines in order, with ` failed` appended for failed tasks, then
++  `cancel NAME` lines (sorted), then `makespan M`. `--gantt` replaces the
++  timeline lines with the `toGantt` rows.
++- `stale`: `STATUS` is `formatStatus`, lines in `classify` order; exit 4 when at
++  least one selected task is stale, 0 otherwise.
++- `explain` prints `task: NAME`, `cmd: CMD`, `duration: D`, `priority: P`,
++  `tags: ...`, `deps: ...` (as written), `dependents: ...`, `upstream: ...`,
++  `inputs: ...`, `outputs: ...` and `position: I of N` (1-based place in the
++  whole Taskfile's `topoOrder`); lists are joined with `, ` and empty values
++  print `(none)`. With `--manifest` and `--cache` it adds `matched inputs: ...`,
++  `matched outputs: ...`, `status: STATUS` and `causes: ...`, the
++  `rootCauses` written as `NAME (REASON)`.
++- `affected`: `--changed` is a comma-separated list of paths (items trimmed,
++  empty items dropped). Each affected task prints `NAME: files P, Q`,
++  `NAME: via A, B` or `NAME: files P; via A`; the last line counts the
++  affected tasks out of the selected ones.
++
++Errors go to stderr. Checks run in this order and stop at the first failing
++step:
++
++1. usage (exit 1): an unknown command, unknown option, missing option value,
++   wrong number of positionals, `stale` without `--manifest`/`--cache` or
++   `affected` without `--changed` prints the single line `usage: task-graph
++   <command> <taskfile> [targets...] [options]; commands: validate, order,
++   schedule, critical-path, stale, graph, explain, fmt, affected`; then
++   `error: invalid --var 'TEXT'` (not `NAME=VALUE` with a
++   valid variable name), `error: --workers must be a positive integer`,
++   `error: --format must be dot or json` and `error: --manifest and --cache
++   must be used together` (exit 1);
++2. `error: cannot read PATH` for the Taskfile (exit 1);
++3. every parse error as `error: line N: MESSAGE` (exit 2);
++4. every `validateGraph` message as `error: MESSAGE` (exit 2);
++5. `error: dependency cycle a -> b -> a` from `findCycle` (exit 3);
++6. `error: unknown task 'NAME'` / `error: no task has tag 'TAG'` for targets
++   or the explained task, then `error: unknown task 'NAME'` for the first
++   unknown `--fail` name (exit 1);
++7. `error: cannot read PATH` for the manifest, then the cache, then
++   `error: MESSAGE` for an invalid manifest or cache (exit 1).
++
++Sample Taskfiles with manifests and caches live in `examples/`:
++
++- `web.taskfile`: install, codegen, compile, lint, test, bundle and package;
++  its cache predates a schema change, so `codegen` is `inputs-changed` and the
++  staleness propagates to everything downstream while `install` and `lint`
++  stay up to date.
++- `release.taskfile`: tags (`@docs`, `@check`, `@release`), priorities, brace
++  globs and a literal `$$`; `docs` has changed inputs and `publish` has never
++  run (`missing-cache`).
++- `monorepo.taskfile`: a wide package graph that contends for workers; a
++  stylesheet change makes `ui` stale.
++
++```text
++npm run task-graph -- stale tools/task-graph/examples/web.taskfile --manifest tools/task-graph/examples/web.manifest --cache tools/task-graph/examples/web.cache.json
++npm run task-graph -- schedule tools/task-graph/examples/monorepo.taskfile --workers 2
++```
+diff --git a/tools/task-graph/cli.mjs b/tools/task-graph/cli.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..482e3d4d5a8cfaaf279c5b0fd7649daf3cd7eee3
+--- /dev/null
++++ b/tools/task-graph/cli.mjs
+@@ -0,0 +1,213 @@
++#!/usr/bin/env node
++import { readFileSync } from 'node:fs';
++import { parseArgs } from 'node:util';
++import { TaskfileError, VAR_NAME, parseTaskfile } from './parse.mjs';
++import { dependentsOf, findCycle, selectTargets, summarize, topoOrder, upstreamOf, validateGraph }
++  from './graph.mjs';
++import { affected, classify, formatStatus, matchFiles, parseCache, parseManifest, rootCauses } from './stale.mjs';
++import { criticalPath, schedule } from './schedule.mjs';
++import { toDot, toGantt, toJson, toTaskfile } from './export.mjs';
++
++const EXIT = { ok: 0, usage: 1, invalid: 2, cycle: 3, stale: 4 };
++const USAGE = 'usage: task-graph <command> <taskfile> [targets...] [options]; commands: validate, order, schedule, ' +
++  'critical-path, stale, graph, explain, fmt, affected';
++const STATE_FILES = { manifest: { type: 'string' }, cache: { type: 'string' } };
++const COMMANDS = {
++  validate: { min: 1, max: 1 },
++  order: { min: 1 },
++  schedule: { min: 1, options: { workers: { type: 'string' }, gantt: { type: 'boolean' }, fail: { type: 'string' },
++    ...STATE_FILES } },
++  'critical-path': { min: 1 },
++  stale: { min: 1, options: STATE_FILES, required: ['manifest', 'cache'] },
++  graph: { min: 1, options: { format: { type: 'string' } } },
++  explain: { min: 2, max: 2, options: STATE_FILES },
++  fmt: { min: 1, max: 1 },
++  affected: { min: 1, options: { changed: { type: 'string' } }, required: ['changed'] },
++};
++
++class CliError extends Error {
++  constructor(messages, code) {
++    super(messages.join('\n'));
++    this.messages = messages;
++    this.code = code;
++  }
++}
++
++const fail = (message, code = EXIT.usage) => {
++  throw new CliError([message], code);
++};
++const list = (items) => (items.length ? items.join(', ') : '(none)');
++
++function read(path) {
++  try {
++    return readFileSync(path, 'utf8');
++  } catch {
++    return fail(`error: cannot read ${path}`);
++  }
++}
++
++function parseCommandLine(argv) {
++  const [command, ...rest] = argv;
++  const spec = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : null;
++  if (!spec) throw new CliError([USAGE], EXIT.usage);
++  let parsed;
++  try {
++    parsed = parseArgs({ args: rest, options: { var: { type: 'string', multiple: true }, ...spec.options },
++      allowPositionals: true, strict: true });
++  } catch {
++    throw new CliError([USAGE], EXIT.usage);
++  }
++  const { values, positionals } = parsed;
++  if (positionals.length < spec.min || positionals.length > (spec.max ?? Infinity) ||
++    (spec.required ?? []).some((name) => values[name] === undefined)) {
++    throw new CliError([USAGE], EXIT.usage);
++  }
++  const vars = {};
++  for (const assignment of values.var ?? []) {
++    const match = assignment.match(/^([^=]*)=([\s\S]*)$/);
++    if (!match || !VAR_NAME.test(match[1])) fail(`error: invalid --var '${assignment}'`);
++    vars[match[1]] = match[2];
++  }
++  if (values.workers !== undefined && !/^[1-9]\d*$/.test(values.workers)) {
++    fail('error: --workers must be a positive integer');
++  }
++  if (values.format !== undefined && !['dot', 'json'].includes(values.format)) {
++    fail('error: --format must be dot or json');
++  }
++  if ((values.manifest === undefined) !== (values.cache === undefined)) {
++    fail('error: --manifest and --cache must be used together');
++  }
++  return { command, values, positionals, vars };
++}
++
++function loadTaskfile(path, vars) {
++  let parsed;
++  try {
++    parsed = parseTaskfile(read(path), { vars });
++  } catch (error) {
++    if (!(error instanceof TaskfileError)) throw error;
++    throw new CliError(error.errors.map((message) => `error: ${message}`), EXIT.invalid);
++  }
++  const problems = validateGraph(parsed.tasks);
++  if (problems.length) throw new CliError(problems.map((message) => `error: ${message}`), EXIT.invalid);
++  const cycle = findCycle(parsed.tasks);
++  if (cycle) fail(`error: dependency cycle ${cycle.join(' -> ')}`, EXIT.cycle);
++  return parsed;
++}
++
++function loadState(values) {
++  if (values.manifest === undefined) return null;
++  const manifestText = read(values.manifest);
++  const cacheText = read(values.cache);
++  try {
++    return { files: parseManifest(manifestText), cache: parseCache(cacheText) };
++  } catch (error) {
++    return fail(`error: ${error.message}`);
++  }
++}
++
++function select(tasks, targets) {
++  try {
++    return selectTargets(tasks, targets);
++  } catch (error) {
++    return fail(`error: ${error.message}`);
++  }
++}
++
++function explain(tasks, name, values) {
++  const task = tasks.find((candidate) => candidate.name === name);
++  if (!task) fail(`error: unknown task '${name}'`);
++  const state = loadState(values);
++  const order = topoOrder(tasks);
++  const lines = [
++    `task: ${name}`,
++    `cmd: ${task.cmd || '(none)'}`,
++    `duration: ${task.duration}`,
++    `priority: ${task.priority}`,
++    `tags: ${list(task.tags)}`,
++    `deps: ${list(task.deps)}`,
++    `dependents: ${list(dependentsOf(tasks, name))}`,
++    `upstream: ${list(upstreamOf(tasks, name))}`,
++    `inputs: ${list(task.inputs)}`,
++    `outputs: ${list(task.outputs)}`,
++    `position: ${order.indexOf(name) + 1} of ${order.length}`,
++  ];
++  if (state) {
++    const matched = matchFiles(task, state.files);
++    const results = classify(selectTargets(tasks, [name]), state.files, state.cache);
++    const causes = rootCauses(results, name).map((cause) => `${cause.task} (${cause.reason})`);
++    lines.push(`matched inputs: ${list(matched.inputs)}`, `matched outputs: ${list(matched.outputs)}`,
++      `status: ${formatStatus(results.find((entry) => entry.task === name))}`, `causes: ${list(causes)}`);
++  }
++  return { lines, code: EXIT.ok };
++}
++
++function scheduleLines(selected, values, state, fail) {
++  const skip = state ? classify(selected, state.files, state.cache)
++    .filter((entry) => entry.status === 'up-to-date').map((entry) => entry.task) : [];
++  const result = schedule(selected, { workers: Number(values.workers ?? 1), skip, fail });
++  const chart = toGantt(result);
++  const rows = values.gantt ? (chart ? chart.slice(0, -1).split('\n') : [])
++    : result.timeline.map((job) => `${job.start}-${job.end} w${job.worker} ${job.task}` +
++      (result.failed.includes(job.task) ? ' failed' : ''));
++  return [...result.skipped.map((name) => `skip ${name}`), ...rows,
++    ...result.cancelled.map((name) => `cancel ${name}`), `makespan ${result.makespan}`];
++}
++
++function run(argv) {
++  const { command, values, positionals, vars } = parseCommandLine(argv);
++  const parsed = loadTaskfile(positionals[0], vars);
++  const { tasks } = parsed;
++  if (command === 'explain') return explain(tasks, positionals[1], values);
++  const selected = select(tasks, positionals.slice(1));
++  const failing = values.fail === undefined ? [] : values.fail.split(',').map((name) => name.trim()).filter(Boolean);
++  for (const name of failing) if (!tasks.some((task) => task.name === name)) fail(`error: unknown task '${name}'`);
++  const state = loadState(values);
++  switch (command) {
++    case 'validate': {
++      const stats = summarize(tasks);
++      return { lines: [`ok ${Object.entries(stats).map(([key, value]) => `${key}=${value}`).join(' ')}`],
++        code: EXIT.ok };
++    }
++    case 'order':
++      return { lines: topoOrder(selected), code: EXIT.ok };
++    case 'schedule':
++      return { lines: scheduleLines(selected, values, state, failing), code: EXIT.ok };
++    case 'critical-path': {
++      const path = criticalPath(selected);
++      return { lines: [path.tasks.join(' -> '), `length ${path.length}`], code: EXIT.ok };
++    }
++    case 'stale': {
++      const results = classify(selected, state.files, state.cache);
++      const stale = results.filter((entry) => entry.status === 'stale').length;
++      return { lines: [...results.map((entry) => `${entry.task}: ${formatStatus(entry)}`),
++        `${stale} stale, ${results.length - stale} up-to-date`], code: stale ? EXIT.stale : EXIT.ok };
++    }
++    case 'fmt':
++      return { text: toTaskfile(parsed), code: EXIT.ok };
++    case 'affected': {
++      const changed = values.changed.split(',').map((path) => path.trim()).filter(Boolean);
++      const results = affected(selected, changed);
++      const describe = ({ task, files, via }) => `${task}: ${[files.length ? `files ${files.join(', ')}` : '',
++        via.length ? `via ${via.join(', ')}` : ''].filter(Boolean).join('; ')}`;
++      return { lines: [...results.map(describe), `${results.length} of ${selected.length} tasks affected`],
++        code: EXIT.ok };
++    }
++    default:
++      return { text: values.format === 'json' ? toJson(selected) : toDot(selected), code: EXIT.ok };
++  }
++}
++
++function main(argv) {
++  try {
++    const result = run(argv);
++    process.stdout.write(result.text ?? `${result.lines.join('\n')}\n`);
++    return result.code;
++  } catch (error) {
++    if (!(error instanceof CliError)) throw error;
++    process.stderr.write(`${error.messages.join('\n')}\n`);
++    return error.code;
++  }
++}
++
++process.exitCode = main(process.argv.slice(2));
+diff --git a/tools/task-graph/examples/monorepo.cache.json b/tools/task-graph/examples/monorepo.cache.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..73c04855f7d88bcc278f026194574561d3f18708
+--- /dev/null
++++ b/tools/task-graph/examples/monorepo.cache.json
+@@ -0,0 +1,41 @@
++{
++  "version": 1,
++  "tasks": {
++    "api": {
++      "inputs": "abac785a0c6d6a239fd90028a74dad66eb420c54a5ef953d9d4f97db0a0282c2",
++      "outputs": "cd35d862c7bacd1c783f579e81673933e8c6a0137d70c601209667599cb850f0"
++    },
++    "bundle": {
++      "inputs": "af323498863d2c91f75f09f6a1bdf00def52bb5472e8a90d07f44cb93c13c229",
++      "outputs": "a5504e1c19d3b34bf4356b86434c9df92835dc3fe746f4e47cd71cddc3975d16"
++    },
++    "cli": {
++      "inputs": "d7fb298dfdedd15597a27bd02c8ea762f4b3713826f2ee542423aec3f1ef93ca",
++      "outputs": "4fb57b079122d565956f9ba1c2b93861f61d8ab601d7b310c5a6640866e96ff9"
++    },
++    "core": {
++      "inputs": "5aefac336b00074e8ab36dc664c43948daa59adae63c8948cd6c8a43cac7d547",
++      "outputs": "d52b43e3dbfbbf00bd2e3abf1639bab7a532f5a424b7b25806142235bbd007c6"
++    },
++    "docs": {
++      "inputs": "0f0ce24914ffe9a8cb32757751f0b9168ba970c163ec588cdd98ddf56d7c0b6d",
++      "outputs": "979fdcfc201a49bd3b6c83e5561600c47d8401a103b8735cb70e42efce7b6dff"
++    },
++    "e2e": {
++      "inputs": "69f4417b7dce4ec19281763bc0589e75fd1a784079efd4811f834a3e9b8d7d1d",
++      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++    },
++    "release": {
++      "inputs": "944a8c15c3a9f04c18be86292213eb58e6d5a50399b34cdc45c3bb3a1e0ee119",
++      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++    },
++    "ui": {
++      "inputs": "b3811cf5f5abe515e14f013c58bc952c9190220d2cafb5ba2e63a097324e6a24",
++      "outputs": "609e9bd3ecf3189d550a0286cc33c59947e58a6b437c0b2f6c49ae4038890630"
++    },
++    "util": {
++      "inputs": "18b73b367283e04db91f5e7278794e7e664b86562dc5b1706c60419c35c957f5",
++      "outputs": "da700eb1cce2210e7e584344388075eaf8c5392fe0d1223562d787be761bd056"
++    }
++  }
++}
+diff --git a/tools/task-graph/examples/monorepo.manifest b/tools/task-graph/examples/monorepo.manifest
+new file mode 100644
+index 0000000000000000000000000000000000000000..16f203aa954415564d78e80fd43b277a1136b094
+--- /dev/null
++++ b/tools/task-graph/examples/monorepo.manifest
+@@ -0,0 +1,17 @@
++# sha256sum-style manifest: <hash> <path>
++c0a1 packages/core/src/index.ts
++c0a2 packages/core/README.md
++c0a3 packages/core/dist/index.js
++d0b1 packages/util/src/index.ts
++d0b2 packages/util/README.md
++d0b3 packages/util/dist/index.js
++e0c1 packages/api/src/server.ts
++e0c2 packages/api/dist/index.js
++f0d1 packages/ui/src/App.tsx
++f0d2 packages/ui/src/theme.css
++f0d3 packages/ui/dist/index.js
++a0e1 packages/cli/src/main.ts
++a0e2 packages/cli/dist/cli.js
++b0f1 e2e/login.spec.ts
++b0f2 site/index.html
++b0f3 bundle/app.js
+diff --git a/tools/task-graph/examples/monorepo.taskfile b/tools/task-graph/examples/monorepo.taskfile
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c2e4744b41fedce138c389a79d582766afde64c
+--- /dev/null
++++ b/tools/task-graph/examples/monorepo.taskfile
+@@ -0,0 +1,65 @@
++; Monorepo with shared packages: a wide graph that contends for workers.
++[vars]
++pkgs = packages
++build = node scripts/build.mjs
++
++[task core]
++cmd = ${build} core
++inputs = ${pkgs}/core/**
++outputs = ${pkgs}/core/dist/index.js
++duration = 4
++
++[task util]
++cmd = ${build} util
++inputs = ${pkgs}/util/**, !${pkgs}/util/dist/**
++outputs = ${pkgs}/util/dist/index.js
++duration = 2
++
++[task api]
++deps = core, util
++cmd = ${build} api
++inputs = ${pkgs}/api/src/**
++outputs = ${pkgs}/api/dist/index.js
++duration = 3
++
++[task ui]
++deps = core
++cmd = ${build} ui
++inputs = ${pkgs}/ui/src/**/*.{ts,tsx,css}
++outputs = ${pkgs}/ui/dist/index.js
++duration = 5
++priority = 1
++
++[task cli]
++deps = api
++cmd = ${build} cli
++inputs = ${pkgs}/cli/src/**
++outputs = ${pkgs}/cli/dist/cli.js
++duration = 2
++
++[task e2e]
++deps = api, ui
++cmd = playwright test
++inputs = e2e/**/*.spec.ts
++duration = 6
++tags = ci
++
++[task docs]
++deps = util
++cmd = typedoc
++inputs = ${pkgs}/*/README.md
++outputs = site/index.html
++duration = 1
++tags = docs
++
++[task bundle]
++deps = ui, cli
++cmd = ${build} --bundle
++outputs = bundle/app.js
++duration = 2
++
++[task release]
++deps = bundle, e2e, docs
++cmd = ${build} --release
++duration = 1
++tags = release
+diff --git a/tools/task-graph/examples/release.cache.json b/tools/task-graph/examples/release.cache.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f9e27eeb1d9a9458cc872a515adf87b3f7a8433d
+--- /dev/null
++++ b/tools/task-graph/examples/release.cache.json
+@@ -0,0 +1,29 @@
++{
++  "version": 1,
++  "tasks": {
++    "archive": {
++      "inputs": "6318f9272d03ab6a6255b92df767e1e6645ee990c5e6cbaeb0bbea0b0c4b70ff",
++      "outputs": "c37255f40f299d29f2f6bfb6b91570213b2e4cb50c33f865c31435c29b6e8384"
++    },
++    "build": {
++      "inputs": "fccf93a16ffba5ec2f0a7e6386c6853a2ba7c9a94032e92040cde2af960d9b01",
++      "outputs": "95d0450491738762d663b397a5b6d4774bf7bdb5ec10fedfe1309af76f227dc9"
++    },
++    "changelog": {
++      "inputs": "2c27862bdf0a7d70781a5516d0cb6affee8ea74dc65e1664bcb0be6db46055ed",
++      "outputs": "16173ed8a1e7e60e7ea71444d86f56bb6e1282f5d96b65b592ceac115b239fd2"
++    },
++    "docs": {
++      "inputs": "a65fa029e0902f1ab041582124add8250cf7f4c2c0550f52a077e3fccf6086a4",
++      "outputs": "4851ae3758c3dd29eae3ba81da04cb1566ad7c5db4886fb6f786d356dc482668"
++    },
++    "integration": {
++      "inputs": "c348dbd5a8180736834531788c026b22f5c9ed63868588d07421c390685465d8",
++      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++    },
++    "unit": {
++      "inputs": "a807658540eb50417d84258a7d2925652a7c723f316f929db6be434562e6ddf2",
++      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++    }
++  }
++}
+diff --git a/tools/task-graph/examples/release.manifest b/tools/task-graph/examples/release.manifest
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b540987b2130f9b96a8d9dcb755282de60c94d5
+--- /dev/null
++++ b/tools/task-graph/examples/release.manifest
+@@ -0,0 +1,13 @@
++# sha256sum-style manifest: <hash> <path>
++11aa20f0 src/main.c
++22bb21f1 src/util.h
++33cc22f2 Makefile
++44dd23f3 out/app
++55ee24f4 tests/unit/main_test.c
++66ff25f5 tests/it/run.sh
++77a026f6 tests/it/fixtures/data.json
++88b127f7 CHANGELOG.md
++99c228f8 docs/index.md
++aad329f9 docs/guide/install.md
++bbe42afa site/index.html
++ccf52bfb release-2.4.0.tgz
+diff --git a/tools/task-graph/examples/release.taskfile b/tools/task-graph/examples/release.taskfile
+new file mode 100644
+index 0000000000000000000000000000000000000000..4afed2fb35209366b0608e67ff25db7a68701e91
+--- /dev/null
++++ b/tools/task-graph/examples/release.taskfile
+@@ -0,0 +1,54 @@
++# Release pipeline: tags, priorities, tag targets and a literal dollar sign ($$).
++[vars]
++version = 2.4.0
++tag = v${version}
++artifact = release-${version}.tgz
++
++[task changelog]
++cmd = git log --format=%s ${tag}..HEAD > CHANGELOG.md
++outputs = CHANGELOG.md
++duration = 1
++tags = docs
++
++[task build]
++cmd = make VERSION=${version}
++inputs = src/**/*.{c,h}, Makefile
++outputs = out/app
++duration = 6
++priority = 2
++
++[task unit]
++deps = build
++cmd = make test
++inputs = tests/unit/*.c
++duration = 3
++tags = check
++
++[task integration]
++deps = build
++cmd = ./it.sh --budget=$$5
++inputs = tests/it/**
++duration = 5
++tags = check
++
++[task docs]
++deps = changelog
++cmd = mkdocs build
++inputs = docs/**/*.md, CHANGELOG.md
++outputs = site/index.html
++duration = 2
++tags = docs
++
++[task archive]
++deps = build, docs
++cmd = tar czf ${artifact} out site
++inputs = out/app, site/**
++outputs = ${artifact}
++duration = 2
++
++[task publish]
++deps = archive, unit, integration
++cmd = gh release create ${tag} ${artifact}
++duration = 1
++priority = -1
++tags = release
+diff --git a/tools/task-graph/examples/web.cache.json b/tools/task-graph/examples/web.cache.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..538b683212056561ac3a4a84960d9df9abb64f46
+--- /dev/null
++++ b/tools/task-graph/examples/web.cache.json
+@@ -0,0 +1,33 @@
++{
++  "version": 1,
++  "tasks": {
++    "bundle": {
++      "inputs": "15c881ffcd8881ea84cec1ea20d6f09d860973d9b6649ea30e6607994196565e",
++      "outputs": "6324a4f4bf65f40f74fe590f53500b974e7449a1ea0dca4eed640b02c31f0d18"
++    },
++    "codegen": {
++      "inputs": "ef17384df78b174fbd25a4c7728b2e055b28fea9ef4b8e60e4843c98b1f7cb75",
++      "outputs": "db1d7c3a747bdb1261f57c45cf6faae270df69381c34ca40dec39bcf54d40a28"
++    },
++    "compile": {
++      "inputs": "fa494305f08804188eb0902a485e2dfe518ad255fed6f3ca1219bf0712f3efa2",
++      "outputs": "0ac2dffaf5c826049edeab078db1544e433b6005d0b74df2d89cca04f0d0bf4b"
++    },
++    "install": {
++      "inputs": "588cf7a0797e0d82909c093044afa262ecdabc7a0ac8deaf63319bfd3587443e",
++      "outputs": "4b21c5e5290d75b93fd9d8e7f0ad478d82f94b49c1a90cc37f7d1ccaf756999b"
++    },
++    "lint": {
++      "inputs": "0c2f1ccf519b8c35058f1e034efd6ba50855f163cf35b1b89d6425eb8e5c9136",
++      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++    },
++    "package": {
++      "inputs": "0bc051d5831084591ebfb070dc44c4eac5f3b8ad1d26f0b3a44eb38f4702fd2c",
++      "outputs": "73e2682a3fe50daccfc2125857dc3aa17858507d49484aa11edb5eb95a0aed59"
++    },
++    "test": {
++      "inputs": "da4a9a3f8274028efc6b7695eb584a6fd0b8d75e68c84ab12aa51e2cf9464f13",
++      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
++    }
++  }
++}
+diff --git a/tools/task-graph/examples/web.manifest b/tools/task-graph/examples/web.manifest
+new file mode 100644
+index 0000000000000000000000000000000000000000..119e9459c28fb816ed34da69d5d530750afb2812
+--- /dev/null
++++ b/tools/task-graph/examples/web.manifest
+@@ -0,0 +1,16 @@
++# sha256sum-style manifest: <hash> <path>
++a1f3c0de package.json
++b2e4c1df package-lock.json
++c3d5c2e0 node_modules/.package-lock.json
++d4c6c3e1 schema/user.graphql
++e5b7c4e2 schema/order.graphql
++f6a8c5e3 src/main.ts
++0719c6e4 src/generated/user.ts
++182ac7e5 src/generated/order.ts
++293bc8e6 src/main.test.ts
++3a4cc9e7 tsconfig.json
++4b5dcae8 .eslintrc.json
++5c6ecbe9 build/main.js
++6d7fccea build/generated/user.js
++7e80cdeb dist/app.js
++8f91ceec app.zip
+diff --git a/tools/task-graph/examples/web.taskfile b/tools/task-graph/examples/web.taskfile
+new file mode 100644
+index 0000000000000000000000000000000000000000..0527a384d00fe34e53fbdd1c6c957aa78bfe2251
+--- /dev/null
++++ b/tools/task-graph/examples/web.taskfile
+@@ -0,0 +1,55 @@
++# Web application build: install, generate, compile, check, bundle and package.
++[vars]
++src = src
++out = dist
++node = node
++
++[task install]
++cmd = npm ci
++inputs = package.json, package-lock.json
++outputs = node_modules/.package-lock.json
++duration = 4
++priority = 1
++
++[task codegen]
++deps = install
++cmd = ${node} scripts/codegen.mjs
++inputs = schema/*.graphql
++outputs = ${src}/generated/*.ts
++duration = 2
++
++[task compile]
++deps = install, codegen
++cmd = tsc -p .
++inputs = ${src}/**/*.ts, !${src}/**/*.test.ts, tsconfig.json
++outputs = build/**/*.js
++duration = 5
++
++[task lint]
++deps = install
++cmd = eslint ${src}
++inputs = ${src}/**/*.ts, .eslintrc.json
++duration = 3
++tags = ci
++
++[task test]
++deps = compile
++cmd = ${node} --test build
++inputs = build/**/*.js, ${src}/**/*.test.ts
++duration = 4
++tags = ci
++
++[task bundle]
++deps = compile
++cmd = esbuild build/main.js --bundle --outfile=${out}/app.js
++inputs = build/**/*.js
++outputs = ${out}/app.js
++duration = 2
++
++[task package]
++deps = bundle, test, lint
++cmd = zip -r app.zip ${out}
++inputs = ${out}/**
++outputs = app.zip
++duration = 1
++tags = release
+diff --git a/tools/task-graph/export.mjs b/tools/task-graph/export.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1f5994922fcea61eb569e8c16fa4394316b11a9
+--- /dev/null
++++ b/tools/task-graph/export.mjs
+@@ -0,0 +1,81 @@
++// DOT, JSON plan, Gantt chart and canonical Taskfile exports with fixed, documented layouts.
++import { TASK_KEYS } from './parse.mjs';
++import { byName, dependentsOf, stages, topoOrder } from './graph.mjs';
++
++export function toDot(tasks, { critical = [] } = {}) {
++  const byTask = new Map(tasks.map((task) => [task.name, task]));
++  const names = [...byTask.keys()].sort(byName);
++  const onPath = new Set(critical);
++  const pathEdges = new Set(critical.slice(1).map((name, position) => `${critical[position]}\0${name}`));
++  const lines = ['digraph tasks {', '  rankdir=LR;', '  node [shape=box];'];
++  for (const name of names) {
++    const color = onPath.has(name) ? ', color=red' : '';
++    lines.push(`  "${name}" [label="${name} (${byTask.get(name).duration})"${color}];`);
++  }
++  for (const name of names) {
++    for (const dep of [...new Set(byTask.get(name).deps)].sort(byName)) {
++      lines.push(`  "${dep}" -> "${name}"${pathEdges.has(`${dep}\0${name}`) ? ' [color=red]' : ''};`);
++    }
++  }
++  lines.push('}');
++  return `${lines.join('\n')}\n`;
++}
++
++export function toPlan(tasks) {
++  const byTask = new Map(tasks.map((task) => [task.name, task]));
++  const order = topoOrder(tasks);
++  return {
++    version: 1,
++    order,
++    stages: stages(tasks),
++    tasks: order.map((name) => {
++      const task = byTask.get(name);
++      return {
++        name,
++        deps: [...task.deps],
++        dependents: dependentsOf(tasks, name),
++        duration: task.duration,
++        priority: task.priority,
++        tags: [...task.tags],
++        cmd: task.cmd,
++        inputs: [...task.inputs],
++        outputs: [...task.outputs],
++      };
++    }),
++  };
++}
++
++export const toJson = (tasks) => `${JSON.stringify(toPlan(tasks), null, 2)}\n`;
++
++// One row per timeline entry: padded name, padded worker, then one character per time unit.
++export function toGantt(result) {
++  const failed = new Set(result.failed ?? []);
++  const nameWidth = Math.max(0, ...result.timeline.map((job) => job.task.length));
++  const workerWidth = Math.max(0, ...result.timeline.map((job) => `w${job.worker}`.length));
++  return result.timeline.map((job) => {
++    const mark = failed.has(job.task) ? 'x' : '#';
++    const bar = '.'.repeat(job.start) + mark.repeat(job.end - job.start) + '.'.repeat(result.makespan - job.end);
++    return `${job.task.padEnd(nameWidth)} ${`w${job.worker}`.padEnd(workerWidth)} |${bar}|\n`;
++  }).join('');
++}
++
++const DEFAULTS = { cmd: '', duration: 1, priority: 0 };
++const escapeValue = (value) => String(value).replace(/\$/g, () => '$$');
++const entry = (key, value) => (value === '' ? `${key} =` : `${key} = ${value}`);
++
++// Canonical Taskfile: sorted [vars], tasks in order, non-default keys in TASK_KEYS order, '$' written as '$$'.
++export function toTaskfile({ vars = {}, tasks }) {
++  const sections = [];
++  const names = Object.keys(vars).sort(byName);
++  if (names.length) sections.push(['[vars]', ...names.map((name) => entry(name, escapeValue(vars[name])))]);
++  for (const task of tasks) {
++    const lines = [`[task ${task.name}]`];
++    for (const key of TASK_KEYS) {
++      const value = task[key];
++      if (Array.isArray(value) ? !value.length : value === DEFAULTS[key]) continue;
++      lines.push(entry(key, escapeValue(Array.isArray(value) ? value.join(', ') : value)));
++    }
++    sections.push(lines);
++  }
++  return `${sections.map((lines) => lines.join('\n')).join('\n\n')}\n`;
++}
+diff --git a/tools/task-graph/glob.mjs b/tools/task-graph/glob.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..66520aacc379f2f8eb9e4b2cf17cb0cd2a330676
+--- /dev/null
++++ b/tools/task-graph/glob.mjs
+@@ -0,0 +1,80 @@
++// Path normalization and glob matching (*, **, ?, {a,b}, !negation) against manifest paths.
++import { byName } from './graph.mjs';
++
++export function normalizePath(path) {
++  const segments = [];
++  for (const segment of String(path).replace(/\\/g, '/').split('/')) {
++    if (!segment || segment === '.') continue;
++    if (segment === '..' && segments.length && segments.at(-1) !== '..') segments.pop();
++    else segments.push(segment);
++  }
++  return segments.join('/');
++}
++
++export function expandBraces(pattern) {
++  let depth = 0;
++  let open = -1;
++  let close = -1;
++  for (let position = 0; position < pattern.length; position += 1) {
++    if (pattern[position] === '{') {
++      if (depth === 0 && open === -1) open = position;
++      depth += 1;
++    } else if (pattern[position] === '}') {
++      depth -= 1;
++      if (depth < 0) break;
++      if (depth === 0 && close === -1) close = position;
++    }
++  }
++  if (depth !== 0) throw new Error(`invalid pattern '${pattern}': unbalanced braces`);
++  if (open === -1) return [pattern];
++  const alternatives = [];
++  let start = open + 1;
++  let level = 0;
++  for (let position = open + 1; position < close; position += 1) {
++    const char = pattern[position];
++    if (char === '{') level += 1;
++    else if (char === '}') level -= 1;
++    else if (char === ',' && level === 0) {
++      alternatives.push(pattern.slice(start, position));
++      start = position + 1;
++    }
++  }
++  alternatives.push(pattern.slice(start, close));
++  const prefix = pattern.slice(0, open);
++  const suffix = pattern.slice(close + 1);
++  return alternatives.flatMap((alternative) => expandBraces(prefix + alternative + suffix));
++}
++
++const escape = (char) => char.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
++
++function segmentSource(segment) {
++  if (segment === '**') return '(?:/[^/]+)*';
++  let source = '/';
++  for (const char of segment) source += char === '*' ? '[^/]*' : char === '?' ? '[^/]' : escape(char);
++  return source;
++}
++
++// Paths are matched as "/a/b" so a "**" segment can absorb zero or more "/segment" groups.
++export function createMatcher(pattern) {
++  const sources = expandBraces(pattern).map((expansion) => normalizePath(expansion).split('/').filter(Boolean)
++    .map(segmentSource).join(''));
++  const regex = new RegExp(`^(?:${sources.join('|')})$`, 'u');
++  return (path) => {
++    const normalized = normalizePath(path);
++    return regex.test(normalized ? `/${normalized}` : '');
++  };
++}
++
++export const matchGlob = (pattern, path) => createMatcher(pattern)(path);
++
++export function expandGlobs(patterns, paths) {
++  const include = [];
++  const exclude = [];
++  for (const pattern of patterns) {
++    if (pattern.startsWith('!')) exclude.push(createMatcher(pattern.slice(1)));
++    else include.push(createMatcher(pattern));
++  }
++  return [...new Set(paths.map(normalizePath))]
++    .filter((path) => include.some((match) => match(path)) && !exclude.some((match) => match(path)))
++    .sort(byName);
++}
+diff --git a/tools/task-graph/graph.mjs b/tools/task-graph/graph.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f76751b3fc78221c9c813e9ca7053f3882e61b63
+--- /dev/null
++++ b/tools/task-graph/graph.mjs
+@@ -0,0 +1,130 @@
++// Dependency graph checks, canonical cycles, deterministic ordering and target selection.
++export const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
++
++// Ready-task order shared by topological ordering: priority descending, then name ascending.
++export const compareTasks = (a, b) => b.priority - a.priority || byName(a.name, b.name);
++
++const index = (tasks) => new Map(tasks.map((task) => [task.name, task]));
++const knownDeps = (task, tasks) => [...new Set(task.deps)].filter((dep) => tasks.has(dep));
++
++export function validateGraph(tasks) {
++  const names = new Set(tasks.map((task) => task.name));
++  const errors = [];
++  for (const task of tasks) {
++    const seen = new Set();
++    const repeated = new Set();
++    for (const dep of task.deps) {
++      if (seen.has(dep)) {
++        if (!repeated.has(dep)) errors.push(`task '${task.name}' lists dependency '${dep}' more than once`);
++        repeated.add(dep);
++        continue;
++      }
++      seen.add(dep);
++      if (dep === task.name) errors.push(`task '${task.name}' depends on itself`);
++      else if (!names.has(dep)) errors.push(`task '${task.name}' depends on unknown task '${dep}'`);
++    }
++  }
++  return errors;
++}
++
++// Rotates a cycle so it starts at its smallest name and closes on itself.
++function canonicalCycle(cycle) {
++  const smallest = cycle.reduce((best, name, position) => (name < cycle[best] ? position : best), 0);
++  const rotated = [...cycle.slice(smallest), ...cycle.slice(0, smallest)];
++  return [...rotated, rotated[0]];
++}
++
++export function findCycle(tasks) {
++  const byTask = index(tasks);
++  const state = new Map();
++  const path = [];
++  const visit = (name) => {
++    state.set(name, 'open');
++    path.push(name);
++    for (const dep of knownDeps(byTask.get(name), byTask).sort(byName)) {
++      if (state.get(dep) === 'open') return canonicalCycle(path.slice(path.indexOf(dep)));
++      if (!state.has(dep)) {
++        const found = visit(dep);
++        if (found) return found;
++      }
++    }
++    path.pop();
++    state.set(name, 'done');
++    return null;
++  };
++  for (const name of [...byTask.keys()].sort(byName)) {
++    if (state.has(name)) continue;
++    const found = visit(name);
++    if (found) return found;
++  }
++  return null;
++}
++
++export function topoOrder(tasks) {
++  const byTask = index(tasks);
++  const waiting = new Map(tasks.map((task) => [task.name, new Set(knownDeps(task, byTask))]));
++  const order = [];
++  while (waiting.size) {
++    const ready = [...waiting].filter(([, deps]) => deps.size === 0).map(([name]) => byTask.get(name));
++    if (!ready.length) throw new Error(`dependency cycle ${findCycle(tasks).join(' -> ')}`);
++    const next = ready.sort(compareTasks)[0].name;
++    order.push(next);
++    waiting.delete(next);
++    for (const deps of waiting.values()) deps.delete(next);
++  }
++  return order;
++}
++
++export function selectTargets(tasks, targets = []) {
++  if (!targets.length) return [...tasks];
++  const byTask = index(tasks);
++  const chosen = new Set();
++  const add = (name) => {
++    if (chosen.has(name)) return;
++    chosen.add(name);
++    for (const dep of knownDeps(byTask.get(name), byTask)) add(dep);
++  };
++  for (const target of targets) {
++    if (target.startsWith('@')) {
++      const tag = target.slice(1);
++      const tagged = tasks.filter((task) => task.tags.includes(tag));
++      if (!tagged.length) throw new Error(`no task has tag '${tag}'`);
++      for (const task of tagged) add(task.name);
++    } else if (byTask.has(target)) add(target);
++    else throw new Error(`unknown task '${target}'`);
++  }
++  return tasks.filter((task) => chosen.has(task.name));
++}
++
++export function dependentsOf(tasks, name) {
++  return tasks.filter((task) => task.deps.includes(name)).map((task) => task.name).sort(byName);
++}
++
++export function upstreamOf(tasks, name) {
++  return selectTargets(tasks, [name]).map((task) => task.name).filter((other) => other !== name).sort(byName);
++}
++
++// Stage of a task: 0 without dependencies, otherwise one more than its deepest dependency.
++export function stages(tasks) {
++  const byTask = index(tasks);
++  const level = new Map();
++  for (const name of topoOrder(tasks)) {
++    const deps = knownDeps(byTask.get(name), byTask);
++    level.set(name, deps.length ? 1 + Math.max(...deps.map((dep) => level.get(dep))) : 0);
++  }
++  const groups = [];
++  for (const [name, stage] of level) (groups[stage] ??= []).push(name);
++  return groups.map((group) => group.sort(byName));
++}
++
++export function summarize(tasks) {
++  const groups = stages(tasks);
++  return {
++    tasks: tasks.length,
++    edges: tasks.reduce((total, task) => total + task.deps.length, 0),
++    roots: tasks.filter((task) => !task.deps.length).length,
++    leaves: tasks.filter((task) => !tasks.some((other) => other.deps.includes(task.name))).length,
++    stages: groups.length,
++    width: Math.max(0, ...groups.map((group) => group.length)),
++  };
++}
+diff --git a/tools/task-graph/parse.mjs b/tools/task-graph/parse.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d737f95e0c24ad837894ea9ac4b3cb05eedc8516
+--- /dev/null
++++ b/tools/task-graph/parse.mjs
+@@ -0,0 +1,229 @@
++// Taskfile parsing: [vars] and [task NAME] sections, ${var} interpolation and line-numbered errors.
++export const TASK_KEYS = ['deps', 'inputs', 'outputs', 'cmd', 'duration', 'priority', 'tags'];
++export const TASK_NAME = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
++export const VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
++const LIST_KEYS = new Set(['deps', 'inputs', 'outputs', 'tags']);
++const DURATION = /^[1-9]\d*$/;
++const PRIORITY = /^(0|-?[1-9]\d*)$/;
++
++// Error kinds order messages that share a line: structure/syntax, then undefined variables, then cycles.
++const STRUCTURE = 0;
++const UNDEFINED = 1;
++const CYCLE = 2;
++
++export class TaskfileError extends Error {
++  constructor(errors) {
++    super(errors.join('\n'));
++    this.name = 'TaskfileError';
++    this.errors = errors;
++  }
++}
++
++// Splits a raw value into literal strings and { ref } tokens, or returns the first syntax error.
++export function tokenize(value) {
++  const tokens = [];
++  let literal = '';
++  for (let index = 0; index < value.length; index += 1) {
++    const char = value[index];
++    if (char !== '$') {
++      literal += char;
++      continue;
++    }
++    const next = value[index + 1];
++    if (next === '$') {
++      literal += '$';
++      index += 1;
++      continue;
++    }
++    if (next !== '{') return { error: "stray '$'" };
++    const close = value.indexOf('}', index + 2);
++    if (close === -1) return { error: 'unterminated variable reference' };
++    const name = value.slice(index + 2, close);
++    if (!VAR_NAME.test(name)) return { error: `invalid variable reference '\${${name}}'` };
++    if (literal) tokens.push(literal);
++    literal = '';
++    tokens.push({ ref: name });
++    index = close;
++  }
++  if (literal) tokens.push(literal);
++  return { tokens };
++}
++
++// Commas split list items only outside braces, so glob alternatives like *.{c,h} stay whole.
++function splitList(value) {
++  const items = [];
++  let depth = 0;
++  let current = '';
++  for (const char of value) {
++    if (char === '{') depth += 1;
++    else if (char === '}') depth = Math.max(0, depth - 1);
++    if (char === ',' && depth === 0) {
++      items.push(current);
++      current = '';
++    } else current += char;
++  }
++  items.push(current);
++  return items.map((item) => item.trim()).filter(Boolean);
++}
++
++function readSections(text, report) {
++  const vars = new Map();
++  const tasks = [];
++  const taskNames = new Set();
++  let section = null;
++  String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
++    const number = index + 1;
++    const line = raw.trim();
++    if (!line || line.startsWith('#') || line.startsWith(';')) return;
++    if (line.startsWith('[')) {
++      section = { kind: 'ignored' };
++      if (!line.endsWith(']')) return report(number, 'invalid section header');
++      const inner = line.slice(1, -1).trim();
++      if (inner === 'vars') {
++        section = { kind: 'vars' };
++        return;
++      }
++      const header = inner.match(/^task(?:\s+(.*))?$/);
++      if (!header) return report(number, `unknown section '${inner}'`);
++      const name = (header[1] ?? '').trim();
++      if (!TASK_NAME.test(name)) return report(number, `invalid task name '${name}'`);
++      if (taskNames.has(name)) return report(number, `duplicate task '${name}'`);
++      taskNames.add(name);
++      const task = { name, entries: new Map() };
++      tasks.push(task);
++      section = { kind: 'task', task };
++      return;
++    }
++    if (!section) return report(number, 'entry outside a section');
++    if (section.kind === 'ignored') return;
++    const equals = line.indexOf('=');
++    if (equals === -1) return report(number, "expected 'key = value'");
++    const key = line.slice(0, equals).trim();
++    const value = line.slice(equals + 1).trim();
++    if (section.kind === 'vars') {
++      if (!VAR_NAME.test(key)) return report(number, `invalid variable name '${key}'`);
++      if (vars.has(key)) return report(number, `duplicate variable '${key}'`);
++      vars.set(key, { raw: value, line: number });
++      return;
++    }
++    if (!TASK_KEYS.includes(key)) return report(number, `unknown key '${key}'`);
++    if (section.task.entries.has(key)) return report(number, `duplicate key '${key}'`);
++    section.task.entries.set(key, { raw: value, line: number });
++  });
++  return { vars, tasks };
++}
++
++export function parseTaskfile(text, options = {}) {
++  const collected = [];
++  const report = (line, message, kind = STRUCTURE) => {
++    collected.push({ line, kind, message, seq: collected.length });
++  };
++  const { vars: fileVars, tasks: sections } = readSections(text, report);
++
++  // Caller overrides replace file definitions verbatim; they are never interpolated.
++  const defs = new Map(fileVars);
++  for (const [name, value] of Object.entries(options.vars ?? {})) defs.set(name, { value: String(value) });
++
++  const undefinedSeen = new Set();
++  const reportUndefined = (line, name) => {
++    if (undefinedSeen.has(`${line}\0${name}`)) return;
++    undefinedSeen.add(`${line}\0${name}`);
++    report(line, `undefined variable '${name}'`, UNDEFINED);
++  };
++
++  const tokensOf = new Map();
++  for (const [name, def] of defs) {
++    if ('value' in def) continue;
++    const { tokens, error } = tokenize(def.raw);
++    if (error) report(def.line, error);
++    tokensOf.set(name, tokens ?? null);
++  }
++
++  // Depth-first resolution in definition order; null marks a broken variable.
++  const resolved = new Map();
++  const walk = [];
++  const resolveVar = (name) => {
++    if (resolved.has(name)) return resolved.get(name);
++    const def = defs.get(name);
++    if ('value' in def) {
++      resolved.set(name, def.value);
++      return def.value;
++    }
++    const tokens = tokensOf.get(name);
++    if (!tokens) {
++      resolved.set(name, null);
++      return null;
++    }
++    walk.push(name);
++    let output = '';
++    let broken = false;
++    for (const token of tokens) {
++      if (typeof token === 'string') {
++        output += token;
++        continue;
++      }
++      const onWalk = walk.indexOf(token.ref);
++      if (onWalk !== -1) {
++        const cycle = [...walk.slice(onWalk), token.ref].join(' -> ');
++        report(defs.get(token.ref).line, `variable cycle ${cycle}`, CYCLE);
++        broken = true;
++      } else if (!defs.has(token.ref)) {
++        reportUndefined(def.line, token.ref);
++        broken = true;
++      } else {
++        const value = resolveVar(token.ref);
++        if (value === null) broken = true;
++        else output += value;
++      }
++    }
++    walk.pop();
++    resolved.set(name, broken ? null : output);
++    return resolved.get(name);
++  };
++  for (const name of defs.keys()) resolveVar(name);
++
++  const interpolate = ({ raw, line }) => {
++    const { tokens, error } = tokenize(raw);
++    if (error) {
++      report(line, error);
++      return null;
++    }
++    let output = '';
++    let broken = false;
++    for (const token of tokens) {
++      if (typeof token === 'string') output += token;
++      else if (!defs.has(token.ref)) {
++        reportUndefined(line, token.ref);
++        broken = true;
++      } else {
++        const value = resolveVar(token.ref);
++        if (value === null) broken = true;
++        else output += value;
++      }
++    }
++    return broken ? null : output;
++  };
++
++  const tasks = sections.map(({ name, entries }) => {
++    const task = { name, deps: [], inputs: [], outputs: [], cmd: '', duration: 1, priority: 0, tags: [] };
++    for (const [key, entry] of entries) {
++      const value = interpolate(entry);
++      if (value === null) continue;
++      if (LIST_KEYS.has(key)) task[key] = splitList(value);
++      else if (key === 'cmd') task.cmd = value;
++      else if (key === 'duration') {
++        if (DURATION.test(value)) task.duration = Number(value);
++        else report(entry.line, 'duration must be a positive integer');
++      } else if (PRIORITY.test(value)) task.priority = Number(value);
++      else report(entry.line, 'priority must be an integer');
++    }
++    return task;
++  });
++
++  const errors = collected
++    .sort((a, b) => a.line - b.line || a.kind - b.kind || a.seq - b.seq)
++    .map((error) => `line ${error.line}: ${error.message}`);
++  if (!sections.length) errors.push('taskfile has no tasks');
++  if (errors.length) throw new TaskfileError(errors);
++  return { vars: Object.fromEntries([...defs.keys()].map((name) => [name, resolved.get(name)])), tasks };
++}
+diff --git a/tools/task-graph/schedule.mjs b/tools/task-graph/schedule.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca46f150bbb14511cfc77c1614d5d05d967a53dc
+--- /dev/null
++++ b/tools/task-graph/schedule.mjs
+@@ -0,0 +1,96 @@
++// Worker simulation (list scheduling) and critical path over task durations.
++import { byName, topoOrder } from './graph.mjs';
++
++function prepare(tasks, skip) {
++  const order = topoOrder(tasks);
++  const byTask = new Map(tasks.map((task) => [task.name, task]));
++  const skipped = new Set(skip.filter((name) => byTask.has(name)));
++  const deps = new Map(tasks.map((task) => [task.name, [...new Set(task.deps)].filter((dep) => byTask.has(dep))]));
++  const duration = (name) => (skipped.has(name) ? 0 : byTask.get(name).duration);
++  return { order, byTask, skipped, deps, duration };
++}
++
++// Rank: the longest duration chain from a task's start to the end of the graph (bottom level).
++export function ranks(tasks, { skip = [] } = {}) {
++  const { order, deps, duration } = prepare(tasks, skip);
++  const dependents = new Map(order.map((name) => [name, []]));
++  for (const [name, list] of deps) for (const dep of list) dependents.get(dep).push(name);
++  const rank = new Map();
++  for (const name of [...order].reverse()) {
++    rank.set(name, duration(name) + Math.max(0, ...dependents.get(name).map((other) => rank.get(other))));
++  }
++  return Object.fromEntries([...rank].sort(([a], [b]) => byName(a, b)));
++}
++
++export function schedule(tasks, { workers = 1, skip = [], fail = [] } = {}) {
++  if (!Number.isInteger(workers) || workers < 1) throw new RangeError('workers must be a positive integer');
++  const { order, byTask, skipped, deps, duration } = prepare(tasks, skip);
++  const failing = new Set(fail.filter((name) => byTask.has(name) && !skipped.has(name)));
++  const rank = ranks(tasks, { skip });
++  const pick = (a, b) => byTask.get(b).priority - byTask.get(a).priority || rank[b] - rank[a] || byName(a, b);
++  const pending = new Set(order);
++  const finished = new Set();
++  const failed = new Set();
++  const cancelled = new Set();
++  const skippedDone = new Set();
++  const free = Array.from({ length: workers }, (_, position) => position + 1);
++  const timeline = [];
++  let running = [];
++  let time = 0;
++  const ready = (name) => deps.get(name).every((dep) => finished.has(dep));
++  for (;;) {
++    for (const job of running.filter((entry) => entry.end === time)) {
++      (failing.has(job.task) ? failed : finished).add(job.task);
++      free.push(job.worker);
++    }
++    running = running.filter((entry) => entry.end !== time);
++    free.sort((a, b) => a - b);
++    // Topological order lets cancellation and instant skips cascade in a single pass.
++    for (const name of order) {
++      if (!pending.has(name)) continue;
++      if (deps.get(name).some((dep) => failed.has(dep) || cancelled.has(dep))) {
++        pending.delete(name);
++        cancelled.add(name);
++      } else if (skipped.has(name) && ready(name)) {
++        pending.delete(name);
++        finished.add(name);
++        skippedDone.add(name);
++      }
++    }
++    for (const name of order.filter((candidate) => pending.has(candidate) && ready(candidate)).sort(pick)) {
++      if (!free.length) break;
++      const job = { task: name, worker: free.shift(), start: time, end: time + duration(name) };
++      pending.delete(name);
++      running.push(job);
++      timeline.push(job);
++    }
++    if (!running.length) break;
++    time = Math.min(...running.map((entry) => entry.end));
++  }
++  timeline.sort((a, b) => a.start - b.start || a.worker - b.worker);
++  return {
++    workers,
++    timeline,
++    skipped: [...skippedDone].sort(byName),
++    failed: [...failed].sort(byName),
++    cancelled: [...cancelled].sort(byName),
++    makespan: Math.max(0, ...timeline.map((entry) => entry.end)),
++  };
++}
++
++export function criticalPath(tasks, { skip = [] } = {}) {
++  const { order, skipped, deps, duration } = prepare(tasks, skip);
++  const finish = new Map();
++  const previous = new Map();
++  for (const name of order) {
++    let best = null;
++    for (const dep of [...deps.get(name)].sort(byName)) if (best === null || finish.get(dep) > finish.get(best)) best = dep;
++    finish.set(name, duration(name) + (best === null ? 0 : finish.get(best)));
++    previous.set(name, best);
++  }
++  let end = null;
++  for (const name of [...order].sort(byName)) if (end === null || finish.get(name) > finish.get(end)) end = name;
++  const path = [];
++  for (let name = end; name !== null; name = previous.get(name)) path.unshift(name);
++  return { tasks: path.filter((name) => !skipped.has(name)), length: end === null ? 0 : finish.get(end) };
++}
+diff --git a/tools/task-graph/stale.mjs b/tools/task-graph/stale.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b16c580dd9bc96a870bce32736bccb6936b7753
+--- /dev/null
++++ b/tools/task-graph/stale.mjs
+@@ -0,0 +1,119 @@
++// Manifest and cache parsing, task digests and staleness classification with propagation.
++import { createHash } from 'node:crypto';
++import { expandGlobs, matchGlob, normalizePath } from './glob.mjs';
++import { byName, topoOrder } from './graph.mjs';
++
++export const REASONS = ['missing-cache', 'inputs-changed', 'outputs-missing', 'outputs-changed', 'dependency-stale'];
++
++const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
++const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
++
++export function parseManifest(text) {
++  const files = {};
++  String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
++    const line = raw.trim();
++    if (!line || line.startsWith('#')) return;
++    const match = line.match(/^(\S+)\s+(.+)$/);
++    const path = match ? normalizePath(match[2]) : '';
++    if (!path) throw new Error(`manifest line ${index + 1}: expected '<hash> <path>'`);
++    if (Object.hasOwn(files, path)) throw new Error(`manifest line ${index + 1}: duplicate path '${path}'`);
++    files[path] = match[1];
++  });
++  return files;
++}
++
++export function parseCache(text) {
++  let data;
++  try {
++    data = JSON.parse(String(text).replace(/^\uFEFF/, ''));
++  } catch {
++    throw new Error('invalid cache: not JSON');
++  }
++  if (!isObject(data) || data.version !== 1) throw new Error('invalid cache: expected version 1');
++  if (!isObject(data.tasks)) throw new Error('invalid cache: tasks must be an object');
++  for (const [name, entry] of Object.entries(data.tasks)) {
++    if (!isObject(entry) || typeof entry.inputs !== 'string' || typeof entry.outputs !== 'string') {
++      throw new Error(`invalid cache: entry '${name}' needs string inputs and outputs`);
++    }
++  }
++  return data;
++}
++
++export function matchFiles(task, files) {
++  const paths = Object.keys(files);
++  return { inputs: expandGlobs(task.inputs, paths), outputs: expandGlobs(task.outputs, paths) };
++}
++
++export function taskDigests(task, files) {
++  const listing = (paths) => paths.map((path) => `${files[path]} ${path}\n`).join('');
++  const matched = matchFiles(task, files);
++  return { inputs: sha256(`cmd ${task.cmd}\n${listing(matched.inputs)}`), outputs: sha256(listing(matched.outputs)) };
++}
++
++export function buildCache(tasks, files) {
++  const entries = [...tasks].sort((a, b) => byName(a.name, b.name)).map((task) => [task.name, taskDigests(task, files)]);
++  return { version: 1, tasks: Object.fromEntries(entries) };
++}
++
++function ownReason(task, files, cache) {
++  const entry = Object.hasOwn(cache.tasks, task.name) ? cache.tasks[task.name] : null;
++  if (!entry) return 'missing-cache';
++  const digests = taskDigests(task, files);
++  if (entry.inputs !== digests.inputs) return 'inputs-changed';
++  const paths = Object.keys(files);
++  const missing = task.outputs.some((pattern) => !pattern.startsWith('!') &&
++    !paths.some((path) => matchGlob(pattern, path)));
++  if (missing) return 'outputs-missing';
++  if (entry.outputs !== digests.outputs) return 'outputs-changed';
++  return null;
++}
++
++export function classify(tasks, files, cache) {
++  const byTask = new Map(tasks.map((task) => [task.name, task]));
++  const stale = new Set();
++  return topoOrder(tasks).map((name) => {
++    const task = byTask.get(name);
++    let reason = ownReason(task, files, cache);
++    const via = reason ? [] : [...new Set(task.deps)].filter((dep) => stale.has(dep)).sort(byName);
++    if (via.length) reason = 'dependency-stale';
++    if (reason) stale.add(name);
++    return { task: name, status: reason ? 'stale' : 'up-to-date', reason, via };
++  });
++}
++
++// Tasks touched by changed files: directly through input patterns, or downstream of an affected dependency.
++export function affected(tasks, changedPaths) {
++  const byTask = new Map(tasks.map((task) => [task.name, task]));
++  const hit = new Set();
++  const results = [];
++  for (const name of topoOrder(tasks)) {
++    const task = byTask.get(name);
++    const files = expandGlobs(task.inputs, changedPaths);
++    const via = [...new Set(task.deps)].filter((dep) => hit.has(dep)).sort(byName);
++    if (!files.length && !via.length) continue;
++    hit.add(name);
++    results.push({ task: name, files, via });
++  }
++  return results;
++}
++
++export function formatStatus(result) {
++  if (result.status === 'up-to-date') return 'up-to-date';
++  return result.via.length ? `stale ${result.reason} via ${result.via.join(', ')}` : `stale ${result.reason}`;
++}
++
++// Follows `via` links from a stale task to the stale tasks that have a reason of their own.
++export function rootCauses(results, name) {
++  const byTask = new Map(results.map((result) => [result.task, result]));
++  const causes = new Map();
++  const seen = new Set();
++  const visit = (task) => {
++    const result = byTask.get(task);
++    if (seen.has(task) || !result || result.status !== 'stale') return;
++    seen.add(task);
++    if (result.reason === 'dependency-stale') for (const dep of result.via) visit(dep);
++    else causes.set(task, result);
++  };
++  visit(name);
++  return [...causes.values()].sort((a, b) => byName(a.task, b.task));
++}

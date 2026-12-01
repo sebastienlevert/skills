@@ -113,6 +113,38 @@
         "repo-vault-run-cli.patch": "d821a301169f851face5c228209b74d565949a060830dbfe764d4ed32e703836"
       },
       "sourceFiles": 83
+    },
+    {
+      "id": "repo-sheet-calc",
+      "base": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
+      "reference": "6971e1992b7a030c504c17a219c51dae5086bc33",
+      "baseTree": "2e1c012bd8cdc4a2373b0abc16f17f8970dad639",
+      "referenceTree": "c7e0fe4ec88d34de8afdedaaf0ae7389bc461875",
+      "source": "repo-sheet-calc.zip",
+      "tests": "repo-sheet-calc.tests.zip",
+      "patch": "repo-sheet-calc.patch",
+      "sha256": {
+        "repo-sheet-calc.zip": "cce850e89a32ad5ad9ea20bcabe6343d99bbb51371a62016db5008020c11e61a",
+        "repo-sheet-calc.tests.zip": "7a9b93eb31a0fcd8635b0f129410f2fd8ac09d30946a365ce28104796f1f6be1",
+        "repo-sheet-calc.patch": "717749325f57f1439f0c3129787ee176865afcdc8e255726430e59e2cf89b779"
+      },
+      "sourceFiles": 83
+    },
+    {
+      "id": "repo-task-graph",
+      "base": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
+      "reference": "0c816c2d14ddf9be30217b990b98f60103cfa1f9",
+      "baseTree": "2e1c012bd8cdc4a2373b0abc16f17f8970dad639",
+      "referenceTree": "ecb04c942e88659320a497b296b1e50e94d37bff",
+      "source": "repo-task-graph.zip",
+      "tests": "repo-task-graph.tests.zip",
+      "patch": "repo-task-graph.patch",
+      "sha256": {
+        "repo-task-graph.zip": "cce850e89a32ad5ad9ea20bcabe6343d99bbb51371a62016db5008020c11e61a",
+        "repo-task-graph.tests.zip": "89b70b4a01e129f259367b43dbc0467ccd544e2e0ac504034413a11555be896e",
+        "repo-task-graph.patch": "37464a221524c59f35a53be73b0e714bbef888a1fdc45688e06ff44a313188da"
+      },
+      "sourceFiles": 83
     }
   ]
 }

@@ -91,6 +91,10 @@ export function routePlan(plan, config = {}) {
 }
 
 const briefKeys = ['id', 'role', 'checkout', 'outcome', 'acceptance', 'constraints', 'checks', 'protected'];
+// git status hides ignored directories, so workers cannot confirm them; dependency tools rewrite them silently.
+const ignoredPaths = 'Git status does not show git-ignored paths such as node_modules/: never run package-manager ' +
+  'installs, updates or lockfile refreshes (for example npm install --package-lock-only) unless the brief allows ' +
+  'dependency changes; edit manifest and lock files directly instead. ';
 const lines = (value, max) => value === undefined ? [] : Array.isArray(value) && value.length <= max &&
   value.every(text) ? value : null;
 
@@ -149,12 +153,13 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
       'related checks in one command; run slow functional or browser checks after edits settle and again only ' +
       'to confirm a fix. Before returning, review your complete diff against every requirement as a strict ' +
       'reviewer (correctness; security such as paths, links and malformed input; compatibility; docs; missed ' +
-      'consumers), fix what you find, and confirm git status shows nothing under protected paths. '
+      'consumers), fix what you find, and confirm nothing changed under protected paths. '
       : verify ? requirements + contracts + 'Report each failure with a short output excerpt. Check every ' +
         'requirement against git status and git diff, reading code only where the diff leaves it unclear. '
         : 'Investigate only what the outcome needs. ') +
     'Constraints and protected paths are binding: never work around them (for example, with a tool that ' +
     'rewrites a protected directory as a side effect); if one blocks the outcome, report it instead. ' +
+    ignoredPaths +
     'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
     'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
     (writer ? 'Return at most 200 words: files changed; every requirement of the authoritative request with ' +
@@ -174,6 +179,97 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
       : 'Pass request and prompt unchanged to one synchronous task; use its findings without rereading sources.';
   return { route: 'delegate', taskId, role: taskRole, repair: Boolean(findings), verify, request: selection.request,
     selection: selection.selection, costArbitrage: Boolean(selection.request.model), prompt, controller };
+}
+
+const fanoutKeys = ['checkout', 'outcome', 'contract', 'acceptance', 'checks', 'protected', 'units'];
+const unitKeys = ['id', 'outcome', 'writePaths', 'checks'];
+
+// Fast lane: parallel owners of disjoint paths in one checkout, launched together and verified once.
+export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
+  if (!object(plan)) throw new Error('Invalid fan-out plan: expected a JSON object');
+  const unknown = Object.keys(plan).filter((key) => !fanoutKeys.includes(key));
+  if (unknown.length) throw new Error(`Invalid fan-out plan: unknown key(s) ${unknown.join(', ')}; allowed ${fanoutKeys.join(', ')}`);
+  const effective = mergeConfig(config);
+  if (effective.enabled === 'off') throw new Error('Swarm is disabled');
+  const limit = Math.min(8, effective.maxConcurrency);
+  const fields = Object.fromEntries(['acceptance', 'checks', 'protected'].map((key) =>
+    [key, lines(plan[key], key === 'protected' ? 100 : 32)]));
+  const problems = [];
+  if (typeof plan.checkout !== 'string' || !isAbsolute(plan.checkout) || !existsSync(plan.checkout)) {
+    problems.push('checkout must be an existing absolute path');
+  }
+  if (!text(plan.outcome)) problems.push('outcome is required');
+  if (plan.contract !== undefined && !text(plan.contract)) problems.push('contract must be text of at most 4096 characters');
+  if (Object.values(fields).some((value) => value === null) || !fields.protected?.every(region)) {
+    problems.push('acceptance, checks and protected must be short lists (protected as repo-relative paths)');
+  }
+  if (!Array.isArray(plan.units) || plan.units.length < 2 || plan.units.length > limit) {
+    problems.push(`units must list 2-${limit} independent owners (maxConcurrency ${effective.maxConcurrency})`);
+  }
+  const units = Array.isArray(plan.units) ? plan.units : [];
+  for (const unit of units) {
+    if (!object(unit) || Object.keys(unit).some((key) => !unitKeys.includes(key)) || !id(unit.id) ||
+        !text(unit.outcome) || !Array.isArray(unit.writePaths) || !unit.writePaths.length ||
+        unit.writePaths.length > 50 || !unit.writePaths.every(region) || lines(unit.checks, 16) === null) {
+      problems.push(`unit ${unit?.id ?? '?'} needs a slug id, outcome, 1-50 repo-relative writePaths and optional checks (allowed ${unitKeys.join(', ')})`);
+    }
+  }
+  if (new Set(units.map((unit) => unit?.id)).size !== units.length) problems.push('unit ids must be unique');
+  for (let i = 0; i < units.length; i++) for (let j = i + 1; j < units.length; j++) {
+    if (units[i]?.writePaths?.some((a) => units[j]?.writePaths?.some((b) => overlaps(a, b)))) {
+      problems.push(`units ${units[i].id} and ${units[j].id} overlap; give each path one owner`);
+    }
+  }
+  if (units.some((unit) => unit?.writePaths?.some((a) => fields.protected?.some((b) => overlaps(a, b))))) {
+    problems.push('a unit writes a protected path');
+  }
+  if (repairs !== undefined && (!object(repairs) || !Object.keys(repairs).length ||
+      Object.entries(repairs).some(([key, value]) => !units.some((unit) => unit.id === key) || !text(value)))) {
+    problems.push('repairs must map unit ids to findings text');
+  }
+  if (problems.length) throw new Error(`Invalid fan-out plan: ${problems.join('; ')}`);
+  const checkout = realpathSync(plan.checkout);
+  if (git(checkout, ['rev-parse', '--is-inside-work-tree']) !== 'true') throw new Error('Fan-out checkout must be a Git work tree');
+  const selection = resolveModels(effective, catalog).implementation;
+  const list = (label, values) => values.length ? `${label}:\n${values.map((value) => `- ${value}`).join('\n')}\n` : '';
+  const selected = repairs ? units.filter((unit) => Object.hasOwn(repairs, unit.id)) : units;
+  const requests = selected.map((unit) => {
+    const findings = repairs?.[unit.id]?.replace(/\r\n/g, '\n').trim().split('\n').slice(0, 40).join('\n');
+    const prompt = `Scoped native worker: ${unit.id} (implementation).\n` +
+      `You build one unit of a parallel change in checkout: ${checkout}. Other workers build the other units ` +
+      'in the same checkout at the same time.\n' +
+      `Overall outcome: ${plan.outcome}\nYour unit: ${unit.outcome}\n` +
+      (findings ? `Repair pass: fix these findings for your unit without widening scope.\nFindings:\n${findings}\n` : '') +
+      list('Write only these paths (create them as needed)', unit.writePaths) +
+      list('Other units own', units.filter((other) => other !== unit)
+        .map((other) => `${other.id}: ${other.writePaths.join(', ')}`)) +
+      (plan.contract ? `Shared contract every unit relies on:\n${plan.contract}\n` : '') +
+      list('Overall acceptance', fields.acceptance) + list('Protected (do not modify)', fields.protected) +
+      list('Your checks', unit.checks ?? []) + list('Acceptance commands (run those covering your unit)', fields.checks) +
+      'Read the authoritative request and acceptance tests yourself for the requirements your unit owns. ' +
+      'Never edit paths outside your list, even to fix another unit; if your unit needs a change elsewhere or a ' +
+      'contract change, report it. Other units may be unfinished while you work: report their failures instead ' +
+      'of fixing them. Work in few turns: batch independent reads and edits as parallel tool calls. Before ' +
+      'returning, review your own diff against your requirements. Constraints and protected paths are binding. ' +
+      ignoredPaths +
+      'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
+      'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
+      'Return at most 150 words: files written; requirements covered with the evidencing test or command; ' +
+      'cross-unit needs or contract questions; unresolved risks. Actual model/effort are unknown unless the host reports them.';
+    return { taskId: unit.id, request: selection.request, prompt };
+  });
+  const verify = repairs ? null : briefTask({ id: 'fanout', checkout, outcome: plan.outcome,
+    ...(fields.acceptance.length ? { acceptance: fields.acceptance } : {}),
+    ...(fields.checks.length ? { checks: fields.checks } : {}),
+    ...(fields.protected.length ? { protected: fields.protected } : {}) }, config, catalog, { verify: true });
+  return { route: 'fanout', units: requests,
+    verify: verify && { taskId: verify.taskId, request: verify.request, prompt: verify.prompt },
+    controller: repairs
+      ? 'Send every repair request in ONE response as parallel synchronous native tasks, then rerun the final gate.'
+      : 'Send every unit request in ONE response as parallel synchronous native tasks; their returns are final, ' +
+        'do not poll. Then, in ONE response, run the final gate and the verify task in parallel. Map each failure ' +
+        'or finding to its owning unit, write {unitId: findings} to a file and rerun fanout with --repair <file> ' +
+        'once. Fix cross-unit glue yourself only if no unit owns it. Do not read source otherwise.' };
 }
 
 function ownerPath(root, branch) {
@@ -573,6 +669,8 @@ const usage = {
   status: 'usage',
   commands: {
     brief: 'brief <brief.json> --catalog <models.json> [--verify | --repair <findings.txt>] [--config <override.json>]  -> one-owner {request, prompt, controller}; no ledger',
+    config: 'config <checkout> [--catalog <models.json>] [--config <override.json>]  -> effective enabled, priority, concurrency and worker model',
+    fanout: 'fanout <plan.json> --catalog <models.json> [--repair <findings.json>] [--config <override.json>]  -> parallel unit {request, prompt}s, verify and controller steps; no ledger',
     route: 'route <plan.json> [--config <override.json>]  -> delegate | split | direct',
     init: 'init <state.json> --plan <plan.json> --catalog <models.json> [--config <override.json>]',
     dispatch: 'dispatch <state.json> --revision N  -> prepared split requests',
@@ -582,6 +680,9 @@ const usage = {
   brief: { id: '<slug>', role: 'implementation|research|review|proof', checkout: '<absolute checkout>',
     outcome: '<required>', acceptance: ['<optional>'], constraints: ['<optional>'], checks: ['<optional>'],
     protected: ['<optional repo-relative path>'] },
+  fanout: { checkout: '<absolute checkout>', outcome: '<required>', contract: '<shared interfaces>',
+    acceptance: ['<optional>'], checks: ['<acceptance command>'], protected: ['<repo-relative path>'],
+    units: [{ id: '<slug>', outcome: '<unit outcome>', writePaths: ['<owned repo-relative path>'], checks: ['<optional>'] }] },
 };
 
 function main() {
@@ -605,6 +706,21 @@ function main() {
       console.log(JSON.stringify(briefTask(brief, loadConfig(brief.checkout, { configFile: values.config }),
         readJson(values.catalog), { verify: Boolean(values.verify), repair: values.repair === undefined ? undefined
           : readFileSync(values.repair, 'utf8') }))); return;
+    }
+    if (command === 'config' && file) {
+      const effective = loadConfig(file, { configFile: values.config });
+      const worker = values.catalog ? resolveModels(effective, readJson(values.catalog)).implementation.request : null;
+      console.log(JSON.stringify({ enabled: effective.enabled, priority: effective.priority,
+        maxConcurrency: effective.maxConcurrency, worker,
+        routes: effective.priority === 'time'
+          ? 'time: small or coupled -> direct; large single-trace -> delegate; large separable modules/files -> fanout'
+          : 'cost: delegate by default; split only for substantial independent units' })); return;
+    }
+    if (command === 'fanout' && file && values.catalog) {
+      const plan = readJson(file);
+      console.log(JSON.stringify(fanoutTasks(plan, loadConfig(typeof plan?.checkout === 'string' ? plan.checkout : '.',
+        { configFile: values.config }), readJson(values.catalog),
+      { repairs: values.repair === undefined ? undefined : readJson(values.repair) }))); return;
     }
     if (command === 'init' && file && values.plan && values.catalog) {
       const plan = readJson(values.plan);

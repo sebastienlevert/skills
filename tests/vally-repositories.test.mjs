@@ -25,8 +25,8 @@ async function fixture(t, id) {
 
 test('real workload inputs are pinned full repositories without future history or prescribed edit paths', async (t) => {
   const { root, bank, item } = await fixture(t, 'repo-workspace-initialization');
-  assert.equal(bank.cases.length, 7);
-  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 3);
+  assert.equal(bank.cases.length, 9);
+  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 5);
   assert.ok((await readdir(root)).includes('README.md'));
   assert.ok(!(await readdir(root)).includes('.git'));
   const task = JSON.parse(await readFile(join(root, '.benchmark', 'task.json'), 'utf8'));
@@ -55,19 +55,20 @@ test('trusted repository grading rejects the starter and accepts the actual hist
   assert.equal(await repositoryFingerprint(root), changed);
 });
 
-test('the authored vault-run build fails on the starter and passes with its multi-module reference', async (t) => {
-  const { root, bank, item } = await fixture(t, 'repo-vault-run-cli');
-  assert.equal(item.family, 'greenfield-build');
-  assert.equal(item.acceptanceTests.length, 7);
-  const request = await readFile(join(root, 'REQUEST.md'), 'utf8');
-  assert.match(request, /teleporters 1-9/);
-  assert.ok(!(await readdir(root)).includes('tools'));
-  const starter = await gradeRepository(item, root, bank);
-  assert.equal(starter.passed, false);
-  await applyRepositoryReference(item, root, bank);
-  const result = await gradeRepository(item, root, bank);
-  assert.equal(result.passed, true, JSON.stringify(result));
-  assert.ok(result.counts.passed >= 26);
+test('the authored greenfield builds fail on the starter and pass with their multi-module references', async (t) => {
+  for (const [id, files, minimum, phrase] of [['repo-vault-run-cli', 7, 26, /teleporters 1-9/],
+    ['repo-sheet-calc', 6, 49, /parse\.mjs exports parseAddress/], ['repo-task-graph', 7, 55, /tools\/task-graph/]]) {
+    const { root, bank, item } = await fixture(t, id);
+    assert.equal(item.family, 'greenfield-build');
+    assert.equal(item.acceptanceTests.length, files);
+    assert.match(await readFile(join(root, 'REQUEST.md'), 'utf8'), phrase);
+    assert.ok(!(await readdir(root)).includes('tools'));
+    assert.equal((await gradeRepository(item, root, bank)).passed, false, id);
+    await applyRepositoryReference(item, root, bank);
+    const result = await gradeRepository(item, root, bank);
+    assert.equal(result.passed, true, JSON.stringify(result));
+    assert.ok(result.counts.passed >= minimum, `${id}: ${result.counts.passed}`);
+  }
 });
 
 test('frozen patch canonicalization tolerates checkout CRLF without dropping meaningful changes', () => {
@@ -152,6 +153,16 @@ test('no-split controls allow one settled delegated owner in the candidate arm, 
     assert.ok(assessWorkflowIntegrity(value, item, inputs, arm).problems.includes('invalid-control-routing'), arm);
   }
   assert.equal(assessWorkflowIntegrity(build('luna', 0), item, inputs, 'luna').passed, true);
+  const adaptive = (await loadRepositoryBank()).cases.find((entry) => entry.id === 'repo-vault-run-cli');
+  assert.equal(inputs.arms.fast.binding.entrySkill, inputs.arms.fast.skills.implement.name);
+  const script = (arm) => inputs.arms[arm].skills.swarm.files.find((file) => file.path === 'scripts/swarm.mjs').content;
+  assert.equal(script('fast'), script('auto'));
+  const fanout = build('fast', 5, ['map implementation', 'engine implementation', 'solver implementation',
+    'cli implementation', 'fanout-verify review']);
+  const fanned = assessWorkflowIntegrity(fanout, adaptive, inputs, 'fast');
+  assert.equal(fanned.passed, true, fanned.problems.join(', '));
+  assert.equal(fanned.implementationOwners, 4);
+  assert.ok(assessWorkflowIntegrity(fanout, item, inputs, 'fast').problems.includes('invalid-control-routing'));
 });
 
 test('full-repository receipts bind the real input tree and instrumentation changes stay out of scope', async (t) => {

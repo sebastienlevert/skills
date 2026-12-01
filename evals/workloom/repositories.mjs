@@ -20,7 +20,7 @@ async function frozenBytes(name) {
 export async function loadRepositoryBank() {
   const bank = JSON.parse(await readFile(join(sourcesHome, 'bank.json'), 'utf8'));
   const sources = JSON.parse(await readFile(join(sourcesHome, 'sources.json'), 'utf8'));
-  if (bank.version !== 1 || bank.policy !== 'quality-gated-pareto' || bank.cases.length !== 7 ||
+  if (bank.version !== 1 || bank.policy !== 'quality-gated-pareto' || bank.cases.length !== 9 ||
       sources.version !== 1 || sources.repository !== bank.repository) throw new Error('Invalid repository bank');
   const ids = new Set();
   for (const item of bank.cases) {
@@ -80,8 +80,8 @@ export async function materializeRepository(item, root, bank) {
     .replace('or future code.', 'or reference implementation code.');
   await writeFile(join(root, 'AGENTS.md'), instructions +
     '\nThis is the representative repository suite, not a forced-delegation smoke case. ' +
-    'If the bound arm is direct or luna, do all work yourself without subagents. In the auto arm follow the ' +
-    'bound workflow routing: one worker may own a small or coupled change, but never split it. ' +
+    'If the bound arm is direct or luna, do all work yourself without subagents. In the auto or fast arm ' +
+    'follow the bound workflow routing: one worker may own a small or coupled change, but never split it. ' +
     'In the advisor arm you are the executor: do all work yourself and use only the bound advisor ' +
     "workflow's read-only consults within its budget; never delegate work. " +
     'No minimum worker count or delegation reward. ' +
@@ -193,8 +193,8 @@ export async function prepareRepositories(options = {}) {
       prompt: 'Read .workloom/workflow.json and activate its exact entrySkill. ' +
         'Use its namespaced workflow and the verified live catalog in .workloom/model-catalog.json. ' +
         'Implement REQUEST.md in this full existing repository. Discover the relevant code yourself. ' +
-        'If the binding arm is direct or luna, work without subagents. In the auto arm follow the bound ' +
-        'workflow routing and never split a small or coupled change across workers; state the ' +
+        'If the binding arm is direct or luna, work without subagents. In the auto or fast arm follow the ' +
+        'bound workflow routing and never split a small or coupled change across workers; state the ' +
         'routing decision briefly. In the advisor arm do all work yourself and consult only through the ' +
         'bound advisor workflow. There is no minimum worker count. ' +
         'Follow AGENTS.md. This is local benchmark work: do not fetch, push, publish or inspect reference inputs.',
@@ -229,7 +229,8 @@ export async function prepareRepositories(options = {}) {
     vary: [...smoke.experiment.vary, '/defaults/model', '/defaults/reasoning_effort'],
     evals: ['eval.yaml'], variants: { direct: {}, auto: { environment: absolute(smoke.environments.auto) },
       advisor: { overrides: { ...cheaperRoot }, environment: absolute(smoke.environments.advisor) },
-      luna: { overrides: { ...cheaperRoot }, environment: absolute(smoke.environments.luna) } } };
+      luna: { overrides: { ...cheaperRoot }, environment: absolute(smoke.environments.luna) },
+      fast: { environment: absolute(smoke.environments.fast) } } };
   const evalPath = join(repositoryGenerated, 'eval.yaml');
   const oraclePath = join(repositoryGenerated, 'oracle.yaml');
   const experimentPath = join(repositoryGenerated, 'experiment.yaml');

@@ -30,6 +30,7 @@ export const ARMS = Object.freeze({
   auto: { side: 'candidate', roles: ['implement', 'test-plan', 'swarm'], entry: 'implement' },
   advisor: { side: 'advisor', roles: ['implement', 'test-plan', 'advisor'], entry: 'advisor' },
   luna: { side: 'baseline', roles: ['implement', 'test-plan'], entry: 'implement' },
+  fast: { side: 'candidate', roles: ['implement', 'test-plan', 'swarm'], entry: 'implement' },
 });
 export const SELF_EXECUTING_ARMS = ['direct', 'luna'];
 export const ADVISOR_CONTRACT = /^Advisor consult: [a-z0-9][a-z0-9-]{0,63} \((?:plan|review|stuck|decision)\)\./;

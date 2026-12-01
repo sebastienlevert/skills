@@ -33,7 +33,10 @@ one cheaper native worker; **split** substantial independent units across
 parallel workers only when the saved time is worth the extra coordination; stay
 **direct** only for a trivial change whose context you already hold, when the
 worker model is not cheaper, or when swarm is off. Small fixes and coupled or
-single-trace changes are delegated to one owner, never split. State the route
+single-trace changes are delegated to one owner, never split. Read swarm's
+effective `priority` with its `config` preflight; when it is `time` (or the user
+asks for speed), keep small or coupled work direct and **fan out** large
+separable work through its fast lane. State the route
 once. The current session stays the controller: it briefs from the request,
 keeps its own context small, verifies the result and owns the final gate,
 commit and delivery. **When you delegate, the worker performs sections 3 and 4

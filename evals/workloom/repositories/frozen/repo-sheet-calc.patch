@@ -1,0 +1,2527 @@
+diff --git a/package.json b/package.json
+index 18b5129dc074a1b5f85f9a83ca5cf6aabd127d62..17c872b7743d8bbc09bf0096fd216adc9bf2ae09 100644
+--- a/package.json
++++ b/package.json
+@@ -5,6 +5,7 @@
+   "scripts": {
+     "test": "node --test",
+     "validate": "node scripts/validate-marketplace.mjs",
++    "sheet-calc": "node tools/sheet-calc/cli.mjs",
+     "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs"
+   },
+   "engines": { "node": ">=22" },
+diff --git a/tests/sheet-calc-cli.test.mjs b/tests/sheet-calc-cli.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b1e17a5d3755f4bb0a0f8863600d825da01b1b8
+--- /dev/null
++++ b/tests/sheet-calc-cli.test.mjs
+@@ -0,0 +1,149 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { spawnSync } from 'node:child_process';
++import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const root = fileURLToPath(new URL('..', import.meta.url));
++const cli = join(root, 'tools', 'sheet-calc', 'cli.mjs');
++const sheetCalc = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
++const lines = (text) => text.replace(/\r\n/g, '\n').replace(/\n$/, '');
++const USAGE = 'usage: sheet-calc <command> [options]; commands: eval, get, deps, check, export, import';
++const demo = '# demo\nA1: 4\nA2: =A1*2.5\nB1: "x"\nB2: =B1&A2\nC1: =A1>3\nA3: =1/0\n';
++
++function workspace(t) {
++  const directory = mkdtempSync(join(tmpdir(), 'sheet-calc-cli-'));
++  t.after(() => rmSync(directory, { recursive: true, force: true }));
++  return (name, text) => {
++    const file = join(directory, name);
++    writeFileSync(file, text);
++    return file;
++  };
++}
++
++test('eval prints every defined cell in row-major order', (t) => {
++  const result = sheetCalc('eval', workspace(t)('demo.sheet', demo));
++  assert.equal(result.status, 0, result.stderr);
++  assert.equal(lines(result.stdout), 'A1 = 4\nB1 = "x"\nC1 = TRUE\nA2 = 10\nB2 = "x10"\nA3 = #DIV/0!');
++});
++
++test('get prints one value and deps prints precedents, dependents and affected cells', (t) => {
++  const file = workspace(t)('demo.sheet', demo);
++  assert.equal(lines(sheetCalc('get', file, 'a2').stdout), '10');
++  assert.equal(lines(sheetCalc('get', file, 'B2').stdout), '"x10"');
++  const blank = sheetCalc('get', file, 'Z9');
++  assert.equal(blank.status, 0);
++  assert.equal(lines(blank.stdout), '');
++  const invalid = sheetCalc('get', file, 'A0');
++  assert.equal(invalid.status, 1);
++  assert.equal(lines(invalid.stderr), "error: invalid cell 'A0'");
++  assert.equal(lines(sheetCalc('deps', file, 'A2').stdout), 'precedents: A1\ndependents: B2\naffected: B2');
++  // A1 feeds A2 and C1 directly, and B2 through A2.
++  assert.equal(lines(sheetCalc('deps', file, 'a1').stdout),
++    'precedents: (none)\ndependents: C1, A2\naffected: C1, A2, B2');
++  const undefinedCell = sheetCalc('deps', file, 'Z9');
++  assert.equal(undefinedCell.status, 1);
++  assert.equal(lines(undefinedCell.stderr), 'error: cell Z9 is not defined');
++});
++
++test('check reports ok or every error cell with parse and cycle details', (t) => {
++  const write = workspace(t);
++  const good = sheetCalc('check', write('good.sheet', 'A1: 1\nA2: =A1+1\nB1: text\n'));
++  assert.equal(good.status, 0);
++  assert.equal(lines(good.stdout), 'ok cells=3 formulas=1');
++  const sheet = 'A1: =B1+1\nB1: =A1\nC1: =1+*2\nA2: =A1&"!"\nB2: =IFERROR(A2, 0)\nC2: =SQRT(4)\nA3: =C1\nB3: 7\n';
++  const bad = sheetCalc('check', write('bad.sheet', sheet));
++  assert.equal(bad.status, 3);
++  assert.equal(lines(bad.stdout), [
++    'A1: #CYCLE! (cycle: A1, B1)',
++    'B1: #CYCLE! (cycle: A1, B1)',
++    "C1: #PARSE! (col 3: unexpected '*')",
++    'A2: #CYCLE!',
++    'C2: #NAME?',
++    'A3: #PARSE!',
++    'problems=6',
++  ].join('\n'));
++});
++
++test('export writes CSV and import writes a canonical sheet', (t) => {
++  const write = workspace(t);
++  const file = write('demo.sheet', demo);
++  const exported = sheetCalc('export', file, 'c2:a1');
++  assert.equal(exported.status, 0, exported.stderr);
++  assert.equal(exported.stdout, '4,x,TRUE\n10,x10,\n');
++  const badRange = sheetCalc('export', file, 'A1:');
++  assert.equal(badRange.status, 1);
++  assert.equal(lines(badRange.stderr), "error: invalid range 'A1:'");
++  const csv = write('data.csv', 'item,cost\r\nTea,"1,5"\r\nCake,3\r\n');
++  const imported = sheetCalc('import', csv, '--at', 'b2');
++  assert.equal(imported.status, 0, imported.stderr);
++  assert.equal(imported.stdout, 'B2: item\nC2: cost\nB3: Tea\nC3: 1,5\nB4: Cake\nC4: 3\n');
++  assert.equal(sheetCalc('import', csv).stdout, 'A1: item\nB1: cost\nA2: Tea\nB2: 1,5\nA3: Cake\nB3: 3\n');
++  const badAnchor = sheetCalc('import', csv, '--at', 'Q0');
++  assert.equal(badAnchor.status, 1);
++  assert.equal(lines(badAnchor.stderr), "error: invalid cell 'Q0'");
++  const malformed = sheetCalc('import', write('bad.csv', 'a\n"b\nc"d\n'));
++  assert.equal(malformed.status, 2);
++  assert.equal(lines(malformed.stderr),
++    'error: line 2: unterminated quoted field\nerror: line 3: unexpected quote in unquoted field');
++});
++
++test('invalid sheets exit 2 with every error', (t) => {
++  const file = workspace(t)('bad.sheet', 'A1: 1\nA1: 2\nbad\nB1: "x\n');
++  for (const args of [['eval', file], ['check', file], ['get', file, 'A1'], ['export', file, 'A1']]) {
++    const result = sheetCalc(...args);
++    assert.equal(result.status, 2, args.join(' '));
++    assert.equal(lines(result.stderr), [
++      'error: line 2: duplicate cell A1 (first on line 1)',
++      "error: line 3: missing ':'",
++      'error: line 4: invalid string for B1',
++    ].join('\n'));
++  }
++});
++
++test('usage errors and unreadable files exit 1', (t) => {
++  const file = workspace(t)('demo.sheet', demo);
++  for (const args of [[], ['fly', file], ['eval'], ['eval', file, 'extra'], ['get', file], ['deps', file],
++    ['export', file], ['import'], ['eval', file, '--at', 'A1'], ['import', file, '--at'], ['check', file, '--verbose']]) {
++    const result = sheetCalc(...args);
++    assert.equal(result.status, 1, args.join(' '));
++    assert.equal(lines(result.stderr), USAGE, args.join(' '));
++  }
++  const missing = join(tmpdir(), 'sheet-calc-missing-file.sheet');
++  for (const args of [['eval', missing], ['import', missing]]) {
++    const result = sheetCalc(...args);
++    assert.equal(result.status, 1);
++    assert.equal(lines(result.stderr), `error: cannot read ${missing}`);
++  }
++  // Arguments are validated before the file is read.
++  assert.equal(lines(sheetCalc('get', missing, 'nope').stderr), "error: invalid cell 'nope'");
++});
++
++test('bundled example sheets evaluate; some pass check and one shows a cycle', () => {
++  const directory = join(root, 'tools', 'sheet-calc', 'examples');
++  const sheets = readdirSync(directory).filter((name) => name.endsWith('.sheet'));
++  assert.ok(sheets.length >= 3, sheets.join(', '));
++  const checks = sheets.map((name) => {
++    const file = join(directory, name);
++    const evaluated = sheetCalc('eval', file);
++    assert.equal(evaluated.status, 0, `${name}: ${evaluated.stderr}`);
++    assert.ok(evaluated.stdout.trim().split('\n').length >= 5, name);
++    return sheetCalc('check', file);
++  });
++  assert.ok(checks.some((result) => result.status === 0));
++  assert.ok(checks.some((result) => result.status === 3 && result.stdout.includes('#CYCLE! (cycle: ')));
++});
++
++test('the CLI is documented and exposed as an npm script', () => {
++  const readme = join(root, 'tools', 'sheet-calc', 'README.md');
++  assert.ok(existsSync(readme));
++  const text = readFileSync(readme, 'utf8');
++  for (const term of ['eval', 'get', 'deps', 'check', 'export', 'import', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?',
++    '#PARSE!', '#CYCLE!', 'IFERROR', 'formatNumber', 'precedence']) {
++    assert.ok(text.includes(term), term);
++  }
++  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
++  assert.equal(scripts['sheet-calc'], 'node tools/sheet-calc/cli.mjs');
++});
+diff --git a/tests/sheet-calc-evaluate.test.mjs b/tests/sheet-calc-evaluate.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7cc3a8ed037c4045a1b935f1425ee4cd4b620d22
+--- /dev/null
++++ b/tests/sheet-calc-evaluate.test.mjs
+@@ -0,0 +1,178 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { analyzeSheet, evaluateFormula, evaluateSheet } from '../tools/sheet-calc/evaluate.mjs';
++
++const E = (code) => ({ error: code });
++const f = (formula) => ({ formula });
++const check = (cases, values) => {
++  for (const [source, expected] of cases) assert.deepEqual(evaluateFormula(source, values), expected, source);
++};
++
++test('operators follow the documented precedence and associativity', () => {
++  check([
++    ['1+2*3', 7],
++    ['2^3^2', 64], // (2^3)^2
++    ['-2^2', 4], // (-2)^2
++    ['0-2^2', -4],
++    ['-(2^2)', -4],
++    ['1+-2^2', 5], // 1 + (-2)^2
++    ['2^-1', 0.5],
++    ['10-4-3', 3],
++    ['12/2/3', 2],
++    ['50%*4', 2],
++    ['-50%', -0.5],
++    ['200%%', 0.02],
++    ['(1+2)*3', 9],
++    ['0^0', 1],
++  ]);
++  assert.ok(Object.is(evaluateFormula('-0'), 0));
++  assert.ok(Object.is(evaluateFormula('0*-1'), 0));
++});
++
++test('concatenation and comparison rules', () => {
++  check([
++    ['1&2+3', '15'], // & is looser than +
++    ['"a"&TRUE&-1.50', 'aTRUE-1.5'],
++    ['0.1+0.2&""', '0.3'], // 0.30000000000000004 shown with 15 significant digits
++    ['1+1=2', true],
++    ['"abc"="ABC"', true],
++    ['"1"=1', false], // number vs text: different types are never equal
++    ['"b">"A"', true],
++    ['"_"<"a"', false], // upper-cased: '_' (0x5F) sorts after 'A' (0x41)
++    ['TRUE>99', true], // booleans sort above numbers
++    ['"z"<1', false], // text sorts above numbers
++    ['1<2<3', false], // (1<2) is TRUE, and TRUE<3 is FALSE
++    ['FALSE<TRUE', true],
++    ['2<>2.0', false],
++    ['"a"&1=1&"a"', false], // "a1" = "1a"
++  ]);
++});
++
++test('operators coerce operands; blanks act as 0, "" or FALSE', () => {
++  check([
++    ['"3"+4', 7],
++    ['" 2 "*TRUE', 2],
++    ['"1e2"/4', 25],
++    ['+"5"', 5],
++    ['"50"%', 0.5],
++    ['-"x"', E('#VALUE!')],
++    ['"abc"+1', E('#VALUE!')],
++    ['""+1', E('#VALUE!')],
++    ['B9+1', 1],
++    ['B9&"x"', 'x'],
++    ['B9=0', true],
++    ['B9=""', true],
++    ['B9=FALSE', true],
++    ['B9=B8', true],
++    ['B9', 0], // a blank result is 0
++  ]);
++});
++
++test('error values and leftmost-first propagation', () => {
++  check([
++    ['1/0', E('#DIV/0!')],
++    ['0^-1', E('#DIV/0!')],
++    ['(-8)^(1/3)', E('#VALUE!')], // NaN
++    ['10^400', E('#VALUE!')], // overflow
++    ['NOPE(1)', E('#NAME?')],
++    ['nope', E('#NAME?')],
++    ['A10000+1', E('#REF!')],
++    ['SUM(A1:A10000)', E('#REF!')],
++    ['1+*2', E('#PARSE!')],
++    ['1/0+"abc"', E('#DIV/0!')],
++    ['"abc"+1/0', E('#VALUE!')],
++    ['NOPE()&1/0', E('#NAME?')],
++    ['1/0>NOPE()', E('#DIV/0!')],
++    ['IFERROR(1/0, "caught")', 'caught'],
++    ['IFERROR(NOPE(), A10000)', E('#REF!')],
++    ['IF(TRUE, 1, 1/0)', 1],
++  ]);
++});
++
++test('references as function arguments follow reference rules; ranges elsewhere are #VALUE!', () => {
++  const values = { A1: '3', A2: 4, A3: true, B1: 'x', B2: E('#DIV/0!') };
++  check([
++    ['SUM(A1:A3)', 4], // '3' and TRUE in references are ignored
++    ['SUM(A1)', 0], // a single reference argument follows the same rule
++    ['SUM(A1+0)', 3], // an expression is a direct argument
++    ['SUM(A1, A2, 5)', 9],
++    ['COUNT(A1:B2)', 1], // only A2 is a number
++    ['COUNTA(A1:B3)', 5], // B3 is blank
++    ['LEN(A1:A1)', 1], // a one-cell range fills a scalar parameter
++    ['LEN(A1:A2)', E('#VALUE!')],
++    ['A1:A2', E('#VALUE!')],
++    ['A1:A2+1', E('#VALUE!')],
++    ['CONCAT(A1:B1, C1)', '3x'],
++    ['SUM(A2:B2)', E('#DIV/0!')],
++    ['IFERROR(SUM(A2:B2), -1)', -1],
++    ['AND(A3, A2)', true],
++    ['ABS(A1)', 3], // a scalar parameter coerces referenced text
++    ['A1*2', 6],
++  ], values);
++});
++
++test('evaluateSheet computes every defined cell; blank formula results become 0', () => {
++  const cells = {
++    A1: 10, A2: 2.5, A3: f('SUM(A1:A2)*2'),
++    B1: 'Total', B2: true, B3: f('B1&": "&A3'),
++    C1: f('C9'), C2: f('IF(B2, C9, 1)'), C3: f('LEN(C9)'),
++    // 25/3 = 8.333...; *100 = 833.333... -> 833 -> 8.33
++    D1: f('ROUND(A3/3, 2)'),
++  };
++  assert.deepEqual(evaluateSheet(cells), {
++    A1: 10, A2: 2.5, A3: 25, B1: 'Total', B2: true, B3: 'Total: 25', C1: 0, C2: 0, C3: 0, D1: 8.33,
++  });
++});
++
++test('unparsable formulas are #PARSE!, propagate, and are reported by analyzeSheet', () => {
++  const cells = { A1: f('1+*2'), A2: f('A1*2'), A3: f('IFERROR(A1, "fixed")'), B1: f('') };
++  const analysis = analyzeSheet(cells);
++  assert.deepEqual(analysis.values, { A1: E('#PARSE!'), A2: E('#PARSE!'), A3: 'fixed', B1: E('#PARSE!') });
++  assert.deepEqual(analysis.parseErrors, {
++    A1: { column: 3, message: "unexpected '*'" },
++    B1: { column: 1, message: 'unexpected end of formula' },
++  });
++  assert.deepEqual(analysis.cycles, []);
++  assert.deepEqual(analysis.graph.precedents, { A1: [], A2: ['A1'], A3: ['A1'], B1: [] });
++});
++
++test('cycle members are #CYCLE!; dependents propagate it and IFERROR outside the cycle catches it', () => {
++  const cells = {
++    A1: f('B1+1'), B1: f('A1+1'), // two-cell cycle
++    C1: f('IFERROR(C1, 0)'), // a member: IFERROR inside the cycle does not help
++    A2: f('A1*2'), // dependent: the error propagates
++    B2: f('IFERROR(A2, "safe")'), // dependent: caught
++    C2: f('IF(FALSE, C2, 7)'), // static self reference, even though the branch is never taken
++    A3: f('5'),
++    B3: f('COUNTA(A1:C2)'), // counts the six non-blank values, errors included
++  };
++  const analysis = analyzeSheet(cells);
++  assert.deepEqual(analysis.values, {
++    A1: E('#CYCLE!'), B1: E('#CYCLE!'), C1: E('#CYCLE!'), A2: E('#CYCLE!'), B2: 'safe', C2: E('#CYCLE!'),
++    A3: 5, B3: 6,
++  });
++  assert.deepEqual(analysis.cycles, [['A1', 'B1'], ['C1'], ['C2']]);
++});
++
++test('the leftmost error wins across operators and functions in a sheet', () => {
++  const cells = {
++    A1: f('NOPE()'), A2: f('1/0'),
++    A3: f('SUM(A1:A2)'), // A1 comes first in row-major order
++    B1: f('A2+A1'), B2: f('A1&A2'), B3: f('IF(A2, 1, 2)'), C1: f('MAX(A2, A1)'), C2: f('COUNT(A1:A2, 1)'),
++  };
++  assert.deepEqual(evaluateSheet(cells), {
++    A1: E('#NAME?'), A2: E('#DIV/0!'), A3: E('#NAME?'), B1: E('#DIV/0!'), B2: E('#NAME?'), B3: E('#DIV/0!'),
++    C1: E('#DIV/0!'), C2: 1,
++  });
++});
++
++test('results do not depend on the order cells are listed', () => {
++  // A200 = 1 and A(i) = A(i+1) + 1, listed bottom-up, so A(i) = 201 - i; B1 sums 1..200.
++  const cells = { A200: 1 };
++  for (let row = 199; row >= 1; row -= 1) cells[`A${row}`] = f(`A${row + 1}+1`);
++  cells.B1 = f('SUM(A1:A200)');
++  const values = evaluateSheet(cells);
++  assert.equal(values.A1, 200);
++  assert.equal(values.A100, 101);
++  assert.equal(values.B1, 20100);
++});
+diff --git a/tests/sheet-calc-functions.test.mjs b/tests/sheet-calc-functions.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..74707acef1dc2a2ab5c9b8e04c5597cd7eaefa78
+--- /dev/null
++++ b/tests/sheet-calc-functions.test.mjs
+@@ -0,0 +1,152 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { callFunction, isError, toBoolean, toNumber, toText } from '../tools/sheet-calc/functions.mjs';
++
++const E = (code) => ({ error: code });
++const call = (name, ...args) => callFunction(name, args);
++
++test('coercion helpers follow the documented table', () => {
++  assert.equal(toNumber(' 3.5e1 '), 35);
++  assert.equal(toNumber('+.5'), 0.5);
++  assert.ok(Object.is(toNumber('-0'), 0));
++  assert.equal(toNumber(null), 0);
++  assert.equal(toNumber(true), 1);
++  for (const text of ['', '1,000', '0x10', 'Infinity', '1e999', '2 3']) assert.deepEqual(toNumber(text), E('#VALUE!'), text);
++  assert.deepEqual(toNumber(E('#REF!')), E('#REF!'));
++  assert.equal(toText(0.1 + 0.2), '0.3');
++  assert.equal(toText(-0), '0');
++  assert.equal(toText(1 / 3), '0.333333333333333');
++  assert.equal(toText(1e21), '1e+21');
++  assert.equal(toText(false), 'FALSE');
++  assert.equal(toText(null), '');
++  assert.deepEqual(toText(E('#NAME?')), E('#NAME?'));
++  assert.equal(toBoolean('fAlSe'), false);
++  assert.equal(toBoolean(-0.5), true);
++  assert.equal(toBoolean(0), false);
++  assert.equal(toBoolean(null), false);
++  assert.deepEqual(toBoolean('yes'), E('#VALUE!'));
++  assert.deepEqual(toBoolean('1'), E('#VALUE!'));
++  assert.equal(isError(E('#NAME?')), true);
++  assert.equal(isError('#NAME?'), false);
++  assert.equal(isError(null), false);
++  assert.equal(isError([E('#NAME?')]), false);
++});
++
++test('numeric aggregates coerce direct arguments but read only numbers from references', () => {
++  // Direct 1, '2' -> 2, TRUE -> 1; from the reference only 3 and -1 count ('4', TRUE and blank are ignored).
++  const args = [1, '2', true, [3, '4', true, null, -1]];
++  assert.equal(callFunction('SUM', args), 6);
++  assert.equal(callFunction('AVERAGE', args), 1.2); // 6 / 5 values
++  assert.equal(callFunction('MIN', args), -1);
++  assert.equal(callFunction('MAX', args), 3);
++  assert.equal(call('SUM', ['3']), 0);
++  assert.equal(call('SUM', '3'), 3);
++  assert.equal(call('SUM', null), 0);
++  assert.equal(call('SUM', []), 0);
++  assert.deepEqual(call('AVERAGE', [null, 'x', true]), E('#DIV/0!'));
++  assert.equal(call('MIN', ['a']), 0);
++  assert.equal(call('MAX', [true]), 0);
++  assert.equal(call('MIN', true, 5), 1);
++});
++
++test('numeric aggregates return the first error in argument order', () => {
++  assert.deepEqual(call('SUM', [1, E('#NAME?'), E('#DIV/0!')]), E('#NAME?'));
++  assert.deepEqual(call('SUM', E('#REF!'), [E('#NAME?')]), E('#REF!'));
++  // 'abc' fails direct coercion before the later error is reached.
++  assert.deepEqual(call('SUM', 'abc', E('#DIV/0!')), E('#VALUE!'));
++  assert.deepEqual(call('MAX', [2, 'x'], 'y'), E('#VALUE!'));
++  assert.deepEqual(call('AVERAGE', [1, E('#CYCLE!')]), E('#CYCLE!'));
++  assert.deepEqual(call('SUM', 1e308, 1e308), E('#VALUE!')); // overflow is not finite
++});
++
++test('COUNT and COUNTA never return errors', () => {
++  // Direct: 1, '2' and TRUE count; 'x', the error and blank do not. Reference: only 1 and 3.5.
++  assert.equal(call('COUNT', 1, '2', 'x', true, E('#DIV/0!'), null, [1, '2', true, null, E('#VALUE!'), 3.5]), 5);
++  // Direct: 1, '' and the error count; blank does not. Reference: '', FALSE and the error.
++  assert.equal(call('COUNTA', 1, '', null, E('#DIV/0!'), [null, '', false, E('#REF!'), null]), 6);
++  assert.equal(call('COUNT', [null]), 0);
++});
++
++test('IF, IFERROR and NOT use scalar parameters', () => {
++  assert.equal(call('IF', true, 'y', 'n'), 'y');
++  assert.equal(call('IF', 0, 'y', 'n'), 'n');
++  assert.equal(call('IF', false, 'y'), false);
++  assert.equal(call('IF', 'TRUE', 1, 2), 1);
++  assert.deepEqual(call('IF', 'yes', 1, 2), E('#VALUE!'));
++  assert.deepEqual(call('IF', E('#REF!'), 1, 2), E('#REF!'));
++  assert.equal(call('IF', true, 1, E('#DIV/0!')), 1);
++  assert.equal(call('IF', false, [5], ['x']), 'x');
++  assert.equal(call('IF', true, [null], 0), null);
++  assert.deepEqual(call('IF', [1, 2], 1, 2), E('#VALUE!'));
++  assert.deepEqual(call('IF', true, [1, 2]), E('#VALUE!'));
++  assert.equal(call('IFERROR', E('#DIV/0!'), 'fallback'), 'fallback');
++  assert.equal(call('IFERROR', 5, E('#REF!')), 5);
++  assert.equal(call('IFERROR', [1, 2], 'multi'), 'multi');
++  assert.deepEqual(call('IFERROR', E('#CYCLE!'), E('#NAME?')), E('#NAME?'));
++  assert.equal(call('NOT', 0), true);
++  assert.equal(call('NOT', ['false']), true);
++  assert.deepEqual(call('NOT', 'no'), E('#VALUE!'));
++});
++
++test('AND and OR coerce direct arguments and skip text in references', () => {
++  assert.equal(call('AND', true, 1, ['x', null, true, 2]), true);
++  assert.equal(call('AND', true, [0]), false);
++  // Reference text (even 'TRUE') is skipped, leaving only the direct FALSE.
++  assert.equal(call('OR', false, [null, 'TRUE']), false);
++  assert.deepEqual(call('OR', ['x', null]), E('#VALUE!'));
++  assert.equal(call('AND', 'TRUE', 'false'), false);
++  assert.equal(call('OR', 'TRUE', 'false'), true);
++  assert.deepEqual(call('OR', 1, E('#NAME?')), E('#NAME?'));
++  assert.deepEqual(call('AND', 'maybe', E('#REF!')), E('#VALUE!'));
++});
++
++test('ROUND rounds half away from zero after absorbing binary error; ABS coerces', () => {
++  // 2.675*100 is 267.49999999999997 in binary; 15 significant digits give 267.5, which rounds to 268.
++  assert.equal(call('ROUND', 2.675, 2), 2.68);
++  assert.equal(call('ROUND', -2.5, 0), -3);
++  assert.equal(call('ROUND', -1.25, 1), -1.3); // 12.5 -> 13
++  assert.equal(call('ROUND', 1234.5, -2), 1200); // 12.345 -> 12 -> 1200
++  assert.equal(call('ROUND', 1.2345, 2.9), 1.23); // digits truncate to 2
++  assert.equal(call('ROUND', '3.14159', '3'), 3.142);
++  assert.ok(Object.is(call('ROUND', -0.4, 0), 0));
++  assert.deepEqual(call('ROUND', 1, 'x'), E('#VALUE!'));
++  assert.deepEqual(call('ROUND', E('#DIV/0!'), 'x'), E('#DIV/0!'));
++  assert.equal(call('ABS', -3), 3);
++  assert.equal(call('ABS', ['-2.5']), 2.5); // a single referenced cell is a scalar, so its text coerces
++  assert.equal(call('ABS', true), 1);
++});
++
++test('text functions convert with toText and validate counts', () => {
++  assert.equal(call('LEN', 1 / 3), 17); // '0.333333333333333'
++  assert.equal(call('LEN', null), 0);
++  assert.equal(call('LEN', true), 4);
++  assert.equal(call('UPPER', 'MiXed 1'), 'MIXED 1');
++  assert.equal(call('LOWER', false), 'false');
++  assert.equal(call('UPPER', 2.50), '2.5');
++  // 'a' + 'b' + '' + '1.5' + 'TRUE' + '0'
++  assert.equal(call('CONCAT', 'a', ['b', null, 1.5, true], -0), 'ab1.5TRUE0');
++  assert.deepEqual(call('CONCAT', ['x', E('#NAME?')], E('#REF!')), E('#NAME?'));
++  assert.equal(call('LEFT', 'hello'), 'h');
++  assert.equal(call('LEFT', 'hello', 3.9), 'hel');
++  assert.equal(call('LEFT', 'hi', 10), 'hi');
++  assert.equal(call('LEFT', 'hi', 0), '');
++  assert.deepEqual(call('LEFT', 'hi', -1), E('#VALUE!'));
++  assert.equal(call('RIGHT', 'hello', 2), 'lo');
++  assert.equal(call('RIGHT', 12345, '2'), '45');
++  assert.equal(call('RIGHT', 'abc', 0), '');
++  assert.equal(call('RIGHT', 'hi', 5), 'hi');
++  assert.deepEqual(call('RIGHT', E('#REF!'), 'x'), E('#REF!'));
++});
++
++test('names are case-insensitive; unknown names and wrong arity are decided first', () => {
++  assert.equal(call('sum', 1, 2), 3);
++  assert.equal(call('Len', ['abc']), 3);
++  assert.deepEqual(call('NOPE', 1), E('#NAME?'));
++  assert.deepEqual(call('NOPE'), E('#NAME?'));
++  for (const [name, args] of [['ABS', []], ['ABS', [1, 2]], ['IF', [true]], ['IF', [true, 1, 2, 3]], ['SUM', []],
++    ['IFERROR', [1]], ['ROUND', [1]], ['LEFT', ['a', 1, 2]], ['CONCAT', []], ['NOT', [true, true]]]) {
++    assert.deepEqual(callFunction(name, args), E('#VALUE!'), `${name}/${args.length}`);
++  }
++  assert.deepEqual(call('ABS', E('#DIV/0!'), 1), E('#VALUE!'));
++  assert.deepEqual(call('LEN', ['abc', null]), E('#VALUE!'));
++});
+diff --git a/tests/sheet-calc-graph.test.mjs b/tests/sheet-calc-graph.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa1485a624ca077f56a8247012d3a5892f42848b
+--- /dev/null
++++ b/tests/sheet-calc-graph.test.mjs
+@@ -0,0 +1,76 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { affected, buildGraph, findCycles, recalcOrder } from '../tools/sheet-calc/graph.mjs';
++
++// Syntax trees are built by hand (see the README's syntax tree table) so the graph is tested on its own.
++const num = (value) => ({ type: 'number', value });
++const ref = (address) => ({ type: 'ref', ref: address });
++const range = (from, to) => ({ type: 'range', from, to });
++const bin = (op, left, right) => ({ type: 'binary', op, left, right });
++const call = (name, ...args) => ({ type: 'call', name, args });
++
++// A1 constant, B1 =C1, C1 =A1+1, A2 =B1, C2 constant
++const chain = () => buildGraph({ A1: null, B1: ref('C1'), C1: bin('+', ref('A1'), num(1)), A2: ref('B1'), C2: null });
++
++test('precedents count defined cells only, through references and ranges, sorted row-major', () => {
++  const graph = buildGraph({
++    A1: null, A2: null, A3: null,
++    B1: call('SUM', range('A1', 'A5')), // A4 and A5 are not defined
++    B2: bin('+', ref('A1'), ref('C9')), // C9 is not defined
++    C1: bin('*', ref('B1'), { type: 'unary', op: '-', operand: ref('B1') }),
++    C2: call('IF', ref('A3'), ref('B2'), range('B1', 'B2')),
++  });
++  assert.deepEqual(graph.precedents, {
++    A1: [], A2: [], A3: [], B1: ['A1', 'A2', 'A3'], B2: ['A1'], C1: ['B1'], C2: ['B1', 'B2', 'A3'],
++  });
++  assert.deepEqual(graph.dependents, {
++    A1: ['B1', 'B2'], A2: ['B1'], A3: ['B1', 'C2'], B1: ['C1', 'C2'], B2: ['C2'], C1: [], C2: [],
++  });
++});
++
++test('references are static: untaken IF branches, self references; names and #REF! add nothing', () => {
++  const graph = buildGraph({
++    A1: call('IF', { type: 'boolean', value: false }, ref('A1'), num(1)),
++    B1: { type: 'error', error: '#REF!' },
++    B2: { type: 'percent', operand: { type: 'name', name: 'FOO' } },
++  });
++  assert.deepEqual(graph.precedents, { A1: ['A1'], B1: [], B2: [] });
++  assert.deepEqual(graph.dependents, { A1: ['A1'], B1: [], B2: [] });
++  assert.deepEqual(findCycles(graph), [['A1']]);
++  assert.deepEqual(recalcOrder(graph), ['B1', 'B2']);
++  const empty = buildGraph({});
++  assert.deepEqual(empty, { precedents: {}, dependents: {} });
++  assert.deepEqual(findCycles(empty), []);
++  assert.deepEqual(recalcOrder(empty), []);
++});
++
++test('recalculation order is topological with row-major tie-breaking', () => {
++  // Ready: A1, C2 -> take A1, which readies C1. Ready: C1 (row 1), C2 (row 2) -> C1, which readies B1.
++  // Ready: B1, C2 -> B1, which readies A2. Ready: A2 (col A), C2 (col C) -> A2, then C2.
++  assert.deepEqual(recalcOrder(chain()), ['A1', 'C1', 'B1', 'A2', 'C2']);
++});
++
++test('cycles are strongly connected components; their dependents still get an order', () => {
++  const graph = buildGraph({
++    A1: ref('B1'), B1: ref('A1'), // two-cell cycle
++    C1: ref('C1'), // self cycle
++    D1: ref('E1'), E1: bin('+', ref('D1'), ref('D2')), D2: ref('E1'), // D1 <-> E1 <-> D2
++    A2: bin('+', ref('A1'), num(1)), B2: ref('A2'), // dependents of the first cycle
++    C3: ref('C2'), // C2 is undefined
++  });
++  assert.deepEqual(findCycles(graph), [['A1', 'B1'], ['C1'], ['D1', 'E1', 'D2']]);
++  assert.deepEqual(recalcOrder(graph), ['A2', 'B2', 'C3']);
++  // B1 depends on A1, A2 on A1 and B2 on A2; A1 itself is excluded.
++  assert.deepEqual(affected(graph, 'A1'), ['B1', 'A2', 'B2']);
++  // The A5/B5 cycle depends on the C6/D6 cycle; the list is still sorted by first member.
++  const nested = buildGraph({ A5: bin('+', ref('B5'), ref('C6')), B5: ref('A5'), C6: ref('D6'), D6: ref('C6') });
++  assert.deepEqual(findCycles(nested), [['A5', 'B5'], ['C6', 'D6']]);
++});
++
++test('affected lists transitive dependents in row-major order', () => {
++  const graph = chain();
++  assert.deepEqual(affected(graph, 'A1'), ['B1', 'C1', 'A2']); // C1, then B1, then A2
++  assert.deepEqual(affected(graph, 'B1'), ['A2']);
++  assert.deepEqual(affected(graph, 'A2'), []);
++  assert.deepEqual(affected(graph, 'C2'), []);
++});
+diff --git a/tests/sheet-calc-io.test.mjs b/tests/sheet-calc-io.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b03dad8568292deb195f0b479d6638b5f501df8
+--- /dev/null
++++ b/tests/sheet-calc-io.test.mjs
+@@ -0,0 +1,141 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {
++  SheetError, exportCsv, formatNumber, formatSheet, formatValue, importCsv, parseSheet,
++} from '../tools/sheet-calc/io.mjs';
++
++const E = (code) => ({ error: code });
++
++function errorsOf(action) {
++  let errors;
++  assert.throws(action, (error) => {
++    assert.ok(error instanceof SheetError);
++    assert.equal(error.name, 'SheetError');
++    errors = error.errors;
++    return true;
++  });
++  return errors;
++}
++
++test('parseSheet reads comments, BOM, CRLF and every kind of content', () => {
++  const text = '\uFEFF# Budget\r\n\r\n a1 : 10\r\nA2: -2.5e1\r\nb1:   =SUM(A1:A2) \r\nB2: "  padded ""quote"" "\r\n' +
++    'C1: true\r\nC2: hello: world\r\nC3: ""\r\n  # indented comment\r\nD1: =\r\nD2: 007\r\nD3: 1e999\r\n' +
++    'E1: "=1+1"\r\nE2: = A1 *2\r\nE3: -0\r\n';
++  const cells = parseSheet(text);
++  assert.deepEqual(cells, {
++    A1: 10, A2: -25, B1: { formula: 'SUM(A1:A2)' }, B2: '  padded "quote" ', C1: true, C2: 'hello: world', C3: '',
++    D1: { formula: '' }, D2: 7, D3: '1e999', E1: '=1+1', E2: { formula: ' A1 *2' }, E3: 0,
++  });
++  assert.ok(Object.is(cells.E3, 0));
++  assert.deepEqual(parseSheet(''), {});
++});
++
++test('parseSheet reports every invalid line, at most one problem each', () => {
++  const text = 'A1: 1\nnot a cell\nB0: 2\nA1: 3\nB1:\nB2: "open\nB3: "a"b"\nA1 = 4\nB1: 5\n  : 6\n';
++  assert.deepEqual(errorsOf(() => parseSheet(text)), [
++    "line 2: missing ':'",
++    "line 3: invalid cell 'B0'",
++    'line 4: duplicate cell A1 (first on line 1)',
++    'line 5: missing value for B1',
++    'line 6: invalid string for B2',
++    'line 7: invalid string for B3',
++    "line 8: missing ':'",
++    "line 10: invalid cell ''",
++  ]);
++});
++
++test('formatSheet writes canonical lines and quotes only strings that need it', () => {
++  const cells = {
++    B1: 'TRUE', A1: 2.50, A2: { formula: ' A1*2' }, C1: '12', B2: ' lead', D1: 'say "hi"', A3: false,
++    C3: '=not formula', C2: '', D2: 'plain text', E1: '"quoted"',
++  };
++  const text = formatSheet(cells);
++  assert.equal(text, [
++    'A1: 2.5', 'B1: "TRUE"', 'C1: "12"', 'D1: say "hi"', 'E1: """quoted"""',
++    'A2: = A1*2', 'B2: " lead"', 'C2: ""', 'D2: plain text',
++    'A3: FALSE', 'C3: "=not formula"', '',
++  ].join('\n'));
++  assert.deepEqual(parseSheet(text), cells);
++  assert.equal(formatSheet({ A1: -0, B1: 1 / 3 }), 'A1: 0\nB1: 0.333333333333333\n');
++  assert.equal(formatSheet({}), '');
++});
++
++test('formatNumber keeps 15 significant digits without trailing zeros', () => {
++  const cases = [
++    [0, '0'], [-0, '0'], [2.50, '2.5'], [100, '100'], [-1.25, '-1.25'], [0.1 + 0.2, '0.3'],
++    [1 / 3, '0.333333333333333'], [2 / 3, '0.666666666666667'],
++    [123456789012345678, '123456789012346000'], // 1.23456789012346e17 printed in full below 1e21
++    [999999999999999.9, '1000000000000000'], // rounding to 15 digits carries
++    [1e20, '100000000000000000000'], [1e21, '1e+21'], [0.000001, '0.000001'], [1.5e-7, '1.5e-7'],
++    [-0.0000001234, '-1.234e-7'],
++  ];
++  for (const [number, text] of cases) assert.equal(formatNumber(number), text, String(number));
++});
++
++test('formatValue is the unambiguous display form', () => {
++  assert.equal(formatValue(null), '');
++  assert.equal(formatValue(E('#REF!')), '#REF!');
++  assert.equal(formatValue(true), 'TRUE');
++  assert.equal(formatValue(2.50), '2.5');
++  assert.equal(formatValue('a "q"'), '"a ""q"""');
++  assert.equal(formatValue(''), '""');
++  assert.equal(formatValue('12'), '"12"');
++});
++
++test('exportCsv writes a normalized rectangle with documented quoting', () => {
++  const values = {
++    A1: 'name', B1: 'note', C1: 'n',
++    A2: 'Ann', B2: 'likes, commas', C2: 0.1 + 0.2,
++    A3: 'Bob "B"', B3: '', C3: E('#DIV/0!'),
++    A4: '42', B4: true, C4: -0,
++    B5: 'TRUE', D9: 'outside',
++  };
++  assert.equal(exportCsv(values, 'c5:a1'), [
++    'name,note,n',
++    'Ann,"likes, commas",0.3',
++    '"Bob ""B""","",#DIV/0!',
++    '"42",TRUE,0',
++    ',"TRUE",', // A5 and C5 are blank
++    '',
++  ].join('\n'));
++  assert.equal(exportCsv(values, 'B2'), '"likes, commas"\n');
++  assert.equal(exportCsv(values, 'E1:F2'), ',\n,\n');
++});
++
++test('importCsv converts unquoted fields, keeps quoted fields as text and anchors at a cell', () => {
++  const text = '\uFEFFname,qty,price\r\nWidget,3,2.50\r\n"Gadget, large",,"7"\r\n\r\n"say ""hi""",true,-0\r\n';
++  const cells = importCsv(text);
++  assert.deepEqual(cells, {
++    A1: 'name', B1: 'qty', C1: 'price', A2: 'Widget', B2: 3, C2: 2.5, A3: 'Gadget, large', C3: '7',
++    A5: 'say "hi"', B5: true, C5: 0,
++  });
++  assert.ok(Object.is(cells.C5, 0));
++  // Shifted two columns right and nine rows down.
++  assert.deepEqual(importCsv(text, 'C10'), {
++    C10: 'name', D10: 'qty', E10: 'price', C11: 'Widget', D11: 3, E11: 2.5, C12: 'Gadget, large', E12: '7',
++    C14: 'say "hi"', D14: true, E14: 0,
++  });
++  assert.equal(formatSheet(importCsv('a,=1+1, 12 ,""\n')), 'A1: a\nB1: "=1+1"\nC1: " 12 "\nD1: ""\n');
++  assert.deepEqual(importCsv(''), {});
++  assert.deepEqual(importCsv('x,\n,y'), { A1: 'x', B2: 'y' });
++});
++
++test('importCsv reports malformed lines and data beyond the sheet', () => {
++  const text = 'ok,"fine"\n"open,1\n"a"b,2\nx"y,3\n"",4\n';
++  assert.deepEqual(errorsOf(() => importCsv(text)), [
++    'line 2: unterminated quoted field',
++    'line 3: unexpected character after quoted field',
++    'line 4: unexpected quote in unquoted field',
++  ]);
++  // From ZZZ9999 the second column and the second row fall outside; trailing empty fields are fine.
++  assert.deepEqual(errorsOf(() => importCsv('1,2\n3,4\n', 'ZZZ9999')), [
++    'line 1: data exceeds sheet bounds',
++    'line 2: data exceeds sheet bounds',
++  ]);
++  assert.deepEqual(importCsv('1,,\n', 'ZZZ9999'), { ZZZ9999: 1 });
++});
++
++test('exported CSV re-imports with the same types', () => {
++  const values = { A1: '12', B1: 12, A2: 'TRUE', B2: false, A3: '', B3: 'a,b', A4: '"', B4: -3.5e-9 };
++  assert.deepEqual(importCsv(exportCsv(values, 'A1:B4')), values);
++});
+diff --git a/tests/sheet-calc-parse.test.mjs b/tests/sheet-calc-parse.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6053581cc7b58572481a343553ec59be530e4472
+--- /dev/null
++++ b/tests/sheet-calc-parse.test.mjs
+@@ -0,0 +1,135 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import {
++  FormulaError, columnName, columnNumber, compareAddresses, formatAddress, parseAddress, parseFormula, parseRange,
++  rangeCells,
++} from '../tools/sheet-calc/parse.mjs';
++
++const num = (value) => ({ type: 'number', value });
++const str = (value) => ({ type: 'string', value });
++const ref = (address) => ({ type: 'ref', ref: address });
++const bin = (op, left, right) => ({ type: 'binary', op, left, right });
++const neg = (operand) => ({ type: 'unary', op: '-', operand });
++const pct = (operand) => ({ type: 'percent', operand });
++const call = (name, ...args) => ({ type: 'call', name, args });
++const REF = { type: 'error', error: '#REF!' };
++
++function assertParseError(source, column, message) {
++  assert.throws(() => parseFormula(source), (error) => {
++    assert.ok(error instanceof FormulaError, source);
++    assert.equal(error.name, 'FormulaError', source);
++    assert.equal(error.column, column, source);
++    assert.equal(error.message, message, source);
++    return true;
++  });
++}
++
++test('literals: number forms, escaped strings, booleans and references', () => {
++  assert.deepEqual(parseFormula('12.5e-1'), num(1.25));
++  assert.deepEqual(parseFormula('.5'), num(0.5));
++  assert.deepEqual(parseFormula('7.'), num(7));
++  assert.deepEqual(parseFormula('3E2'), num(300));
++  assert.deepEqual(parseFormula('"say ""hi"""'), str('say "hi"'));
++  assert.deepEqual(parseFormula('""'), str(''));
++  assert.deepEqual(parseFormula('true'), { type: 'boolean', value: true });
++  assert.deepEqual(parseFormula(' FaLsE\t'), { type: 'boolean', value: false });
++  assert.deepEqual(parseFormula('$b$12'), ref('B12'));
++  assert.deepEqual(parseFormula('zz9999'), ref('ZZ9999'));
++  assert.deepEqual(parseFormula('A$3'), ref('A3'));
++});
++
++test('binary precedence runs comparison < & < +- < */ < ^', () => {
++  // 1+(2*(3^2))
++  assert.deepEqual(parseFormula('1+2*3^2'), bin('+', num(1), bin('*', num(2), bin('^', num(3), num(2)))));
++  // (1 & (2+3)) = 6: comparison is loosest, & is looser than +.
++  assert.deepEqual(parseFormula('1&2+3=6'), bin('=', bin('&', num(1), bin('+', num(2), num(3))), num(6)));
++  assert.deepEqual(parseFormula('A1<>B1&"x"'), bin('<>', ref('A1'), bin('&', ref('B1'), str('x'))));
++  assert.deepEqual(parseFormula('(1+2)*3'), bin('*', bin('+', num(1), num(2)), num(3)));
++  assert.deepEqual(parseFormula('1 <= 2'), bin('<=', num(1), num(2)));
++});
++
++test('every binary operator is left-associative, including ^', () => {
++  assert.deepEqual(parseFormula('2^3^2'), bin('^', bin('^', num(2), num(3)), num(2)));
++  assert.deepEqual(parseFormula('8-4-2'), bin('-', bin('-', num(8), num(4)), num(2)));
++  assert.deepEqual(parseFormula('8/4*2'), bin('*', bin('/', num(8), num(4)), num(2)));
++  assert.deepEqual(parseFormula('1<2<3'), bin('<', bin('<', num(1), num(2)), num(3)));
++  assert.deepEqual(parseFormula('"a"&"b"&"c"'), bin('&', bin('&', str('a'), str('b')), str('c')));
++});
++
++test('unary minus binds tighter than ^ and postfix % tighter than unary minus', () => {
++  assert.deepEqual(parseFormula('-2^2'), bin('^', neg(num(2)), num(2)));
++  assert.deepEqual(parseFormula('2^-1'), bin('^', num(2), neg(num(1))));
++  assert.deepEqual(parseFormula('1+-2^2'), bin('+', num(1), bin('^', neg(num(2)), num(2))));
++  assert.deepEqual(parseFormula('-50%'), neg(pct(num(50))));
++  assert.deepEqual(parseFormula('5%%'), pct(pct(num(5))));
++  assert.deepEqual(parseFormula('2^50%'), bin('^', num(2), pct(num(50))));
++  assert.deepEqual(parseFormula('--A1'), neg(neg(ref('A1'))));
++  assert.deepEqual(parseFormula('+1'), { type: 'unary', op: '+', operand: num(1) });
++  assert.deepEqual(parseFormula('1--1'), bin('-', num(1), neg(num(1))));
++});
++
++test('calls, ranges, names and out-of-bounds references', () => {
++  // Ranges normalize to top-left:bottom-right whatever corners are written.
++  assert.deepEqual(parseFormula('sum(B3:a1, $C$2:C2)'),
++    call('SUM', { type: 'range', from: 'A1', to: 'B3' }, { type: 'range', from: 'C2', to: 'C2' }));
++  assert.deepEqual(parseFormula('B1:A3'), { type: 'range', from: 'A1', to: 'B3' });
++  assert.deepEqual(parseFormula('If(a1>0, "pos")'), call('IF', bin('>', ref('A1'), num(0)), str('pos')));
++  assert.deepEqual(parseFormula('NOW()'), call('NOW'));
++  assert.deepEqual(parseFormula('ABS(-(1))'), call('ABS', neg(num(1))));
++  assert.deepEqual(parseFormula('foo'), { type: 'name', name: 'FOO' });
++  assert.deepEqual(parseFormula('A1B'), { type: 'name', name: 'A1B' });
++  // A word followed directly by '(' is always a function name, even if it looks like a cell.
++  assert.deepEqual(parseFormula('B2(1)'), call('B2', num(1)));
++  for (const source of ['A10000', 'ZZZZ1', 'A0', 'a01', '$A$10000', 'A1:A10000', 'AAAA1:B2']) {
++    assert.deepEqual(parseFormula(source), REF, source);
++  }
++});
++
++test('parse errors carry the exact message and 1-based column of the first problem', () => {
++  assertParseError('1+*2', 3, "unexpected '*'");
++  assertParseError('1+*2 @', 3, "unexpected '*'");
++  assertParseError('"abc', 1, 'unterminated string');
++  assertParseError('1 + "a', 5, 'unterminated string');
++  assertParseError('(1+2', 5, 'unexpected end of formula');
++  assertParseError('', 1, 'unexpected end of formula');
++  assertParseError('1+ ', 4, 'unexpected end of formula');
++  assertParseError('SUM(1,)', 7, "unexpected ')'");
++  assertParseError('SUM(1,,2)', 7, "unexpected ','");
++  assertParseError('1 @ 2', 3, "unexpected character '@'");
++  assertParseError('A1:5', 4, "unexpected '5'");
++  assertParseError('A1:B2:C3', 6, "unexpected ':'");
++  assertParseError('1 2', 3, "unexpected '2'");
++  assertParseError('SUM (1)', 5, "unexpected '('");
++  assertParseError('=1', 1, "unexpected '='");
++  assertParseError('1 "x"', 3, "unexpected '\"x\"'");
++  // '1e' is the number 1 followed by the word e.
++  assertParseError('2+1e', 4, "unexpected 'e'");
++  assertParseError('2*1e999', 3, "invalid number '1e999'");
++  assertParseError('1.5.2', 4, "unexpected '.2'");
++});
++
++test('addresses parse, format and sort row-major', () => {
++  assert.deepEqual(parseAddress('A1'), { col: 1, row: 1 });
++  assert.deepEqual(parseAddress('zz10'), { col: 702, row: 10 }); // 26*26 + 26
++  assert.deepEqual(parseAddress('AAA1'), { col: 703, row: 1 });
++  assert.deepEqual(parseAddress('ZZZ9999'), { col: 18278, row: 9999 }); // 26^3 + 26^2 + 26
++  for (const text of ['A0', 'A01', 'A10000', 'AAAA1', '$A1', '1A', '', 'A1:B2', ' A1']) {
++    assert.equal(parseAddress(text), null, JSON.stringify(text));
++  }
++  assert.equal(formatAddress(28, 5), 'AB5');
++  assert.equal(formatAddress(52, 1), 'AZ1');
++  assert.equal(formatAddress(703, 1), 'AAA1');
++  assert.equal(formatAddress(18278, 9999), 'ZZZ9999');
++  assert.equal(columnNumber('ab'), 28);
++  assert.equal(columnName(26), 'Z');
++  assert.deepEqual(['C10', 'B1', 'A2', 'AA1', 'C9', 'A1'].sort(compareAddresses), ['A1', 'B1', 'AA1', 'A2', 'C9', 'C10']);
++});
++
++test('ranges normalize corners and expand row-major', () => {
++  assert.deepEqual(parseRange('c3:a1'), { from: 'A1', to: 'C3' });
++  assert.deepEqual(parseRange('B1:A2'), { from: 'A1', to: 'B2' });
++  assert.deepEqual(parseRange('b2'), { from: 'B2', to: 'B2' });
++  for (const text of ['A1:', ':B2', 'A1:B2:C3', 'A0:B1', '$A$1:B2']) assert.equal(parseRange(text), null, text);
++  assert.deepEqual(rangeCells('A1', 'B2'), ['A1', 'B1', 'A2', 'B2']);
++  assert.deepEqual(rangeCells('C2', 'B1'), ['B1', 'C1', 'B2', 'C2']);
++});
+diff --git a/tools/sheet-calc/README.md b/tools/sheet-calc/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..5efd73ab50415bab8e9f974f27ddbee85a3f318a
+--- /dev/null
++++ b/tools/sheet-calc/README.md
+@@ -0,0 +1,406 @@
++# sheet-calc
++
++A deterministic spreadsheet engine and CLI: a formula parser, a function
++library, a dependency graph with cycle detection, whole-sheet evaluation with
++spreadsheet error values, a line-based sheet format, CSV import/export and a
++local command line. Every rule below is part of the contract. The modules use
++only Node.js built-ins.
++
++```text
++npm run sheet-calc -- <command> [arguments]
++```
++
++## Modules
++
++| Module | Exports | Uses |
++|---|---|---|
++| `parse.mjs` | `parseFormula`, `FormulaError`, `parseAddress`, `formatAddress`, `parseRange`, `rangeCells`, `compareAddresses`, `columnNumber`, `columnName`, `MAX_COLUMN`, `MAX_ROW` | — |
++| `functions.mjs` | `callFunction`, `FUNCTION_NAMES`, `isError`, `toNumber`, `toText`, `toBoolean`, `cleanNumber` | `io.mjs` (`formatNumber`) |
++| `graph.mjs` | `buildGraph`, `findCycles`, `recalcOrder`, `affected` | `parse.mjs` |
++| `evaluate.mjs` | `evaluateFormula`, `evaluateSheet`, `analyzeSheet` | `parse.mjs`, `functions.mjs`, `graph.mjs` |
++| `io.mjs` | `parseSheet`, `formatSheet`, `importCsv`, `exportCsv`, `formatNumber`, `formatValue`, `SheetError` | `parse.mjs` |
++| `cli.mjs` | the `sheet-calc` command | all of the above |
++
++## Values
++
++A value is one of:
++
++| Kind | Representation |
++|---|---|
++| number | a finite JavaScript number, never `-0` |
++| text | a JavaScript string |
++| boolean | `true` or `false` |
++| blank | `null` (an empty cell) |
++| error | a plain object with exactly one property, `{ error: '#DIV/0!' }` |
++
++The error codes are `#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#PARSE!` and
++`#CYCLE!`. `isError(value)` is true only for such objects (not for arrays).
++Every number the engine returns (from coercion, operators, functions, sheet
++and CSV reading, or evaluation) is finite and `-0` is returned as `0`.
++`cleanNumber(n)` applies that rule: a non-finite `n` becomes `#VALUE!` and
++`-0` becomes `0`.
++
++## Addresses and ranges
++
++A cell address is 1-3 column letters (`A`…`Z`, `AA`…`ZZ`, `AAA`…`ZZZ`, i.e.
++columns 1-18278, bijective base 26) followed by a row 1-9999 written without
++leading zeros. `parseAddress(text)` accepts letters in any case and returns
++`{ col, row }`, or `null` for anything else (`A0`, `A01`, `A10000`, `AAAA1`,
++`$A1`, `A1:B2`). `formatAddress(col, row)` returns the canonical upper-case
++address (`formatAddress(28, 5)` is `AB5`). `columnNumber('AB')` is 28 and
++`columnName(28)` is `AB`. `MAX_COLUMN` is 18278 and `MAX_ROW` is 9999.
++
++Row-major order sorts by row, then by column: `compareAddresses(a, b)` is
++negative, zero or positive accordingly (`A1`, `B1`, `AA1`, `A2`, `C9`, `C10`).
++
++`parseRange(text)` accepts `X:Y` or a single address `X` (meaning `X:X`), in
++any corner order, and returns the normalized `{ from, to }` where `from` is the
++top-left and `to` the bottom-right cell (`parseRange('c3:a1')` is
++`{ from: 'A1', to: 'C3' }`); anything else is `null`. `rangeCells(from, to)`
++lists every address of the rectangle in row-major order.
++
++## Formula syntax
++
++`parseFormula(source)` parses the formula text **without** its leading `=`
++and returns an abstract syntax tree. Columns are 1-based positions in
++`source`.
++
++### Tokens
++
++- Spaces and tabs between tokens are ignored.
++- **Number**: the longest match of `(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?`
++  (`12`, `7.`, `.5`, `2.5E-2`), valued with `Number(text)`. An `e` that is
++  not followed by digits is not part of the number (`1e` is the number `1`
++  followed by the word `e`). A number literal that is not finite (`1e999`) is
++  the error `invalid number '1e999'` at its column.
++- **String**: double quotes; `""` inside stands for one `"`. A string without a
++  closing quote is the error `unterminated string` at its opening quote.
++- **Word**: a letter, `_` or `$` followed by letters, digits, `_` or `$`. A word
++  is classified in this order:
++  1. immediately followed by `(` (no space): a function name, upper-cased;
++  2. `TRUE` or `FALSE` in any case: a boolean;
++  3. reference-shaped (`$?letters$?digits`, e.g. `b2`, `$B$2`, `B$2`): a cell
++     reference when its letters and digits form a valid address, otherwise an
++     out-of-bounds reference (`A10000`, `ZZZZ1`, `A0`, `A01`);
++  4. anything else: a name.
++- **Operators**: `<>`, `<=`, `>=`, `=`, `<`, `>`, `&`, `+`, `-`, `*`, `/`, `^`,
++  `%`, and the punctuation `(`, `)`, `,`, `:`.
++- Any other character is the error `unexpected character 'C'`.
++
++### Grammar and precedence
++
++From loosest to tightest binding:
++
++| Level | Operators | Associativity |
++|---|---|---|
++| comparison | `=` `<>` `<` `<=` `>` `>=` | left |
++| concatenation | `&` | left |
++| additive | `+` `-` | left |
++| multiplicative | `*` `/` | left |
++| power | `^` | left (`2^3^2` is `(2^3)^2`) |
++| prefix | unary `+` `-` | right (they nest) |
++| postfix | `%` | repeatable (`5%%`) |
++
++Unary minus binds tighter than `^`, so `-2^2` is `(-2)^2` and `2^-1` is
++`2^(-1)`; `%` binds tighter than unary minus, so `-50%` is `-(50%)`.
++
++```text
++formula    = comparison                       (the whole source, nothing after it)
++comparison = concat   { ("=" | "<>" | "<" | "<=" | ">" | ">=") concat }
++concat     = additive { "&" additive }
++additive   = term     { ("+" | "-") term }
++term       = power    { ("*" | "/") power }
++power      = prefix   { "^" prefix }
++prefix     = ("+" | "-") prefix | postfix
++postfix    = primary  { "%" }
++primary    = number | string | boolean | name
++           | reference [ ":" reference ]
++           | function "(" [ comparison { "," comparison } ] ")"
++           | "(" comparison ")"
++```
++
++Primaries are numbers, strings, booleans, names, parenthesized expressions,
++function calls `NAME(arg, ...)` with zero or more comma-separated expression
++arguments (no empty arguments), cell references and ranges. A range is a
++reference-shaped word, `:`, and another reference-shaped word (`A1:B3`,
++`$a$1:b3`, `A1 : B3`); anything else after `:` is an error. Parentheses create
++no node.
++
++### Syntax tree
++
++| Node | Shape |
++|---|---|
++| number | `{ type: 'number', value }` |
++| string | `{ type: 'string', value }` |
++| boolean | `{ type: 'boolean', value }` |
++| reference | `{ type: 'ref', ref: 'B3' }` (upper case, `$` dropped) |
++| range | `{ type: 'range', from: 'A1', to: 'C3' }` (normalized like `parseRange`) |
++| out-of-bounds reference or range | `{ type: 'error', error: '#REF!' }` (either endpoint out of bounds) |
++| name | `{ type: 'name', name: 'FOO' }` (upper case) |
++| call | `{ type: 'call', name: 'SUM', args: [...] }` (upper case) |
++| prefix | `{ type: 'unary', op: '-', operand }` |
++| percent | `{ type: 'percent', operand }` |
++| binary | `{ type: 'binary', op: '^', left, right }` |
++
++Nodes have no other properties.
++
++### Parse errors
++
++A malformed formula throws `FormulaError` (`name` is `'FormulaError'`) with a
++1-based `column` and one of these exact messages:
++
++| Message | Column |
++|---|---|
++| `unexpected 'TEXT'` | the token that cannot appear there; `TEXT` is its source text |
++| `unexpected end of formula` | `source.length + 1` |
++| `unexpected character 'C'` | the character |
++| `unterminated string` | the opening quote |
++| `invalid number 'TEXT'` | the number |
++
++The source is read left to right and the first problem reached is reported:
++`1+*2 @` fails with `unexpected '*'` at column 3, not at `@`. Examples:
++`SUM(1,)` is `unexpected ')'` at 7, `SUM (1)` is `unexpected '('` at 5 (the
++space makes `SUM` a name), `A1:5` is `unexpected '5'` at 4, the empty formula
++is `unexpected end of formula` at 1 and `=1` is `unexpected '='` at 1.
++
++## Coercion
++
++Numeric text is text matching `^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$` whose
++`Number(text)` is finite.
++
++| From | `toNumber` | `toText` | `toBoolean` |
++|---|---|---|---|
++| number | itself | `formatNumber` | `false` only for 0 |
++| text | after JavaScript `trim()`, numeric text becomes `Number(text)`; anything else (including `''`) is `#VALUE!` | itself | `TRUE`/`FALSE` in any case (not trimmed); otherwise `#VALUE!` |
++| boolean | 1 or 0 | `TRUE` or `FALSE` | itself |
++| blank | 0 | `''` | `false` |
++| error | the error | the error | the error |
++
++## Operators
++
++- Operands are evaluated left to right and coerced in that order; the first
++  error met (an error operand or a failed coercion) is the result. So
++  `1/0+"abc"` is `#DIV/0!` and `"abc"+1/0` is `#VALUE!`.
++- `+ - * /` and `^` coerce with `toNumber` and compute with JavaScript
++  arithmetic (`^` is `a ** b`). `x/0` is `#DIV/0!`, `0^n` with
++  `n < 0` is `#DIV/0!`, `0^0` is 1, and any other result that is not finite
++  (`(-8)^(1/3)`, `10^400`) is `#VALUE!`.
++- Unary `-` and `+` and postfix `%` (divide by 100) coerce with `toNumber`;
++  `+"5"` is 5.
++- `&` coerces both operands with `toText` and joins them: `0.1+0.2&""` is `0.3`.
++- Comparisons never coerce text to numbers. An error operand (left first) is
++  the result. A blank compared with a number, text or boolean acts as `0`, `''`
++  or `FALSE`; two blanks are equal. Different types order as numbers < text <
++  booleans (`"1"=1` is FALSE, `TRUE>99` is TRUE, `1<2<3` is `TRUE<3`, FALSE).
++  Numbers compare numerically, booleans as FALSE < TRUE, and text by comparing
++  the `toUpperCase()` forms code unit by code unit (`"abc"="ABC"`, and `"_"<"a"`
++  is FALSE because `_` sorts after `A`).
++- A reference evaluates to the cell's value (blank for undefined cells); a
++  range anywhere except directly as a function argument is `#VALUE!`
++  (`=A1:A2`, `A1:A2+1`). A name is `#NAME?`; an out-of-bounds reference or
++  range is `#REF!`.
++
++## Functions
++
++`callFunction(name, args)` looks the name up case-insensitively. An unknown
++name is `#NAME?` and a wrong argument count is `#VALUE!`, both decided before
++any argument is looked at. Each argument is either:
++
++- a **direct argument**: a value; or
++- a **reference argument**: an array of the values of the cells a reference or
++  range covers, in row-major order, with `null` for blank cells. The evaluator
++  passes a reference written directly as an argument (`SUM(A1)`) as a
++  one-element array and a range (`SUM(A1:B2)`) as an array of all its cells.
++
++A **scalar parameter** takes a direct argument as-is and a reference argument
++only when it has exactly one element (that element is used, `A1:A1` behaves
++like `A1`); a longer array is `#VALUE!`. Scalar parameters are resolved and
++coerced left to right, and the first error is the result. Any number result
++goes through `cleanNumber`.
++
++| Function | Arguments | Rule |
++|---|---|---|
++| `SUM`, `AVERAGE`, `MIN`, `MAX` | 1+ | Direct arguments go through `toNumber` (so `"3"` counts as 3, `TRUE` as 1, blank as 0, `"x"` is `#VALUE!`); in reference arguments only numbers count and text, booleans and blanks are ignored. The first error in argument order (row-major inside arrays) is the result. Numbers are summed left to right in argument order; `AVERAGE` divides that sum by the count. `SUM` of nothing is 0; `AVERAGE` of nothing is `#DIV/0!`; `MIN`/`MAX` of nothing is 0. |
++| `COUNT` | 1+ | Counts direct numbers, booleans and text accepted by `toNumber`, and numbers in reference arguments. Never an error. |
++| `COUNTA` | 1+ | Counts every non-blank value, errors included, direct or referenced. Never an error. |
++| `IF` | 2-3 | Condition: scalar, `toBoolean`. Result: the chosen branch as a scalar (an error in the other branch is ignored); without a third argument a false condition gives `FALSE`. A blank branch result stays blank. |
++| `IFERROR` | 2 | The first argument as a scalar if it is not an error (a multi-cell range there is the error `#VALUE!` and is caught), otherwise the second as a scalar. |
++| `AND`, `OR` | 1+ | Direct arguments go through `toBoolean`; in reference arguments booleans and numbers (non-zero is true) count and text and blanks are ignored. The first error wins even when the answer is already known. No counted value at all is `#VALUE!`. |
++| `NOT` | 1 | Scalar, `toBoolean`, negated. |
++| `ROUND` | 2 | `ROUND(x, d)`: both scalars via `toNumber`; `d` is truncated toward zero and clamped to -15…15. Let `s = abs(x)·10^d` (for `d < 0`, `abs(x)/10^-d`). If `s ≥ 10^15`, `x` is returned unchanged; otherwise `s` is first rounded to 15 significant digits (`Number(s.toPrecision(15))`, absorbing binary error), then rounded half up to an integer `w`, and the result is `w/10^d` (for `d < 0`, `w·10^-d`) with the sign of `x`. `ROUND(2.675, 2)` is 2.68, `ROUND(-2.5, 0)` is -3, `ROUND(1234.5, -2)` is 1200. |
++| `ABS` | 1 | Scalar via `toNumber`. |
++| `LEN` | 1 | Scalar via `toText`; JavaScript string length. |
++| `UPPER`, `LOWER` | 1 | Scalar via `toText`; `toUpperCase()` / `toLowerCase()`. |
++| `CONCAT` | 1+ | Every direct value and every array element via `toText` (blank is `''`), joined; the first error wins. |
++| `LEFT`, `RIGHT` | 1-2 | Text scalar via `toText`; count scalar via `toNumber`, default 1, truncated toward zero; a negative count is `#VALUE!`; a count beyond the length returns the whole text. |
++
++`FUNCTION_NAMES` lists the 19 names above.
++
++## Dependency graph
++
++`buildGraph(formulas)` takes an object mapping **every defined cell** to its
++formula syntax tree, or `null` for constants and formulas that failed to
++parse. It returns `{ precedents, dependents }`, two objects with a key for
++every defined cell. A formula's precedents are the defined cells it references
++directly or through a range; undefined cells are never graph nodes, and every
++reference counts, including ones in `IF` branches that are not taken (the
++graph is static). Lists are de-duplicated and sorted row-major, and `dependents`
++is the exact inverse of `precedents`. A cell that references itself is its own
++precedent and dependent.
++
++`findCycles(graph)` returns every strongly connected component with more than
++one cell, plus every cell that is its own precedent, each sorted row-major, the
++list sorted by first member.
++
++`recalcOrder(graph)` returns every defined cell that is not a cycle member,
++each after all of its non-cycle precedents; cycle members count as already
++settled. Whenever several cells are ready, the first in row-major order goes
++next. For `A1: 1`, `B1: =C1`, `C1: =A1+1`, `A2: =B1`, `C2: 5` the order is `A1,
++C1, B1, A2, C2`.
++
++`affected(graph, address)` returns every cell reachable through dependents
++(transitively), excluding `address` itself, sorted row-major.
++
++## Evaluation
++
++A sheet is a plain object mapping canonical addresses to cell contents: a
++number, a string, a boolean, or `{ formula: 'text after =' }` for a formula.
++
++`evaluateSheet(cells)` returns an object with a value for every defined cell.
++`analyzeSheet(cells)` returns `{ values, graph, cycles, parseErrors }`, where
++`cycles` is `findCycles(graph)` and `parseErrors` maps each formula cell that
++failed to parse to `{ column, message }` from its `FormulaError`.
++
++1. Constants evaluate to themselves.
++2. A formula that fails to parse is `#PARSE!` and has no precedents.
++3. Every cycle member is `#CYCLE!`, whatever its formula (an `IFERROR` inside
++   a cycle does not help).
++4. Every other formula is evaluated in `recalcOrder`. Cycle members and parse
++   failures are ordinary error values to their dependents: they propagate
++   through operators and functions like any error and `IFERROR` catches them.
++5. A formula whose result is blank (`=C9` for an empty `C9`) is 0.
++
++`evaluateFormula(source, values = {})` evaluates one formula (without `=`)
++against an object of already computed cell values (missing cells are blank),
++returning `#PARSE!` when it does not parse and 0 for a blank result.
++
++## Formatting
++
++`formatNumber(n)` returns `0` for both zeros; otherwise it rounds to 15
++significant digits and prints the shortest form that reads back as that
++rounded number, which is JavaScript's `String(Number(n.toPrecision(15)))`: no
++trailing zeros or trailing point, and exponent form (`1e+21`, `1.5e-7`) only
++below 1e-6 or from 1e21 up. Examples: `0.1+0.2` is `0.3`, `1/3` is
++`0.333333333333333`, `2/3` is `0.666666666666667`, `2.50` is `2.5`,
++`123456789012345678` is `123456789012346000`, `0.000001` is `0.000001`.
++
++`formatValue(value)` is the display form used by the CLI: numbers through
++`formatNumber`, `TRUE`/`FALSE`, the error code, `''` for blank, and text in
++double quotes with inner quotes doubled (`a "q"` becomes `"a ""q"""`).
++
++## Sheet files
++
++Sheet files are UTF-8 text with LF or CRLF line endings and an optional BOM.
++`parseSheet(text)` returns the cells object; `formatSheet(cells)` writes it.
++
++- Blank lines and lines whose first non-blank character is `#` are ignored.
++- Every other line is `ADDRESS: CONTENT`, split at the first `:`. The address
++  is trimmed and may use any case; it is stored in canonical form. The content
++  is trimmed and then read as:
++  - `=` followed by formula text (`{ formula }` holding the rest of the
++    trimmed content after `=`, possibly empty);
++  - a double-quoted string with `""` escapes, which must span the whole
++    content (any text, including `""`, numbers or a leading `=`);
++  - `TRUE` or `FALSE` in any case: a boolean;
++  - numeric text (see Coercion): a number (`007` is 7; `1e999` stays text);
++  - anything else: that text.
++- Invalid lines are all reported, in line order, through `SheetError`
++  (`name` `'SheetError'`, `errors` the message list). Each line reports at
++  most its first problem, checked in this order:
++  - `line N: missing ':'`
++  - `line N: invalid cell 'TEXT'` (the trimmed text before `:`)
++  - `line N: missing value for A1`
++  - `line N: invalid string for A1`
++  - `line N: duplicate cell A1 (first on line M)` (only lines without an
++    earlier problem define a cell)
++
++`formatSheet` writes one `ADDRESS: CONTENT` line per cell in row-major order
++and a final newline (`''` for no cells): numbers through `formatNumber`,
++`TRUE`/`FALSE`, `=` plus formula text, and text bare unless it is empty, has
++leading or trailing whitespace, starts with `=` or `"`, or would read back as
++a number or boolean, in which case it is quoted with `"` doubled. Strings never
++contain line breaks, since neither file format can hold them.
++
++## CSV
++
++`exportCsv(values, range)` writes the values of a range (as for
++`parseRange`) as CSV: one line per row, LF line endings, a final newline, one
++field per column. Blank or undefined cells are empty fields; numbers use
++`formatNumber`; booleans are `TRUE`/`FALSE`; errors are their code. Text is
++quoted (inner `"` doubled) when it is empty, contains `,`, `"`, CR or LF, or
++would read back as a number or boolean; otherwise it is written as-is.
++
++`importCsv(text, at = 'A1')` reads CSV into cells whose top-left is the
++address `at`. A BOM is dropped, lines end with LF or CRLF, and a final line
++break does not start a record. Each line is one record (an empty line is a
++record with no data); fields are separated by commas. A field that starts with
++`"` is quoted: it runs to the next lone `"`, `""` is a literal quote, it cannot
++span lines and must be followed by `,` or the end of the line. A quoted field
++is always text (even `""` or `"7"`). An unquoted field is not trimmed: `TRUE`
++or `FALSE` in any case is a boolean, numeric text is a number, and anything
++else (including `=1+1` or ` 12 `) is text; an empty unquoted field leaves its
++cell undefined. Field `j` of record `i` (both from 0) lands `i` rows below and `j`
++columns right of `at`. All problems are thrown as one `SheetError`, at most one
++per line:
++
++- `line N: unterminated quoted field`
++- `line N: unexpected character after quoted field`
++- `line N: unexpected quote in unquoted field`
++- `line N: data exceeds sheet bounds` (a non-empty field past `ZZZ` or row 9999)
++
++Because export quotes text that would otherwise change type, exporting and
++re-importing keeps numbers, booleans and text intact; errors come back as text.
++
++## Commands
++
++Arguments are validated before files are read. Cell and range arguments
++accept any letter case. Results go to stdout; usage and `error:` messages go
++to stderr.
++
++| Command | Output (stdout) | Exit codes |
++|---|---|---|
++| `eval <sheet>` | one `ADDRESS = VALUE` line per defined cell in row-major order, `VALUE` from `formatValue` | 0, 1, 2 |
++| `get <sheet> <cell>` | the cell's `formatValue` (an empty line for an undefined cell) | 0, 1, 2 |
++| `deps <sheet> <cell>` | `precedents: A1, B2`, `dependents: …` and `affected: …` lines (`(none)` when empty) | 0, 1, 2 |
++| `check <sheet>` | `ok cells=C formulas=F`, or one line per error-valued cell and `problems=K` | 0, 1, 2, 3 |
++| `export <sheet> <range>` | `exportCsv` of the evaluated values | 0, 1, 2 |
++| `import <csv> [--at <cell>]` | `formatSheet` of `importCsv` (default `--at A1`) | 0, 1, 2 |
++
++`check` problem lines, in row-major order, are `A1: #DIV/0!`, with the detail
++`A1: #PARSE! (col 3: unexpected '*')` for a formula that does not parse and
++`A1: #CYCLE! (cycle: A1, B1)` for a cycle member. Dependents of those cells
++show only their code.
++
++Exit codes:
++
++- **1**: usage (`usage: sheet-calc <command> [options]; commands: eval, get,
++  deps, check, export, import` on stderr for an unknown command, unknown
++  option, missing option value or wrong number of arguments),
++  `error: cannot read PATH`, `error: invalid cell 'TEXT'`,
++  `error: invalid range 'TEXT'` and `error: cell A1 is not defined` (`deps`
++  on an undefined cell).
++- **2**: an invalid sheet or CSV file, with one `error: MESSAGE` line per
++  problem on stderr.
++- **3**: `check` found at least one error value.
++
++## Examples
++
++`examples/` holds sample sheets: `budget.sheet` and `grades.sheet` pass
++`check`; `loops.sheet` demonstrates a cycle, its dependents, a parse error and
++`IFERROR` recovery.
++
++```text
++npm run sheet-calc -- eval tools/sheet-calc/examples/budget.sheet
++npm run sheet-calc -- check tools/sheet-calc/examples/loops.sheet
++npm run sheet-calc -- export tools/sheet-calc/examples/grades.sheet A1:C4
++```
+diff --git a/tools/sheet-calc/cli.mjs b/tools/sheet-calc/cli.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2559b25bbac2c5978c92c4eee64b92dbb88dc8e0
+--- /dev/null
++++ b/tools/sheet-calc/cli.mjs
+@@ -0,0 +1,140 @@
++#!/usr/bin/env node
++import { readFileSync } from 'node:fs';
++import { parseArgs } from 'node:util';
++import { compareAddresses, formatAddress, parseAddress, parseRange } from './parse.mjs';
++import { affected } from './graph.mjs';
++import { analyzeSheet } from './evaluate.mjs';
++import { SheetError, exportCsv, formatSheet, formatValue, importCsv, parseSheet } from './io.mjs';
++
++const usage = 'usage: sheet-calc <command> [options]; commands: eval, get, deps, check, export, import';
++
++// Positional arguments per command; the second one, when present, is validated before any file is read.
++const COMMANDS = {
++  eval: { positionals: ['file'] },
++  get: { positionals: ['file', 'cell'] },
++  deps: { positionals: ['file', 'cell'] },
++  check: { positionals: ['file'] },
++  export: { positionals: ['file', 'range'] },
++  import: { positionals: ['file'], options: { at: { type: 'string' } } },
++};
++
++const fail = (message, code) => {
++  console.error(message);
++  return code;
++};
++
++const list = (addresses) => (addresses.length ? addresses.join(', ') : '(none)');
++
++function normalizeCell(text) {
++  const position = parseAddress(text);
++  return position ? formatAddress(position.col, position.row) : null;
++}
++
++function readInput(path) {
++  try {
++    return { text: readFileSync(path, 'utf8') };
++  } catch {
++    return { code: fail(`error: cannot read ${path}`, 1) };
++  }
++}
++
++function invalidInput(problem) {
++  if (!(problem instanceof SheetError)) throw problem;
++  for (const message of problem.errors) console.error(`error: ${message}`);
++  return 2;
++}
++
++function check(cells, analysis) {
++  const { values, cycles, parseErrors } = analysis;
++  const cycleOf = new Map(cycles.flatMap((cycle) => cycle.map((member) => [member, cycle])));
++  const lines = [];
++  for (const address of Object.keys(values).sort(compareAddresses)) {
++    const value = values[address];
++    if (value === null || typeof value !== 'object') continue;
++    let line = `${address}: ${value.error}`;
++    if (parseErrors[address]) line += ` (col ${parseErrors[address].column}: ${parseErrors[address].message})`;
++    else if (cycleOf.has(address)) line += ` (cycle: ${cycleOf.get(address).join(', ')})`;
++    lines.push(line);
++  }
++  if (!lines.length) {
++    const formulas = Object.values(cells).filter((content) => content !== null && typeof content === 'object').length;
++    console.log(`ok cells=${Object.keys(cells).length} formulas=${formulas}`);
++    return 0;
++  }
++  for (const line of lines) console.log(line);
++  console.log(`problems=${lines.length}`);
++  return 3;
++}
++
++function run(command, file, argument) {
++  const input = readInput(file);
++  if (input.code !== undefined) return input.code;
++  let cells;
++  try {
++    cells = parseSheet(input.text);
++  } catch (problem) {
++    return invalidInput(problem);
++  }
++  const analysis = analyzeSheet(cells);
++  const { values, graph } = analysis;
++  switch (command) {
++    case 'eval':
++      for (const address of Object.keys(values).sort(compareAddresses)) {
++        console.log(`${address} = ${formatValue(values[address])}`);
++      }
++      return 0;
++    case 'get':
++      console.log(formatValue(Object.hasOwn(values, argument) ? values[argument] : null));
++      return 0;
++    case 'deps':
++      if (!Object.hasOwn(cells, argument)) return fail(`error: cell ${argument} is not defined`, 1);
++      console.log(`precedents: ${list(graph.precedents[argument])}`);
++      console.log(`dependents: ${list(graph.dependents[argument])}`);
++      console.log(`affected: ${list(affected(graph, argument))}`);
++      return 0;
++    case 'check':
++      return check(cells, analysis);
++    default:
++      process.stdout.write(exportCsv(values, argument));
++      return 0;
++  }
++}
++
++function main(argv) {
++  const [command, ...rest] = argv;
++  const spec = Object.hasOwn(COMMANDS, command ?? '') ? COMMANDS[command] : null;
++  if (!spec) return fail(usage, 1);
++  let parsed;
++  try {
++    parsed = parseArgs({ args: rest, options: spec.options ?? {}, allowPositionals: true, strict: true });
++  } catch {
++    return fail(usage, 1);
++  }
++  const { values, positionals } = parsed;
++  if (positionals.length !== spec.positionals.length) return fail(usage, 1);
++  const [file, raw] = positionals;
++  if (command === 'import') {
++    const at = values.at ?? 'A1';
++    if (!normalizeCell(at)) return fail(`error: invalid cell '${at}'`, 1);
++    const input = readInput(file);
++    if (input.code !== undefined) return input.code;
++    try {
++      process.stdout.write(formatSheet(importCsv(input.text, at)));
++      return 0;
++    } catch (problem) {
++      return invalidInput(problem);
++    }
++  }
++  let argument;
++  if (spec.positionals[1] === 'cell') {
++    argument = normalizeCell(raw);
++    if (!argument) return fail(`error: invalid cell '${raw}'`, 1);
++  } else if (spec.positionals[1] === 'range') {
++    const range = parseRange(raw);
++    if (!range) return fail(`error: invalid range '${raw}'`, 1);
++    argument = `${range.from}:${range.to}`;
++  }
++  return run(command, file, argument);
++}
++
++process.exitCode = main(process.argv.slice(2));
+diff --git a/tools/sheet-calc/evaluate.mjs b/tools/sheet-calc/evaluate.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cf7f2b9262f4de39a711d998b4c5a2c14be30bf
+--- /dev/null
++++ b/tools/sheet-calc/evaluate.mjs
+@@ -0,0 +1,149 @@
++// Formula and whole-sheet evaluation.
++import { FormulaError, parseFormula, rangeCells } from './parse.mjs';
++import { callFunction, cleanNumber, isError, toNumber, toText } from './functions.mjs';
++import { buildGraph, findCycles, recalcOrder } from './graph.mjs';
++
++const error = (code) => ({ error: code });
++const COMPARISONS = new Set(['=', '<>', '<', '<=', '>', '>=']);
++const isFormula = (content) => content !== null && typeof content === 'object' && typeof content.formula === 'string';
++
++const typeRank = (value) => (typeof value === 'number' ? 0 : typeof value === 'string' ? 1 : 2);
++const blankLike = (value) => (typeof value === 'number' ? 0 : typeof value === 'string' ? '' : false);
++
++// Numbers < text < booleans; text compares case-insensitively by upper-cased UTF-16 code units.
++function compareValues(left, right) {
++  if (left === null && right === null) return 0;
++  const a = left === null ? blankLike(right) : left;
++  const b = right === null ? blankLike(left) : right;
++  if (typeRank(a) !== typeRank(b)) return Math.sign(typeRank(a) - typeRank(b));
++  if (typeof a === 'string') {
++    const upperA = a.toUpperCase();
++    const upperB = b.toUpperCase();
++    return upperA < upperB ? -1 : upperA > upperB ? 1 : 0;
++  }
++  return Math.sign(Number(a) - Number(b));
++}
++
++function compare(op, left, right) {
++  if (isError(left)) return left;
++  if (isError(right)) return right;
++  const order = compareValues(left, right);
++  switch (op) {
++    case '=': return order === 0;
++    case '<>': return order !== 0;
++    case '<': return order < 0;
++    case '<=': return order <= 0;
++    case '>': return order > 0;
++    default: return order >= 0;
++  }
++}
++
++function arithmetic(op, left, right) {
++  const a = toNumber(left);
++  if (isError(a)) return a;
++  const b = toNumber(right);
++  if (isError(b)) return b;
++  switch (op) {
++    case '+': return cleanNumber(a + b);
++    case '-': return cleanNumber(a - b);
++    case '*': return cleanNumber(a * b);
++    case '/': return b === 0 ? error('#DIV/0!') : cleanNumber(a / b);
++    default: return a === 0 && b < 0 ? error('#DIV/0!') : cleanNumber(a ** b);
++  }
++}
++
++function concatenate(left, right) {
++  const a = toText(left);
++  if (isError(a)) return a;
++  const b = toText(right);
++  return isError(b) ? b : a + b;
++}
++
++// A reference or range written directly as a function argument becomes an array of cell values.
++function argument(node, lookup) {
++  if (node.type === 'ref') return [lookup(node.ref)];
++  if (node.type === 'range') return rangeCells(node.from, node.to).map(lookup);
++  return evaluateNode(node, lookup);
++}
++
++function evaluateNode(node, lookup) {
++  switch (node.type) {
++    case 'number':
++    case 'string':
++    case 'boolean':
++      return node.value;
++    case 'ref':
++      return lookup(node.ref);
++    case 'range':
++      return error('#VALUE!');
++    case 'error':
++      return error(node.error);
++    case 'name':
++      return error('#NAME?');
++    case 'percent': {
++      const number = toNumber(evaluateNode(node.operand, lookup));
++      return isError(number) ? number : cleanNumber(number / 100);
++    }
++    case 'unary': {
++      const number = toNumber(evaluateNode(node.operand, lookup));
++      if (isError(number)) return number;
++      return node.op === '-' ? cleanNumber(-number) : number;
++    }
++    case 'binary': {
++      const left = evaluateNode(node.left, lookup);
++      const right = evaluateNode(node.right, lookup);
++      if (node.op === '&') return concatenate(left, right);
++      if (COMPARISONS.has(node.op)) return compare(node.op, left, right);
++      return arithmetic(node.op, left, right);
++    }
++    case 'call':
++      return callFunction(node.name, node.args.map((arg) => argument(arg, lookup)));
++    default:
++      throw new TypeError(`unknown node type ${node.type}`);
++  }
++}
++
++// A formula whose result is blank shows 0, like a spreadsheet cell that points at an empty cell.
++const settle = (value) => (value === null || value === undefined ? 0 : typeof value === 'number' ? cleanNumber(value) : value);
++
++const reader = (values) => (address) => (Object.hasOwn(values, address) ? values[address] ?? null : null);
++
++export function evaluateFormula(source, values = {}) {
++  let tree;
++  try {
++    tree = parseFormula(source);
++  } catch (problem) {
++    if (problem instanceof FormulaError) return error('#PARSE!');
++    throw problem;
++  }
++  return settle(evaluateNode(tree, reader(values)));
++}
++
++export function analyzeSheet(cells) {
++  const trees = {};
++  const parseErrors = {};
++  for (const [address, content] of Object.entries(cells)) {
++    trees[address] = null;
++    if (!isFormula(content)) continue;
++    try {
++      trees[address] = parseFormula(content.formula);
++    } catch (problem) {
++      if (!(problem instanceof FormulaError)) throw problem;
++      parseErrors[address] = { column: problem.column, message: problem.message };
++    }
++  }
++  const graph = buildGraph(trees);
++  const cycles = findCycles(graph);
++  const values = {};
++  for (const member of cycles.flat()) values[member] = error('#CYCLE!');
++  const lookup = reader(values);
++  for (const address of recalcOrder(graph)) {
++    const content = cells[address];
++    if (!isFormula(content)) values[address] = typeof content === 'number' ? cleanNumber(content) : content;
++    else if (parseErrors[address]) values[address] = error('#PARSE!');
++    else values[address] = settle(evaluateNode(trees[address], lookup));
++  }
++  return { values, graph, cycles, parseErrors };
++}
++
++export const evaluateSheet = (cells) => analyzeSheet(cells).values;
+diff --git a/tools/sheet-calc/examples/budget.sheet b/tools/sheet-calc/examples/budget.sheet
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ae73aa464a2da4677d29753c1489d26a6b6c134
+--- /dev/null
++++ b/tools/sheet-calc/examples/budget.sheet
+@@ -0,0 +1,23 @@
++# Monthly budget: ranges, percentages, rounding and a status message.
++A1: Item
++B1: Amount
++A2: Rent
++B2: 1200
++A3: Groceries
++B3: 412.35
++A4: Transit
++B4: 96.5
++A5: Total
++B5: =SUM(B2:B4)
++A6: Average
++B6: =ROUND(AVERAGE(B2:B4), 2)
++A7: Savings rate
++B7: =15%
++A8: Income
++B8: 2400
++A9: Savings
++B9: =ROUND(B8 * B7, 2)
++A10: Left over
++B10: =B8 - B5 - B9
++A11: Status
++B11: =IF(B10 >= 0, "on track", "over budget")
+diff --git a/tools/sheet-calc/examples/grades.sheet b/tools/sheet-calc/examples/grades.sheet
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3e339e09a8db09aa609cffde8224a9d948e353d
+--- /dev/null
++++ b/tools/sheet-calc/examples/grades.sheet
+@@ -0,0 +1,23 @@
++# Class grades: text functions, counting, comparisons and CONCAT.
++A1: Student
++B1: Score
++C1: Result
++A2: ada
++B2: 91
++C2: =IF(B2 >= 60, "pass", "fail")
++A3: grace
++B3: 58
++C3: =IF(B3 >= 60, "pass", "fail")
++A4: linus
++B4: absent
++C4: =IF(COUNT(B4) = 1, IF(B4 >= 60, "pass", "fail"), "n/a")
++A6: Graded
++B6: =COUNT(B2:B4)
++A7: Entries
++B7: =COUNTA(A2:A4)
++A8: Best
++B8: =MAX(B2:B4)
++A9: Top student
++B9: =UPPER(LEFT(A2, 1)) & RIGHT(A2, LEN(A2) - 1)
++A10: Summary
++B10: =CONCAT(B6, " of ", B7, " graded; all passed: ", AND(B2 >= 60, B3 >= 60))
+diff --git a/tools/sheet-calc/examples/loops.sheet b/tools/sheet-calc/examples/loops.sheet
+new file mode 100644
+index 0000000000000000000000000000000000000000..59616ee5b8b1390ee694e4330c9b0bd9e71c0d2f
+--- /dev/null
++++ b/tools/sheet-calc/examples/loops.sheet
+@@ -0,0 +1,10 @@
++# Error handling: a cycle and its dependents, parse errors and IFERROR recovery.
++A1: =B1 + 1
++B1: =A1 * 2
++C1: =A1 + 10
++D1: =IFERROR(C1, 0)
++A2: =10 / 0
++B2: =IFERROR(A2, "no divisor")
++A3: =SUM(1, 2
++B3: =UNKNOWN(1)
++C3: =A10000
+diff --git a/tools/sheet-calc/functions.mjs b/tools/sheet-calc/functions.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ffecafa428bad3cde3acc10b91cf30db70c438d5
+--- /dev/null
++++ b/tools/sheet-calc/functions.mjs
+@@ -0,0 +1,220 @@
++// Value coercion and the built-in function library.
++import { formatNumber } from './io.mjs';
++
++const NUMBER_TEXT = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
++const error = (code) => ({ error: code });
++
++export const isError = (value) =>
++  value !== null && typeof value === 'object' && !Array.isArray(value) && typeof value.error === 'string';
++
++// Every number leaving the engine is finite and never -0.
++export function cleanNumber(number) {
++  if (!Number.isFinite(number)) return error('#VALUE!');
++  return number === 0 ? 0 : number;
++}
++
++export function toNumber(value) {
++  if (isError(value)) return value;
++  if (value === null || value === undefined) return 0;
++  if (typeof value === 'number') return cleanNumber(value);
++  if (typeof value === 'boolean') return value ? 1 : 0;
++  const text = value.trim();
++  if (!NUMBER_TEXT.test(text)) return error('#VALUE!');
++  return cleanNumber(Number(text));
++}
++
++export function toText(value) {
++  if (isError(value)) return value;
++  if (value === null || value === undefined) return '';
++  if (typeof value === 'number') return formatNumber(value);
++  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
++  return value;
++}
++
++export function toBoolean(value) {
++  if (isError(value)) return value;
++  if (value === null || value === undefined) return false;
++  if (typeof value === 'boolean') return value;
++  if (typeof value === 'number') return value !== 0;
++  const upper = value.toUpperCase();
++  if (upper === 'TRUE') return true;
++  if (upper === 'FALSE') return false;
++  return error('#VALUE!');
++}
++
++// A reference argument (array) fills a scalar parameter only when it covers exactly one cell.
++function scalar(arg) {
++  if (!Array.isArray(arg)) return arg ?? null;
++  return arg.length === 1 ? arg[0] ?? null : error('#VALUE!');
++}
++
++const scalarNumber = (arg) => toNumber(scalar(arg));
++const scalarText = (arg) => toText(scalar(arg));
++
++// Numbers from direct arguments (coerced) and reference arguments (numbers only).
++function collectNumbers(args) {
++  const numbers = [];
++  for (const arg of args) {
++    if (Array.isArray(arg)) {
++      for (const value of arg) {
++        if (isError(value)) return value;
++        if (typeof value === 'number') numbers.push(value);
++      }
++    } else {
++      const number = toNumber(arg);
++      if (isError(number)) return number;
++      numbers.push(number);
++    }
++  }
++  return numbers;
++}
++
++// Booleans from direct arguments (coerced) and reference arguments (booleans and numbers only).
++function collectBooleans(args) {
++  const booleans = [];
++  for (const arg of args) {
++    if (Array.isArray(arg)) {
++      for (const value of arg) {
++        if (isError(value)) return value;
++        if (typeof value === 'boolean') booleans.push(value);
++        else if (typeof value === 'number') booleans.push(value !== 0);
++      }
++    } else {
++      const boolean = toBoolean(arg);
++      if (isError(boolean)) return boolean;
++      booleans.push(boolean);
++    }
++  }
++  return booleans.length ? booleans : error('#VALUE!');
++}
++
++const withNumbers = (reduce) => (args) => {
++  const numbers = collectNumbers(args);
++  return isError(numbers) ? numbers : reduce(numbers);
++};
++
++const withBooleans = (reduce) => (args) => {
++  const booleans = collectBooleans(args);
++  return isError(booleans) ? booleans : reduce(booleans);
++};
++
++function countNumbers(args) {
++  let count = 0;
++  for (const arg of args) {
++    if (Array.isArray(arg)) count += arg.filter((value) => typeof value === 'number').length;
++    else if (typeof arg === 'number' || typeof arg === 'boolean') count += 1;
++    else if (typeof arg === 'string' && !isError(toNumber(arg))) count += 1;
++  }
++  return count;
++}
++
++function countValues(args) {
++  let count = 0;
++  for (const arg of args) {
++    const values = Array.isArray(arg) ? arg : [arg];
++    count += values.filter((value) => value !== null && value !== undefined).length;
++  }
++  return count;
++}
++
++// Half away from zero, applied after scaling to 15 significant digits.
++function round(value, digits) {
++  const places = Math.max(-15, Math.min(15, Math.trunc(digits)));
++  const magnitude = Math.abs(value);
++  const scaled = places >= 0 ? magnitude * 10 ** places : magnitude / 10 ** -places;
++  if (!(scaled < 1e15)) return value;
++  const whole = Math.round(Number(scaled.toPrecision(15)));
++  const rounded = places >= 0 ? whole / 10 ** places : whole * 10 ** -places;
++  return value < 0 ? -rounded : rounded;
++}
++
++function roundFunction([valueArg, digitsArg]) {
++  const value = scalarNumber(valueArg);
++  if (isError(value)) return value;
++  const digits = scalarNumber(digitsArg);
++  if (isError(digits)) return digits;
++  return round(value, digits);
++}
++
++function ifFunction([conditionArg, whenTrue, whenFalse]) {
++  const condition = toBoolean(scalar(conditionArg));
++  if (isError(condition)) return condition;
++  if (condition) return scalar(whenTrue);
++  return whenFalse === undefined ? false : scalar(whenFalse);
++}
++
++function ifError([valueArg, fallback]) {
++  const value = scalar(valueArg);
++  return isError(value) ? scalar(fallback) : value;
++}
++
++function concat(args) {
++  let text = '';
++  for (const arg of args) {
++    for (const value of Array.isArray(arg) ? arg : [arg]) {
++      const piece = toText(value);
++      if (isError(piece)) return piece;
++      text += piece;
++    }
++  }
++  return text;
++}
++
++const slice = (pick) => ([textArg, countArg]) => {
++  const text = scalarText(textArg);
++  if (isError(text)) return text;
++  const count = countArg === undefined ? 1 : scalarNumber(countArg);
++  if (isError(count)) return count;
++  const length = Math.trunc(count);
++  if (length < 0) return error('#VALUE!');
++  return pick(text, Math.min(length, text.length));
++};
++
++const unaryText = (transform) => ([arg]) => {
++  const text = scalarText(arg);
++  return isError(text) ? text : transform(text);
++};
++
++const unaryNumber = (transform) => ([arg]) => {
++  const number = scalarNumber(arg);
++  return isError(number) ? number : transform(number);
++};
++
++const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
++
++// name: [minimum arguments, maximum arguments, implementation]
++const FUNCTIONS = {
++  SUM: [1, Infinity, withNumbers(sum)],
++  AVERAGE: [1, Infinity, withNumbers((numbers) => numbers.length ? sum(numbers) / numbers.length : error('#DIV/0!'))],
++  MIN: [1, Infinity, withNumbers((numbers) => numbers.length ? numbers.reduce((a, b) => Math.min(a, b)) : 0)],
++  MAX: [1, Infinity, withNumbers((numbers) => numbers.length ? numbers.reduce((a, b) => Math.max(a, b)) : 0)],
++  COUNT: [1, Infinity, countNumbers],
++  COUNTA: [1, Infinity, countValues],
++  IF: [2, 3, ifFunction],
++  IFERROR: [2, 2, ifError],
++  AND: [1, Infinity, withBooleans((booleans) => booleans.every(Boolean))],
++  OR: [1, Infinity, withBooleans((booleans) => booleans.some(Boolean))],
++  NOT: [1, 1, ([arg]) => {
++    const boolean = toBoolean(scalar(arg));
++    return isError(boolean) ? boolean : !boolean;
++  }],
++  ROUND: [2, 2, roundFunction],
++  ABS: [1, 1, unaryNumber(Math.abs)],
++  LEN: [1, 1, unaryText((text) => text.length)],
++  UPPER: [1, 1, unaryText((text) => text.toUpperCase())],
++  LOWER: [1, 1, unaryText((text) => text.toLowerCase())],
++  CONCAT: [1, Infinity, concat],
++  LEFT: [1, 2, slice((text, length) => text.slice(0, length))],
++  RIGHT: [1, 2, slice((text, length) => text.slice(text.length - length))],
++};
++
++export const FUNCTION_NAMES = Object.freeze(Object.keys(FUNCTIONS));
++
++export function callFunction(name, args) {
++  const upper = String(name).toUpperCase();
++  if (!Object.hasOwn(FUNCTIONS, upper)) return error('#NAME?');
++  const [minimum, maximum, implementation] = FUNCTIONS[upper];
++  if (args.length < minimum || args.length > maximum) return error('#VALUE!');
++  const result = implementation(args);
++  return typeof result === 'number' ? cleanNumber(result) : result;
++}
+diff --git a/tools/sheet-calc/graph.mjs b/tools/sheet-calc/graph.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..db7e23e73e8801a4338cd72a2c0de10bd2e8dd6c
+--- /dev/null
++++ b/tools/sheet-calc/graph.mjs
+@@ -0,0 +1,186 @@
++// Dependency graph: precedents, dependents, cycles and recalculation order.
++import { compareAddresses, parseAddress } from './parse.mjs';
++
++function collectReferences(node, found) {
++  switch (node.type) {
++    case 'ref':
++      found.refs.push(node.ref);
++      break;
++    case 'range':
++      found.ranges.push([parseAddress(node.from), parseAddress(node.to)]);
++      break;
++    case 'unary':
++    case 'percent':
++      collectReferences(node.operand, found);
++      break;
++    case 'binary':
++      collectReferences(node.left, found);
++      collectReferences(node.right, found);
++      break;
++    case 'call':
++      for (const arg of node.args) collectReferences(arg, found);
++      break;
++    default:
++      break;
++  }
++  return found;
++}
++
++const inside = (position, [from, to]) =>
++  position.row >= from.row && position.row <= to.row && position.col >= from.col && position.col <= to.col;
++
++// formulas maps every defined cell to its formula AST, or null for constants and unparsable formulas.
++export function buildGraph(formulas) {
++  const addresses = Object.keys(formulas).sort(compareAddresses);
++  const defined = new Set(addresses);
++  const positions = addresses.map((address) => [address, parseAddress(address)]);
++  const precedents = {};
++  const dependents = {};
++  for (const address of addresses) {
++    precedents[address] = [];
++    dependents[address] = [];
++  }
++  for (const address of addresses) {
++    const tree = formulas[address];
++    if (!tree) continue;
++    const { refs, ranges } = collectReferences(tree, { refs: [], ranges: [] });
++    const found = new Set(refs.filter((ref) => defined.has(ref)));
++    for (const range of ranges) {
++      for (const [candidate, position] of positions) if (inside(position, range)) found.add(candidate);
++    }
++    precedents[address] = [...found].sort(compareAddresses);
++    // Visiting cells in row-major order keeps every dependents list sorted.
++    for (const precedent of precedents[address]) dependents[precedent].push(address);
++  }
++  return { precedents, dependents };
++}
++
++// Tarjan's strongly connected components, iterative so long chains cannot overflow the stack.
++export function findCycles(graph) {
++  const addresses = Object.keys(graph.precedents).sort(compareAddresses);
++  const index = new Map();
++  const low = new Map();
++  const stack = [];
++  const onStack = new Set();
++  const cycles = [];
++  let counter = 0;
++  for (const root of addresses) {
++    if (index.has(root)) continue;
++    const work = [[root, 0]];
++    while (work.length) {
++      const frame = work[work.length - 1];
++      const [node, edge] = frame;
++      if (edge === 0) {
++        index.set(node, counter);
++        low.set(node, counter);
++        counter += 1;
++        stack.push(node);
++        onStack.add(node);
++      }
++      const edges = graph.precedents[node];
++      if (edge < edges.length) {
++        frame[1] += 1;
++        const target = edges[edge];
++        if (!index.has(target)) work.push([target, 0]);
++        else if (onStack.has(target)) low.set(node, Math.min(low.get(node), index.get(target)));
++        continue;
++      }
++      work.pop();
++      if (work.length) {
++        const parent = work[work.length - 1][0];
++        low.set(parent, Math.min(low.get(parent), low.get(node)));
++      }
++      if (low.get(node) !== index.get(node)) continue;
++      const members = [];
++      let member;
++      do {
++        member = stack.pop();
++        onStack.delete(member);
++        members.push(member);
++      } while (member !== node);
++      if (members.length > 1 || graph.precedents[node].includes(node)) cycles.push(members.sort(compareAddresses));
++    }
++  }
++  return cycles.sort((a, b) => compareAddresses(a[0], b[0]));
++}
++
++class AddressHeap {
++  constructor() {
++    this.items = [];
++  }
++
++  get size() {
++    return this.items.length;
++  }
++
++  push(address) {
++    const items = this.items;
++    items.push(address);
++    for (let child = items.length - 1; child > 0;) {
++      const parent = (child - 1) >> 1;
++      if (compareAddresses(items[parent], items[child]) <= 0) break;
++      [items[parent], items[child]] = [items[child], items[parent]];
++      child = parent;
++    }
++  }
++
++  pop() {
++    const items = this.items;
++    const top = items[0];
++    const last = items.pop();
++    if (items.length) {
++      items[0] = last;
++      for (let parent = 0; ;) {
++        const left = parent * 2 + 1;
++        const right = left + 1;
++        let smallest = parent;
++        if (left < items.length && compareAddresses(items[left], items[smallest]) < 0) smallest = left;
++        if (right < items.length && compareAddresses(items[right], items[smallest]) < 0) smallest = right;
++        if (smallest === parent) break;
++        [items[parent], items[smallest]] = [items[smallest], items[parent]];
++        parent = smallest;
++      }
++    }
++    return top;
++  }
++}
++
++// Kahn's algorithm over the cells outside cycles; cycle members count as already settled,
++// and the ready cell that comes first in row-major order always goes next.
++export function recalcOrder(graph) {
++  const members = new Set(findCycles(graph).flat());
++  const waiting = new Map();
++  const ready = new AddressHeap();
++  for (const address of Object.keys(graph.precedents)) {
++    if (members.has(address)) continue;
++    const count = graph.precedents[address].filter((precedent) => !members.has(precedent)).length;
++    waiting.set(address, count);
++    if (count === 0) ready.push(address);
++  }
++  const order = [];
++  while (ready.size) {
++    const address = ready.pop();
++    order.push(address);
++    for (const dependent of graph.dependents[address]) {
++      if (members.has(dependent)) continue;
++      const count = waiting.get(dependent) - 1;
++      waiting.set(dependent, count);
++      if (count === 0) ready.push(dependent);
++    }
++  }
++  return order;
++}
++
++// Every cell whose value can change when address changes, excluding address itself.
++export function affected(graph, address) {
++  const seen = new Set();
++  const queue = [...(graph.dependents[address] ?? [])];
++  while (queue.length) {
++    const next = queue.shift();
++    if (seen.has(next)) continue;
++    seen.add(next);
++    queue.push(...graph.dependents[next]);
++  }
++  seen.delete(address);
++  return [...seen].sort(compareAddresses);
++}
+diff --git a/tools/sheet-calc/io.mjs b/tools/sheet-calc/io.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b488b732f77386432466e10b0a1e519feaed4894
+--- /dev/null
++++ b/tools/sheet-calc/io.mjs
+@@ -0,0 +1,194 @@
++// Sheet text format, CSV import/export and value formatting.
++import { MAX_COLUMN, MAX_ROW, compareAddresses, formatAddress, parseAddress, parseRange } from './parse.mjs';
++
++const NUMBER_TEXT = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
++const QUOTED = /^"(?:[^"]|"")*"$/;
++
++export class SheetError extends Error {
++  constructor(errors) {
++    super(errors.join('\n'));
++    this.name = 'SheetError';
++    this.errors = errors;
++  }
++}
++
++export function formatNumber(number) {
++  if (number === 0) return '0';
++  return String(Number(number.toPrecision(15)));
++}
++
++const quote = (text) => `"${text.replaceAll('"', '""')}"`;
++const isError = (value) => value !== null && typeof value === 'object' && typeof value.error === 'string';
++
++export function formatValue(value) {
++  if (value === null || value === undefined) return '';
++  if (isError(value)) return value.error;
++  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
++  if (typeof value === 'number') return formatNumber(value);
++  return quote(value);
++}
++
++// The value an unquoted sheet entry or CSV field stands for.
++function literal(text) {
++  if (/^(TRUE|FALSE)$/i.test(text)) return text.toUpperCase() === 'TRUE';
++  if (NUMBER_TEXT.test(text)) {
++    const number = Number(text);
++    if (Number.isFinite(number)) return number === 0 ? 0 : number;
++  }
++  return text;
++}
++
++const isFormula = (content) => content !== null && typeof content === 'object' && typeof content.formula === 'string';
++
++function readContent(content) {
++  if (content.startsWith('=')) return { value: { formula: content.slice(1) } };
++  if (content.startsWith('"')) {
++    return QUOTED.test(content) ? { value: content.slice(1, -1).replaceAll('""', '"') } : { invalid: true };
++  }
++  return { value: literal(content) };
++}
++
++export function parseSheet(text) {
++  const cells = {};
++  const firstLine = {};
++  const errors = [];
++  String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
++    const line = index + 1;
++    const trimmed = raw.trim();
++    if (!trimmed || trimmed.startsWith('#')) return;
++    const colon = raw.indexOf(':');
++    if (colon < 0) {
++      errors.push(`line ${line}: missing ':'`);
++      return;
++    }
++    const name = raw.slice(0, colon).trim();
++    const position = parseAddress(name);
++    if (!position) {
++      errors.push(`line ${line}: invalid cell '${name}'`);
++      return;
++    }
++    const address = formatAddress(position.col, position.row);
++    const content = raw.slice(colon + 1).trim();
++    if (!content) {
++      errors.push(`line ${line}: missing value for ${address}`);
++      return;
++    }
++    const read = readContent(content);
++    if (read.invalid) {
++      errors.push(`line ${line}: invalid string for ${address}`);
++      return;
++    }
++    if (Object.hasOwn(firstLine, address)) {
++      errors.push(`line ${line}: duplicate cell ${address} (first on line ${firstLine[address]})`);
++      return;
++    }
++    firstLine[address] = line;
++    cells[address] = read.value;
++  });
++  if (errors.length) throw new SheetError(errors);
++  return cells;
++}
++
++// A string is written bare only when reading it back bare yields the same string.
++const bareSafe = (text) => text !== '' && text === text.trim() && !/^[="]/.test(text) && literal(text) === text;
++
++function formatContent(content) {
++  if (isFormula(content)) return `=${content.formula}`;
++  if (typeof content === 'number') return formatNumber(content);
++  if (typeof content === 'boolean') return content ? 'TRUE' : 'FALSE';
++  return bareSafe(content) ? content : quote(content);
++}
++
++export function formatSheet(cells) {
++  const lines = Object.keys(cells).sort(compareAddresses).map((address) => `${address}: ${formatContent(cells[address])}`);
++  return lines.length ? `${lines.join('\n')}\n` : '';
++}
++
++function csvField(value) {
++  if (value === null || value === undefined) return '';
++  if (isError(value)) return value.error;
++  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
++  if (typeof value === 'number') return formatNumber(value);
++  return value === '' || /[",\r\n]/.test(value) || literal(value) !== value ? quote(value) : value;
++}
++
++export function exportCsv(values, range) {
++  const bounds = parseRange(range);
++  if (!bounds) throw new TypeError(`invalid range '${range}'`);
++  const from = parseAddress(bounds.from);
++  const to = parseAddress(bounds.to);
++  const lines = [];
++  for (let row = from.row; row <= to.row; row += 1) {
++    const fields = [];
++    for (let col = from.col; col <= to.col; col += 1) {
++      const address = formatAddress(col, row);
++      fields.push(csvField(Object.hasOwn(values, address) ? values[address] : null));
++    }
++    lines.push(fields.join(','));
++  }
++  return `${lines.join('\n')}\n`;
++}
++
++// Splits one CSV line into fields; quoted fields cannot span lines.
++function parseCsvLine(line) {
++  const fields = [];
++  let index = 0;
++  for (;;) {
++    if (line[index] === '"') {
++      let text = '';
++      let cursor = index + 1;
++      for (;;) {
++        const quoteAt = line.indexOf('"', cursor);
++        if (quoteAt < 0) return { error: 'unterminated quoted field' };
++        text += line.slice(cursor, quoteAt);
++        if (line[quoteAt + 1] !== '"') {
++          index = quoteAt + 1;
++          break;
++        }
++        text += '"';
++        cursor = quoteAt + 2;
++      }
++      fields.push({ text, quoted: true });
++      if (index === line.length) return { fields };
++      if (line[index] !== ',') return { error: 'unexpected character after quoted field' };
++      index += 1;
++    } else {
++      const comma = line.indexOf(',', index);
++      const text = comma < 0 ? line.slice(index) : line.slice(index, comma);
++      if (text.includes('"')) return { error: 'unexpected quote in unquoted field' };
++      fields.push({ text, quoted: false });
++      if (comma < 0) return { fields };
++      index = comma + 1;
++    }
++  }
++}
++
++export function importCsv(text, at = 'A1') {
++  const origin = parseAddress(at);
++  if (!origin) throw new TypeError(`invalid cell '${at}'`);
++  const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
++  if (lines.at(-1) === '') lines.pop();
++  const cells = {};
++  const errors = [];
++  lines.forEach((line, index) => {
++    const parsed = parseCsvLine(line);
++    if (parsed.error) {
++      errors.push(`line ${index + 1}: ${parsed.error}`);
++      return;
++    }
++    const row = origin.row + index;
++    let outside = false;
++    parsed.fields.forEach((field, offset) => {
++      if (!field.quoted && field.text === '') return;
++      const col = origin.col + offset;
++      if (row > MAX_ROW || col > MAX_COLUMN) {
++        outside = true;
++        return;
++      }
++      cells[formatAddress(col, row)] = field.quoted ? field.text : literal(field.text);
++    });
++    if (outside) errors.push(`line ${index + 1}: data exceeds sheet bounds`);
++  });
++  if (errors.length) throw new SheetError(errors);
++  return cells;
++}
+diff --git a/tools/sheet-calc/parse.mjs b/tools/sheet-calc/parse.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..abcdfc1f551dfa559f2ebb24def1ab8af5792ea4
+--- /dev/null
++++ b/tools/sheet-calc/parse.mjs
+@@ -0,0 +1,237 @@
++// Cell addresses, ranges and the formula tokenizer/parser.
++export const MAX_COLUMN = 18278; // ZZZ
++export const MAX_ROW = 9999;
++
++const ADDRESS = /^([A-Za-z]{1,3})([1-9][0-9]{0,3})$/;
++const REFERENCE_SHAPE = /^\$?([A-Za-z]+)\$?([0-9]+)$/;
++const WORD = /^[A-Za-z_$][A-Za-z0-9_$]*/;
++const NUMBER = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/;
++const OPERATORS = ['<>', '<=', '>=', '=', '<', '>', '&', '+', '-', '*', '/', '^', '%'];
++const PUNCTUATION = new Set(['(', ')', ',', ':']);
++const LEVELS = [['=', '<>', '<', '<=', '>', '>='], ['&'], ['+', '-'], ['*', '/'], ['^']];
++
++export class FormulaError extends Error {
++  constructor(message, column) {
++    super(message);
++    this.name = 'FormulaError';
++    this.column = column;
++  }
++}
++
++export function columnNumber(letters) {
++  let total = 0;
++  for (const letter of letters.toUpperCase()) total = total * 26 + (letter.charCodeAt(0) - 64);
++  return total;
++}
++
++export function columnName(number) {
++  let name = '';
++  for (let rest = number; rest > 0; rest = Math.floor((rest - 1) / 26)) {
++    name = String.fromCharCode(65 + ((rest - 1) % 26)) + name;
++  }
++  return name;
++}
++
++export function parseAddress(text) {
++  const match = ADDRESS.exec(String(text));
++  return match ? { col: columnNumber(match[1]), row: Number(match[2]) } : null;
++}
++
++export const formatAddress = (col, row) => `${columnName(col)}${row}`;
++
++export function compareAddresses(left, right) {
++  const a = parseAddress(left);
++  const b = parseAddress(right);
++  return a.row - b.row || a.col - b.col;
++}
++
++function corners(first, second) {
++  const a = parseAddress(first);
++  const b = parseAddress(second);
++  if (!a || !b) return null;
++  return {
++    top: Math.min(a.row, b.row), bottom: Math.max(a.row, b.row),
++    left: Math.min(a.col, b.col), right: Math.max(a.col, b.col),
++  };
++}
++
++export function parseRange(text) {
++  const parts = String(text).split(':');
++  if (parts.length > 2) return null;
++  const box = corners(parts[0], parts[1] ?? parts[0]);
++  return box ? { from: formatAddress(box.left, box.top), to: formatAddress(box.right, box.bottom) } : null;
++}
++
++export function rangeCells(from, to) {
++  const box = corners(from, to);
++  if (!box) throw new TypeError(`invalid range ${from}:${to}`);
++  const cells = [];
++  for (let row = box.top; row <= box.bottom; row += 1) {
++    for (let col = box.left; col <= box.right; col += 1) cells.push(formatAddress(col, row));
++  }
++  return cells;
++}
++
++function classifyWord(text, following) {
++  if (following === '(') return { kind: 'func', name: text.toUpperCase() };
++  if (/^(TRUE|FALSE)$/i.test(text)) return { kind: 'bool', value: text.toUpperCase() === 'TRUE' };
++  const shape = REFERENCE_SHAPE.exec(text);
++  if (shape) {
++    const address = `${shape[1]}${shape[2]}`.toUpperCase();
++    return parseAddress(address) ? { kind: 'ref', ref: address } : { kind: 'badref' };
++  }
++  return { kind: 'name', name: text.toUpperCase() };
++}
++
++function readString(source, start) {
++  let index = start + 1;
++  let value = '';
++  for (;;) {
++    const quote = source.indexOf('"', index);
++    if (quote < 0) return null;
++    value += source.slice(index, quote);
++    if (source[quote + 1] !== '"') return { value, length: quote + 1 - start };
++    value += '"';
++    index = quote + 2;
++  }
++}
++
++// Reads tokens left to right. A problem stops tokenizing and becomes an error
++// token, so the parser reports it only when it actually reaches that position.
++function tokenize(source) {
++  const tokens = [];
++  let index = 0;
++  const push = (token, length) => {
++    tokens.push({ ...token, text: source.slice(index, index + length), column: index + 1 });
++    index += length;
++  };
++  const stop = (message) => {
++    tokens.push({ kind: 'error', message, column: index + 1 });
++    return tokens;
++  };
++  while (index < source.length) {
++    const char = source[index];
++    const rest = source.slice(index);
++    if (char === ' ' || char === '\t') {
++      index += 1;
++      continue;
++    }
++    const number = NUMBER.exec(rest);
++    const word = WORD.exec(rest);
++    const operator = OPERATORS.find((candidate) => rest.startsWith(candidate));
++    if (number) {
++      const value = Number(number[0]);
++      if (!Number.isFinite(value)) return stop(`invalid number '${number[0]}'`);
++      push({ kind: 'number', value }, number[0].length);
++    } else if (char === '"') {
++      const string = readString(source, index);
++      if (!string) return stop('unterminated string');
++      push({ kind: 'string', value: string.value }, string.length);
++    } else if (word) {
++      push(classifyWord(word[0], source[index + word[0].length]), word[0].length);
++    } else if (operator) {
++      push({ kind: 'op', op: operator }, operator.length);
++    } else if (PUNCTUATION.has(char)) {
++      push({ kind: char }, 1);
++    } else {
++      return stop(`unexpected character '${char}'`);
++    }
++  }
++  tokens.push({ kind: 'end', column: source.length + 1 });
++  return tokens;
++}
++
++const refError = () => ({ type: 'error', error: '#REF!' });
++
++export function parseFormula(source) {
++  const tokens = tokenize(String(source));
++  let position = 0;
++  const peek = () => tokens[position];
++  const next = () => tokens[position++];
++  const isOperator = (token, set) => token.kind === 'op' && set.includes(token.op);
++
++  const fail = (token) => {
++    if (token.kind === 'error') throw new FormulaError(token.message, token.column);
++    if (token.kind === 'end') throw new FormulaError('unexpected end of formula', token.column);
++    throw new FormulaError(`unexpected '${token.text}'`, token.column);
++  };
++
++  // Binary levels from loosest (comparison) to tightest (^); all are left-associative.
++  const binary = (level) => {
++    if (level === LEVELS.length) return unary();
++    let left = binary(level + 1);
++    while (isOperator(peek(), LEVELS[level])) {
++      const op = next().op;
++      left = { type: 'binary', op, left, right: binary(level + 1) };
++    }
++    return left;
++  };
++
++  const unary = () => {
++    if (isOperator(peek(), ['+', '-'])) {
++      const op = next().op;
++      return { type: 'unary', op, operand: unary() };
++    }
++    let node = primary();
++    while (isOperator(peek(), ['%'])) {
++      next();
++      node = { type: 'percent', operand: node };
++    }
++    return node;
++  };
++
++  const reference = (token) => {
++    if (peek().kind !== ':') return token.kind === 'ref' ? { type: 'ref', ref: token.ref } : refError();
++    next();
++    const end = next();
++    if (end.kind !== 'ref' && end.kind !== 'badref') fail(end);
++    if (token.kind === 'badref' || end.kind === 'badref') return refError();
++    return { type: 'range', ...parseRange(`${token.ref}:${end.ref}`) };
++  };
++
++  const call = (token) => {
++    next(); // the '(' that made this word a function name
++    const args = [];
++    if (peek().kind === ')') {
++      next();
++      return { type: 'call', name: token.name, args };
++    }
++    for (;;) {
++      args.push(binary(0));
++      const separator = next();
++      if (separator.kind === ')') return { type: 'call', name: token.name, args };
++      if (separator.kind !== ',') fail(separator);
++    }
++  };
++
++  const primary = () => {
++    const token = next();
++    switch (token.kind) {
++      case 'number':
++        return { type: 'number', value: token.value };
++      case 'string':
++        return { type: 'string', value: token.value };
++      case 'bool':
++        return { type: 'boolean', value: token.value };
++      case 'ref':
++      case 'badref':
++        return reference(token);
++      case 'name':
++        return { type: 'name', name: token.name };
++      case 'func':
++        return call(token);
++      case '(': {
++        const inner = binary(0);
++        const close = next();
++        if (close.kind !== ')') fail(close);
++        return inner;
++      }
++      default:
++        return fail(token);
++    }
++  };
++
++  const tree = binary(0);
++  if (peek().kind !== 'end') fail(peek());
++  return tree;
++}
