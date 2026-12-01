@@ -170,7 +170,7 @@ Keep suggestions and missing evidence distinct from confirmed defects.
    approval. Never approve your own PR or approve with unresolved P0/P1 findings.
 3. Include the reviewed head, finding IDs, evidence and material check limitations.
    Clearly identify automated review where applicable. Use file links pinned to
-   the reviewed commit. Follow [post-pr-comments](../post-pr-comments/SKILL.md)
+   the reviewed commit. Follow [post](../post/SKILL.md)
    when available: put each finding at its specific relevant diff lines within
    one `COMMENT` review, rather than only linking files in a summary. Keep the
    review body concise; use summary-only publication when explicitly requested.

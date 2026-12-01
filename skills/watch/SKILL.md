@@ -4,7 +4,7 @@ description: >
   Watch one GitHub PR: assess new feedback, reply with evidence, resolve only
   addressed threads, autonomously integrate target movement and merge conflicts
   through resolve, and diagnose/fix failing CI on the same task branch.
-  Reuses address-pr-feedback and current verification. One
+  Reuses address and current verification. One
   bounded pass standalone; recurring watch only when explicitly requested through
   Copilot /every or ship. Never approve, merge, ready a draft or change permissions.
 ---
@@ -12,11 +12,11 @@ description: >
 # Watch a PR
 
 Own **observation, CI diagnosis and routing**, not a second feedback-repair engine.
-Use [address-pr-feedback](../address-pr-feedback/SKILL.md) for feedback correction,
+Use [address](../address/SKILL.md) for feedback correction,
 push, evidence replies and native thread resolution. Load the actual
 owner or report that dependency; do not spawn another CLI or schedule child jobs.
 Use [resolve](../resolve/SKILL.md) as the target-integration/conflict owner;
-address-pr-feedback retains ordinary feedback correction and thread completion.
+address retains ordinary feedback correction and thread completion.
 
 ## Target and authority
 
@@ -69,7 +69,7 @@ don't mutate a queued candidate. A continued target/head race remains due, not a
 nested loop. Unavailable/dirty state remains blocked rather than falsely current.
 
 1. **Feedback:** pass exact concern IDs/text/URLs, current findings,
-   authority, revisions and worktree to `address-pr-feedback`. It owns semantic
+   authority, revisions and worktree to `address`. It owns semantic
    feedback corrections, focused fixes, validation/push, evidence replies and
    eligible resolution. Reuse this PR; never open a replacement. All concerns in
    a thread must be addressed before closure, including newly arrived replies.
@@ -79,7 +79,7 @@ nested loop. Unavailable/dirty state remains blocked rather than falsely current
    product/regression failure from environment, flaky test, dependency outage,
    policy gate or unavailable evidence; red CI alone is not a diagnosis.
 3. **Code/config defect:** give the diagnosed failure, narrow correction and
-   required verification to `address-pr-feedback` as a scoped CI concern. Its
+   required verification to `address` as a scoped CI concern. Its
    correction path may run without a comment/thread: push verified fixes and
    return commit/check evidence; do not fabricate a reviewer thread to resolve.
    Repair tightly coupled workflow defects only within existing authorization;

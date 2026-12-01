@@ -22,15 +22,20 @@ instead of duplicating its procedures in this file.
 | Demonstrate a completed ask with experience evidence on its PR | `prove` |
 | Explicitly compare a skill/workflow with a baseline | `skill-eval` |
 | Review changes or assess review feedback | `review`, `triage` |
-| Fix authorized PR feedback or conflicts | `address-pr-feedback` |
+| Fix authorized PR feedback or conflicts | `address` |
 | Keep a PR branch current with its target and reconcile integration comments | `resolve` |
-| Publish reviewed findings at specific diff lines | `post-pr-comments` |
+| Publish reviewed findings at specific diff lines | `post` |
 | Assess PR readiness without publishing | `pr`, assessment mode |
 | Research a question or write an outcome-driven HTML paper | `research-brief`, `paper` |
 
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
+
+`address`, `resolve` and `post` accept explicit `--watch`: run now, then after
+1h, 2h, 4h, 12h and every 24h until stopped, within the original operation's
+authority. Their `status`/`stop` requests manage only their own session watch.
+Component calls never start child jobs; ship retains its separate lifecycle.
 
 ## Keep responsibilities clear
 

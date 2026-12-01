@@ -1,15 +1,16 @@
 ---
-name: post-pr-comments
+name: post
 description: >
   Publish reviewed findings as inline GitHub pull-request comments at the exact
-  relevant diff lines using the gh CLI. Use for "post PR comments", "post this
+  relevant diff lines using the gh CLI. Use for "/post", "post PR comments", "post this
   review", "post the comments inline", or "send these findings to the PR".
   Verify the current revision, preserve finding IDs, deduplicate delivery and
   verify published threads. Posting is explicit; never approve, request changes,
-  resolve threads, edit source or merge without separate authorization.
+  resolve threads, edit source or merge without separate authorization. Optional
+  --watch rechecks selected reviewed findings after 1h, 2h, 4h, 12h, then daily.
 ---
 
-# Post PR comments
+# Post
 
 Put each actionable finding where the author can act on it: the specific file
 and smallest relevant line range in the PR diff. A summary containing file links
@@ -19,6 +20,25 @@ This skill publishes an existing review; it doesn't manufacture findings or
 perform another full review. Reuse the current findings and their supporting
 evidence. If there are no reviewed findings, request them or use `review`
 when a review is authorized. A request to review alone doesn't authorize posting.
+
+## Optional watch
+
+```text
+/post owner/repo#123 --watch
+/post status owner/repo#123
+/post stop owner/repo#123
+```
+
+Without `--watch`, publish one batch and stop. With it, follow the
+[shared backoff contract](../address/references/watch-contract.md): run once now,
+then wait **1h, 2h, 4h, 12h, then 24h repeatedly**. Retain the selected reviewed
+findings and evidence references; revalidate affected findings/anchors when the
+revision changes, and publish only still-valid, undelivered findings. Reuse
+verified receipts; fully delivered or unchanged findings are a quiet no-op.
+This is not recurring review or permission to discover new findings, edit old
+comments or fix code. New findings require an explicitly updated selection.
+Preview/dry-run never starts a job. Caller-owned runs never create child jobs.
+`status` and `stop` operate only on this skill's matching owned run.
 
 ## 1. Resolve scope and authority
 
@@ -39,6 +59,7 @@ when a review is authorized. A request to review alone doesn't authorize posting
 
 Do not edit source, commit or push fixes, resolve threads, change draft state,
 enable auto-merge, schedule a sweep, or merge as a side effect of posting.
+Only explicit `--watch` enables the scoped recurrence above.
 
 ## 2. Refresh the review context
 
