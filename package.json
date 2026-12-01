@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test",
     "validate": "node scripts/validate-marketplace.mjs",
+    "vault-run": "node tools/vault-run/cli.mjs",
     "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs"
   },
   "engines": { "node": ">=22" },

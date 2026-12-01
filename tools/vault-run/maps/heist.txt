@@ -1,0 +1,7 @@
+; Grab the key, open the door to the exit and pick up the coin on the way.
+!limit 40
+#########
+#@..#$..#
+#.#.#.#.#
+#K#...#D#
+#######E#
