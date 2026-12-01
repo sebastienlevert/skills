@@ -725,7 +725,8 @@ function main() {
       console.log(JSON.stringify({ enabled: effective.enabled, priority: effective.priority,
         maxConcurrency: effective.maxConcurrency, worker,
         routes: effective.priority === 'time'
-          ? 'time: small or coupled -> direct; large single-trace -> delegate; large separable modules/files -> fanout'
+          ? 'time: small, coupled or dependency-chained -> direct; large single-trace -> delegate; ' +
+            'large separable modules/files -> fanout'
           : 'cost: delegate by default; split only for substantial independent units' })); return;
     }
     if (command === 'fanout' && file && values.catalog) {

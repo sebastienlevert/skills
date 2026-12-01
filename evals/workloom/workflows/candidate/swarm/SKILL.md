@@ -50,7 +50,7 @@ only route that cuts elapsed time below a single session's.
 | Route | Use when | Shape |
 |---|---|---|
 | **delegate** (default) | The work needs source exploration or more than a few edits, and the worker model is cheaper than the session model. Includes small fixes and coupled migrations. | One synchronous worker owns the whole change in the task checkout. Coupled work keeps one owner. |
-| **fanout** (fast lane) | `priority: time` and a large change splits into 2-8 substantial units with disjoint files (for example separate modules) behind a contract you can state up front. | Parallel owners in the same checkout, all launched in one response; the final gate and checks first, review only on a reported risk; per-unit repairs in parallel. See [Fast lane](#fast-lane). |
+| **fanout** (fast lane) | `priority: time` and a large change splits into 2-8 substantial units with disjoint files (for example separate modules) behind a contract you can state up front, and no single chain of behavior-dependent modules dominates the work. | Parallel owners in the same checkout, all launched in one response; the final gate and checks first, review only on a reported risk; per-unit repairs in parallel. See [Fast lane](#fast-lane). |
 | **split** | Independent units that need isolation or recovery: long-running work, conflicting tooling or checkouts that must not share a tree. | Ledger, isolated worktrees, every ready worker in one response, one batched settle. See [split](references/split.md). |
 | **direct** | A trivial change whose context you already hold, a worker model that is not cheaper (same or inherited), interactive work, swarm turned off, or a small or coupled change under `priority: time`. | The controller does it. |
 
@@ -146,7 +146,11 @@ data, browser contexts, ports and artifact directories when work runs in paralle
 
 Fan-out trades some coordination for wall-clock time: elapsed time becomes the
 plan, plus the slowest unit, plus one check. Every controller turn on the
-critical path costs time, so batch them.
+critical path costs time, so batch them. It pays off only when the work is
+truly separable: a unit that needs another unit's working behavior, not just
+its interface (for example a generator that must run the solver to prove its
+output), forms a chain that one unit has to build serially and then
+integrate. When such a chain is most of the work, stay direct.
 
 1. Plan in few turns. In one response, run the config preflight, read the
    request and list the acceptance tests (names only). Cut units along module
