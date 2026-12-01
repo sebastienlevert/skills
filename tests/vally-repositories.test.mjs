@@ -103,13 +103,16 @@ test('no-split controls allow one settled delegated owner in the candidate arm, 
     const skills = inputs.arms[arm].skills;
     const activation = (skill) => ({ type: 'skill_activation', data: { name: skill.name,
       path: `fixture/${skill.name}/SKILL.md`, content: skill.activationContent } });
-    const events = [activation(skills.implement), ...(skills.swarm ? [activation(skills.swarm)] : [])];
+    const events = [activation(skills.implement), ...(skills.swarm ? [activation(skills.swarm)] : []),
+      ...(skills.advisor ? [activation(skills.advisor)] : [])];
     const workerRequests = {};
     for (let index = 0; index < workers; index++) {
       const id = `worker-${index}`, call = `call-${index}`;
-      const role = contracts[index]?.split(' ')[1] ?? 'implementation';
+      const advisor = contracts[index]?.startsWith('Advisor consult');
+      const role = advisor ? 'advisor' : contracts[index]?.split(' ')[1] ?? 'implementation';
       workerRequests[id] = { role, model: 'gpt-6-luna', reasoning_effort: 'high' };
-      const prompt = contracts[index] && `Scoped native worker: ${contracts[index].split(' ')[0]} (${role}).\nWork.`;
+      const prompt = advisor ? contracts[index]
+        : contracts[index] && `Scoped native worker: ${contracts[index].split(' ')[0]} (${role}).\nWork.`;
       events.push(
         { type: 'tool_call', data: { toolName: 'task', toolCallId: call, arguments: prompt ? { prompt } : {} } },
         { type: 'tool_result', data: { toolCallId: call, success: true } },
@@ -136,6 +139,19 @@ test('no-split controls allow one settled delegated owner in the candidate arm, 
   }
   assert.ok(assessWorkflowIntegrity(build('direct', 1), item, inputs, 'direct').problems.includes('invalid-control-routing'));
   assert.equal(assessWorkflowIntegrity(build('direct', 0), item, inputs, 'direct').passed, true);
+  const consult = (id, checkpoint) => `Advisor consult: ${id} (${checkpoint}).\nAdvise only.`;
+  const advised = assessWorkflowIntegrity(build('advisor', 3, [consult('a', 'plan'), consult('b', 'review'),
+    consult('c', 'stuck')]), item, inputs, 'advisor');
+  assert.equal(advised.passed, true, advised.problems.join(', '));
+  assert.equal(advised.advisorConsults, 3);
+  const editing = build('advisor', 1, [consult('a', 'plan')]);
+  editing.events.push({ type: 'tool_call', agentId: 'worker-0', data: { toolName: 'apply_patch', toolCallId: 'edit' } });
+  for (const [arm, value] of [['advisor', build('advisor', 4, ['plan', 'review', 'stuck', 'decision']
+    .map((name) => consult(name, name)))], ['advisor', build('advisor', 2, [consult('a', 'plan'), 'a implementation'])],
+  ['advisor', editing], ['luna', build('luna', 1)]]) {
+    assert.ok(assessWorkflowIntegrity(value, item, inputs, arm).problems.includes('invalid-control-routing'), arm);
+  }
+  assert.equal(assessWorkflowIntegrity(build('luna', 0), item, inputs, 'luna').passed, true);
 });
 
 test('full-repository receipts bind the real input tree and instrumentation changes stay out of scope', async (t) => {

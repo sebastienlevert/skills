@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { configureNativeMode, guardSession, lifecycleEvent, nativeRoleSelections,
-  normalizeModelCatalog, scopedTaskRequest } from '../evals/workloom/sdk-executor.mjs';
+import { advisorTaskRequest, configureNativeMode, guardSession, lifecycleEvent, nativeAdvisorSelection,
+  nativeRoleSelections, normalizeModelCatalog, scopedTaskRequest } from '../evals/workloom/sdk-executor.mjs';
 
 const models = normalizeModelCatalog([
   { id: 'gpt-6.2-sol', supportedReasoningEfforts: ['high'] },
@@ -53,6 +53,24 @@ test('stale or offline model catalogs cannot admit a model request', () => {
   const newer = normalizeModelCatalog([...models.map((model) => ({ id: model.id,
     supportedReasoningEfforts: model.efforts })), { id: 'gpt-6.1-luna', supportedReasoningEfforts: ['high'] }]);
   assert.throws(() => nativeRoleSelections(prepared, newer, {}), /changes the verified role selection/);
+});
+
+test('advisor arms admit only the read-only consult contract at the verified model and effort', () => {
+  const prepared = JSON.stringify({ version: 1, source: 'native-sdk', models });
+  const profile = { enabled: true, model: 'sol', effort: 'high', maxConsults: 3 };
+  const { request } = nativeAdvisorSelection(prepared, models, profile);
+  assert.deepEqual(request, { model: 'gpt-6.2-sol', reasoning_effort: 'high' });
+  const consult = { prompt: 'Advisor consult: plan-1 (plan).\nAdvise only.', model: 'gpt-6.2-sol',
+    reasoning_effort: 'high' };
+  assert.deepEqual(advisorTaskRequest(consult, request), { role: 'advisor', ...request });
+  assert.deepEqual(advisorTaskRequest(JSON.stringify(consult), request).role, 'advisor');
+  assert.throws(() => advisorTaskRequest({ ...consult, model: 'gpt-6-luna' }, request), /differs from the verified advisor/);
+  for (const prompt of ['Scoped native worker: plan-1 (implementation).', 'Advisor consult: plan-1 (deploy).']) {
+    assert.throws(() => advisorTaskRequest({ ...consult, prompt }, request), /advisor consult contract/);
+  }
+  const newer = normalizeModelCatalog([...models.map((model) => ({ id: model.id,
+    supportedReasoningEfforts: model.efforts })), { id: 'gpt-6.3-sol', supportedReasoningEfforts: ['high'] }]);
+  assert.throws(() => nativeAdvisorSelection(prepared, newer, profile), /changes the verified advisor selection/);
   assert.equal(scopedTaskRequest(args, selections).model, 'gpt-6-luna');
   assert.throws(() => scopedTaskRequest({ ...args, model: 'gpt-6.1-luna' }, selections), /differs/);
   assert.throws(() => scopedTaskRequest({ ...args, reasoning_effort: 'low' }, selections), /differs/);

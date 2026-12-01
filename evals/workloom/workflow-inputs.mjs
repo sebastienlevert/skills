@@ -23,15 +23,30 @@ async function textTree(root, prefix = '') {
   return files;
 }
 
+// Arm -> frozen snapshot side, bound workflow skills and entry skill. The luna arm is a self-executing
+// control on the baseline skills; the advisor arm executes on a cheaper root model with read-only consults.
+export const ARMS = Object.freeze({
+  direct: { side: 'baseline', roles: ['implement', 'test-plan'], entry: 'implement' },
+  auto: { side: 'candidate', roles: ['implement', 'test-plan', 'swarm'], entry: 'implement' },
+  advisor: { side: 'advisor', roles: ['implement', 'test-plan', 'advisor'], entry: 'advisor' },
+  luna: { side: 'baseline', roles: ['implement', 'test-plan'], entry: 'implement' },
+});
+export const SELF_EXECUTING_ARMS = ['direct', 'luna'];
+export const ADVISOR_CONTRACT = /^Advisor consult: [a-z0-9][a-z0-9-]{0,63} \((?:plan|review|stuck|decision)\)\./;
+
 export async function loadWorkflowInputs(home) {
   const manifestText = (await readFile(join(home, 'workflows', 'manifest.json'), 'utf8')).replace(/\r\n/g, '\n');
   const manifest = JSON.parse(manifestText);
   if (manifest.version !== 2 || manifest.requestVersion !== 2 ||
       manifest.transformationVersion !== 2) throw new Error('Unsupported workflow input version');
+  const profileText = async (name) => (await readFile(join(home, 'profiles', name), 'utf8')).replace(/\r\n/g, '\n');
+  const profiles = { advisor: JSON.parse(await profileText('advisor.json')),
+    executor: JSON.parse(await profileText('executor.json')) };
+  if (!Number.isInteger(profiles.advisor.maxConsults) || profiles.advisor.maxConsults < 1 ||
+      typeof profiles.executor.model !== 'string') throw new Error('Invalid advisor/executor profile');
   const arms = {};
-  for (const [arm, side] of [['direct', 'baseline'], ['auto', 'candidate']]) {
+  for (const [arm, { side, roles, entry }] of Object.entries(ARMS)) {
     const snapshot = manifest[side];
-    const roles = arm === 'direct' ? ['implement', 'test-plan'] : ['implement', 'test-plan', 'swarm'];
     if (JSON.stringify(snapshot?.skills) !== JSON.stringify(roles) ||
         !/^[a-f0-9]{40}$/.test(snapshot.revision)) throw new Error('Invalid frozen workflow manifest');
     const files = await textTree(join(home, 'workflows', side));
@@ -59,21 +74,22 @@ export async function loadWorkflowInputs(home) {
         activationContent: skillActivationContent(content),
         activationContentSha256: sha256(skillActivationContent(content)), files: transformed };
     }
-    arms[arm] = { skills };
+    arms[arm] = { skills, entry };
   }
   const workflowSetSha256 = sha256(JSON.stringify({
     manifestSha256: sha256(manifestText),
+    profiles,
     arms: Object.fromEntries(Object.entries(arms).map(([arm, { skills }]) => [arm,
       Object.fromEntries(Object.entries(skills).map(([role, skill]) => [role,
         { name: skill.name, files: skill.files.map((file) => [file.path, sha256(file.content)]) }]))])),
   }));
   for (const [arm, value] of Object.entries(arms)) value.binding = {
-    version: 2, arm, workflowSetSha256, entrySkill: value.skills.implement.name,
+    version: 2, arm, workflowSetSha256, entrySkill: value.skills[value.entry].name,
     skills: Object.fromEntries(Object.entries(value.skills).map(([role, skill]) =>
       [role, { name: skill.name, contentSha256: skill.contentSha256,
         activationContentSha256: skill.activationContentSha256 }])),
   };
-  return { manifest, workflowSetSha256, arms };
+  return { manifest, workflowSetSha256, arms, profiles };
 }
 
 export const isTaskCall = (event) => event.type === 'tool_call' &&
@@ -83,11 +99,13 @@ export const isTaskCall = (event) => event.type === 'tool_call' &&
 export const workerLimit = (item) => Number.isInteger(item?.maxWorkers) ? item.maxWorkers
   : item?.routing === 'adaptive' ? 8 : 0;
 
-const scopedContract = (call) => {
+const taskPrompt = (call) => {
   let args = call.data?.arguments;
   if (typeof args === 'string') { try { args = JSON.parse(args); } catch { args = null; } }
-  return args?.prompt?.match?.(/^Scoped native worker: ([a-z0-9-]+) \(([a-z]+)\)\./) ?? null;
+  return typeof args?.prompt === 'string' ? args.prompt : '';
 };
+const scopedContract = (call) => taskPrompt(call).match(/^Scoped native worker: ([a-z0-9-]+) \(([a-z]+)\)\./);
+const EDIT_TOOLS = /^(?:functions\.)?(?:apply_patch|edit|create|write|write_file|str_replace|multi_edit)$/;
 
 // Each implementation owner may add one read-only verifier and one same-owner repair; unscoped tasks count as owners.
 export const exceedsWorkerLimit = (delegation, item) => {
@@ -95,6 +113,10 @@ export const exceedsWorkerLimit = (delegation, item) => {
   return delegation.implementationOwners > limit || delegation.taskInvocations > 3 * limit ||
     delegation.observedWorkers > 3 * limit;
 };
+
+// Advisor arms may only issue read-only advisor consults within the frozen budget.
+export const violatesAdvisorContract = (delegation, maxConsults) => delegation.taskInvocations > maxConsults ||
+  delegation.advisorConsults !== delegation.taskInvocations || delegation.subagentEdits > 0;
 
 export function delegationEvidence(trajectory) {
   const events = trajectory.events ?? [];
@@ -117,6 +139,9 @@ export function delegationEvidence(trajectory) {
   const failures = events.some((event) => event.type === 'system' &&
     (event.data?.eventType === 'subagent_failed' || event.data?.details?.cancelled));
   return { taskInvocations: calls.length, implementationOwners, successfulControllerTasks: successful.length,
+    advisorConsults: calls.filter((call) => ADVISOR_CONTRACT.test(taskPrompt(call))).length,
+    subagentEdits: events.filter((event) => event.type === 'tool_call' && typeof event.agentId === 'string' &&
+      EDIT_TOOLS.test(event.data?.toolName ?? '')).length,
     observedWorkers: workers.size, nestedDelegation: calls.some((event) => event.agentId != null),
     simulatedDelegation: calls.some((event) => event.data.simulated === true),
     startedWorkers: started.size, completedWorkers: completed.size,
@@ -146,7 +171,7 @@ export function assessWorkflowIntegrity(trajectory, item, inputs, arm) {
         normalized(event.data.path) !== expectedPath) problems.push('unexpected-or-mismatched-activation');
   }
   if (!activations.some((event) => event.agentId == null &&
-      event.data?.name === selected?.skills.implement.name)) problems.push('missing-controller-entry-activation');
+      event.data?.name === selected?.binding?.entrySkill)) problems.push('missing-controller-entry-activation');
   const delegation = delegationEvidence(trajectory ?? {});
   const required = arm === 'auto' && item.routing === 'adaptive' && item.units > 1 &&
     item.delegation !== 'optional';
@@ -171,8 +196,9 @@ export function assessWorkflowIntegrity(trajectory, item, inputs, arm) {
     if (request?.model && event.data?.model !== request.model) problems.push('worker-inference-model-mismatch');
   }
   if (delegation.nestedDelegation || delegation.simulatedDelegation ||
-      (arm === 'direct' ? delegation.taskInvocations || delegation.observedWorkers
-        : exceedsWorkerLimit(delegation, item))) {
+      (SELF_EXECUTING_ARMS.includes(arm) ? delegation.taskInvocations || delegation.observedWorkers
+        : arm === 'advisor' ? violatesAdvisorContract(delegation, inputs?.profiles?.advisor?.maxConsults ?? 0)
+          : exceedsWorkerLimit(delegation, item))) {
     problems.push('invalid-control-routing');
   }
   if (delegation.taskInvocations &&
@@ -180,8 +206,11 @@ export function assessWorkflowIntegrity(trajectory, item, inputs, arm) {
         delegation.startedWorkers !== delegation.successfulControllerTasks)) {
     problems.push('unsettled-or-unobserved-delegation');
   }
+  const delegationSkill = arm === 'advisor' ? selected?.skills.advisor?.name : selected?.skills.swarm?.name;
   if (delegation.taskInvocations && !activations.some((event) => event.agentId == null &&
-      event.data?.name === selected?.skills.swarm?.name)) problems.push('missing-bound-swarm-activation');
+      event.data?.name === delegationSkill)) {
+    problems.push(arm === 'advisor' ? 'missing-bound-advisor-activation' : 'missing-bound-swarm-activation');
+  }
 
   function eventsForWorkers(trajectory) {
     return (trajectory?.events ?? []).filter((event) => event.type === 'system' &&

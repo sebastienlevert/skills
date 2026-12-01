@@ -127,7 +127,7 @@ test('check repetition uses tested input fingerprints, not merely matching comma
 });
 
 function record(variant, trialIndex, duration = 100, credits = 2) {
-  const data = trajectory([activation(variant), usage(1000, 100, credits * 1e9)],
+  const data = trajectory([activation(variant, workflowInputs.arms[variant].entry), usage(1000, 100, credits * 1e9)],
     duration, `${variant}-${trialIndex}`);
   data.stimulus.name = 'small-case';
   data.stimulus.tags.request_version = '2';
@@ -144,6 +144,24 @@ const bank = { policy: 'quality-gated-pareto',
   cases: [{ id: 'small-case', version: 2, size: 'small', family: 'cli', routing: 'direct', units: 1 }] };
 const compare = (records, selectedBank = bank, minimumPairs = 3) =>
   compareRecords(records, selectedBank, minimumPairs, workflowInputs);
+
+test('cheaper-root treatments compare against direct with per-arm root-model consistency', () => {
+  const advisor = (trialIndex, model = 'cheap-model') => {
+    const value = record('advisor', trialIndex, 120, 1);
+    value.trajectory.events[1].data.model = model;
+    return value;
+  };
+  const pairs = Array.from({ length: 3 }, (_, n) => [record('direct', n), advisor(n)]).flat();
+  const report = compareRecords(pairs, bank, 3, workflowInputs, { treatment: 'advisor' });
+  assert.equal(report.treatment, 'advisor');
+  assert.equal(report.cases[0].efficiency, 'tradeoff-or-regression');
+  assert.equal(report.cases[0].medianCreditRatio, 0.5);
+  assert.equal(compareRecords([...pairs, record('auto', 0)], bank, 3, workflowInputs, { treatment: 'advisor' })
+    .observations.length, 6);
+  const drift = pairs.map((value) => value.variant === 'advisor' && value.trialIndex === 2 ? advisor(2, 'other') : value);
+  assert.throws(() => compareRecords(drift, bank, 3, workflowInputs, { treatment: 'advisor' }), /Root-model drift/);
+  assert.throws(() => compareRecords(pairs, bank, 3, workflowInputs, { treatment: 'swarm' }), /Unknown treatment arm/);
+});
 
 test('root-model identity uses controller-scoped usage, not worker-labelled metadata', () => {
   const direct = record('direct', 0);
@@ -266,7 +284,11 @@ test('source snapshot drift fails closed before generation', async () => {
   const root = await fixtureDirectory('snapshot-');
   try {
     await cp(join(home, 'workflows'), join(root, 'workflows'), { recursive: true });
+    await cp(join(home, 'profiles'), join(root, 'profiles'), { recursive: true });
     await writeFile(join(root, 'workflows', 'candidate', 'implement', 'SKILL.md'), 'changed snapshot');
+    await assert.rejects(() => loadWorkflowInputs(root), /source hash mismatch/);
+    await cp(join(home, 'workflows'), join(root, 'workflows'), { recursive: true });
+    await writeFile(join(root, 'workflows', 'advisor', 'advisor', 'SKILL.md'), 'changed advisor snapshot');
     await assert.rejects(() => loadWorkflowInputs(root), /source hash mismatch/);
   } finally {
     await rm(root, { recursive: true, force: true });

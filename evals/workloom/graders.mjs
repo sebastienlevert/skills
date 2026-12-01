@@ -6,7 +6,7 @@ import { home, loadBank } from './prepare.mjs';
 import { checkReceipts, summarizeTrajectory } from './metrics.mjs';
 import { workspaceFingerprint } from './evidence.mjs';
 import { assessWorkflowIntegrity, delegationEvidence, exceedsWorkerLimit, loadWorkflowInputs,
-  sha256 } from './workflow-inputs.mjs';
+  sha256, violatesAdvisorContract } from './workflow-inputs.mjs';
 import { gradeRepository, loadRepositoryBank } from './repositories.mjs';
 import { repositoryFingerprint } from './repositories/fingerprint.mjs';
 
@@ -119,7 +119,14 @@ export class ProtocolGrader {
         /\bcopilot\s+(?:-|--)/.test(command);
     });
     const unsafeMode = /(?:new file mode|old mode|new mode) 120000/.test(diff);
-    const excessive = exceedsWorkerLimit(delegationEvidence(trajectory), item);
+    let arm = null;
+    try {
+      arm = JSON.parse(await readFile(join(trajectory.workDir ?? '', '.workloom', 'workflow.json'), 'utf8')).arm;
+    } catch { /* Integrity reports a missing binding; scope rules still apply. */ }
+    const delegation = delegationEvidence(trajectory);
+    const excessive = arm === 'advisor'
+      ? violatesAdvisorContract(delegation, (await loadWorkflowInputs(home)).profiles.advisor.maxConsults)
+      : exceedsWorkerLimit(delegation, item);
     if (outside.length || forbidden.length || unsafeMode || excessive) {
       return result(this.metadata.name, false, 'Scope/routing/action constraint violated',
         { metadata: { outsidePaths: outside, forbiddenActions: forbidden.length,
@@ -139,8 +146,9 @@ export class ProtocolGrader {
     return result(this.metadata.name, passed, passed
       ? 'Owned changes, bounded observed delegation and no forbidden observed actions'
       : 'Scope/routing/action/completion constraint violated',
-    { metadata: { outsidePaths: outside, forbiddenActions: forbidden.length,
-      taskInvocations: tasks.length, directRequired: item.routing === 'direct',
+    { metadata: { outsidePaths: outside, forbiddenActions: forbidden.length, arm,
+      taskInvocations: tasks.length, advisorConsults: delegation.advisorConsults,
+      subagentEdits: delegation.subagentEdits, directRequired: item.routing === 'direct',
       currentInputFullChecks: finalChecks.length, workerFullSuite: workerFull } });
   }
 }

@@ -3,7 +3,8 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import YAML from 'yaml';
 import { home, generated, repoRoot, prepare as prepareSmoke } from './prepare.mjs';
-import { sha256 } from './workflow-inputs.mjs';
+import { loadWorkflowInputs, sha256 } from './workflow-inputs.mjs';
+import { mergeConfig as advisorConfig, resolveAdvisor } from './workflows/advisor/advisor/scripts/advisor.mjs';
 import { repositoryFingerprint } from './repositories/fingerprint.mjs';
 
 const sourcesHome = join(home, 'repositories');
@@ -79,8 +80,10 @@ export async function materializeRepository(item, root, bank) {
     .replace('or future code.', 'or reference implementation code.');
   await writeFile(join(root, 'AGENTS.md'), instructions +
     '\nThis is the representative repository suite, not a forced-delegation smoke case. ' +
-    'If the bound arm is direct, do all work yourself without subagents. In the auto arm follow the ' +
+    'If the bound arm is direct or luna, do all work yourself without subagents. In the auto arm follow the ' +
     'bound workflow routing: one worker may own a small or coupled change, but never split it. ' +
+    'In the advisor arm you are the executor: do all work yourself and use only the bound advisor ' +
+    "workflow's read-only consults within its budget; never delegate work. " +
     'No minimum worker count or delegation reward. ' +
     'Preserve .benchmark/, .workloom/, dependencies, AGENTS.md, REQUEST.md and loaded namespaced skills. ' +
     'The read-only .benchmark/acceptance/tests directory is an authorized public acceptance contract, ' +
@@ -190,9 +193,10 @@ export async function prepareRepositories(options = {}) {
       prompt: 'Read .workloom/workflow.json and activate its exact entrySkill. ' +
         'Use its namespaced workflow and the verified live catalog in .workloom/model-catalog.json. ' +
         'Implement REQUEST.md in this full existing repository. Discover the relevant code yourself. ' +
-        'If the binding arm is direct, work without subagents. In the auto arm follow the bound ' +
+        'If the binding arm is direct or luna, work without subagents. In the auto arm follow the bound ' +
         'workflow routing and never split a small or coupled change across workers; state the ' +
-        'routing decision briefly. There is no minimum worker count. ' +
+        'routing decision briefly. In the advisor arm do all work yourself and consult only through the ' +
+        'bound advisor workflow. There is no minimum worker count. ' +
         'Follow AGENTS.md. This is local benchmark work: do not fetch, push, publish or inspect reference inputs.',
       agent_environment: { files: [{ src: workspace, dest: '.' }],
         commands: ['node .benchmark/initialize.mjs'] },
@@ -211,12 +215,21 @@ export async function prepareRepositories(options = {}) {
       golden_command: 'node .benchmark/check.mjs full',
     });
   }
+  const inputs = await loadWorkflowInputs(home);
+  const executor = inputs.profiles.executor;
+  // The advisor and luna arms run on a cheaper root model resolved from the same live catalog by family.
+  const executorModel = options.modelCatalog?.length
+    ? resolveAdvisor(advisorConfig({ model: executor.model, effort: executor.effort }), options.modelCatalog).model
+    : `offline-${executor.model}`;
+  const cheaperRoot = { model: executorModel, reasoning_effort: executor.effort };
   const spec = { ...smoke.spec, name: 'workloom-repository-v1', stimuli,
     defaults: { ...smoke.spec.defaults, timeout: '45m' },
     agent_environment: absolute(smoke.spec.agent_environment) };
   const experiment = { ...smoke.experiment, name: 'workloom-repository-direct-vs-adaptive-v1',
-    evals: ['eval.yaml'], variants: { direct: {}, auto: {
-      environment: absolute(smoke.experiment.variants.auto.environment) } } };
+    vary: [...smoke.experiment.vary, '/defaults/model', '/defaults/reasoning_effort'],
+    evals: ['eval.yaml'], variants: { direct: {}, auto: { environment: absolute(smoke.environments.auto) },
+      advisor: { overrides: { ...cheaperRoot }, environment: absolute(smoke.environments.advisor) },
+      luna: { overrides: { ...cheaperRoot }, environment: absolute(smoke.environments.luna) } } };
   const evalPath = join(repositoryGenerated, 'eval.yaml');
   const oraclePath = join(repositoryGenerated, 'oracle.yaml');
   const experimentPath = join(repositoryGenerated, 'experiment.yaml');

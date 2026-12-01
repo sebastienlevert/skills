@@ -171,6 +171,30 @@ current-session controller default and scoped worker exception. Baseline content
 remains unchanged. No product worktree was read or edited for the refresh.
 The comparison is the prior direct workflow against the guarded adaptive
 workflow; profiles are bounded and never grant tool permissions.
+
+### Advisor and cheaper-root arms
+
+Two more arms invert the swarm direction. Both run on a cheaper **root** model
+resolved from the live catalog by `profiles/executor.json` (the latest `luna`
+family at `high`) through Vally's `/defaults/model` variant override:
+
+| Arm | Root | Workflow | Delegation |
+|---|---|---|---|
+| `direct` | session default (`gpt-6.2-sol`) | baseline `implement` + `test-plan` | none |
+| `auto` | session default | candidate + `swarm` | bounded scoped workers |
+| `advisor` | cheaper executor | advisor snapshot (`implement` + `test-plan` + `advisor`, entry `advisor`) | read-only advisor consults only |
+| `luna` | cheaper executor | baseline (control) | none |
+
+The advisor snapshot is frozen from the advisor PR at the `advisor` side of the
+manifest. `profiles/advisor.json` stages `.workloom/advisor.json` (default
+`sol`/`high`, at most 3 consults) and is part of the workflow-set digest. The
+executor admits only tasks whose prompt starts `Advisor consult: <id>
+(<checkpoint>).` at the exact advisor model/effort resolved from the prepared
+catalog. Protocol and integrity require at most the budgeted consults, the
+advisor contract on every task, no edit tools in advisor subagents and the
+advisor entry activation. The `luna` control may not delegate. Compare a
+treatment with `--treatment advisor` (or `luna`); root-model drift is checked
+within each arm because these roots intentionally differ from `direct`.
 Vally's supported `environment.env.COPILOT_HOME_SETTINGS_JSON: '{}'` explicitly
 creates an empty session config home even if the host isolation opt-out is set.
 The offline wrapper also clears `EVALUATE_USE_HOST_COPILOT_HOME`. No guessed SDK
@@ -279,6 +303,7 @@ telemetry even when Vally does not attach `launchedAgentIds`. No dollar estimate
 
 ```powershell
 npm.cmd run eval:report -- <experiment-results-directory> 3
+npm.cmd run eval:report -- <experiment-results-directory> 3 --treatment advisor
 ```
 
 Reports default to the real bank; append `--suite smoke` for historical synthetic

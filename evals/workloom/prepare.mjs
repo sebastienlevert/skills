@@ -151,7 +151,8 @@ export async function prepare({ modelCatalog } = {}) {
   const skillPaths = (arm) => Object.values(workflows.arms[arm].skills).map((skill) =>
     `workflow-skills/${arm}/${skill.name}`);
   const armFiles = (arm) => [
-    { src: `../profiles/${arm === 'direct' ? 'direct' : 'auto'}.json`, dest: '.workloom/swarm.json' },
+    { src: `../profiles/${arm === 'auto' ? 'auto' : 'direct'}.json`, dest: '.workloom/swarm.json' },
+    ...(arm === 'advisor' ? [{ src: '../profiles/advisor.json', dest: '.workloom/advisor.json' }] : []),
     { src: `workflow-bindings/${arm}.json`, dest: '.workloom/workflow.json' },
     { src: 'model-catalog.json', dest: '.workloom/model-catalog.json' },
   ];
@@ -253,5 +254,7 @@ export async function prepare({ modelCatalog } = {}) {
   }, null, 2));
   return { bank, spec, experiment, evalPath: join(generated, 'eval.yaml'),
     oraclePath: join(generated, 'oracle.yaml'),
-    experimentPath: join(generated, 'experiment.yaml') };
+    experimentPath: join(generated, 'experiment.yaml'),
+    environments: Object.fromEntries(Object.keys(workflows.arms).map((arm) =>
+      [arm, { skills: skillPaths(arm), files: armFiles(arm) }])) };
 }

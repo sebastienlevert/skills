@@ -16,5 +16,12 @@
     "skills": ["implement", "test-plan", "swarm"]
   },
   "sourceHashFormat": "SHA-256 of sorted /relative/path + NUL + canonical LF UTF-8 Git content, recursively. Candidate files verified from git show at the exact owner-supplied revision/tree; baseline content is unchanged.",
-  "note": "Request bank v2 and namespaced transformation v1 accompany the final candidate snapshot refresh. The 24 v1 trials selected identical ambient implement content without delegation and are invalid treatment evidence; preserve their artifacts, never relabel or pool them with v2. Product tests are owner-reported, not live benchmark evidence."
+  "note": "Request bank v2 and namespaced transformation v1 accompany the final candidate snapshot refresh. The 24 v1 trials selected identical ambient implement content without delegation and are invalid treatment evidence; preserve their artifacts, never relabel or pool them with v2. Product tests are owner-reported, not live benchmark evidence.",
+  "advisor": {
+    "repository": "sebastienlevert/skills",
+    "revision": "448407cfc1839fe654b1f481587e2c03522dd4c4",
+    "commitTree": "2544153cea8fe3d4891c7998418f4ae5d2a66a43",
+    "sourceTreeSha256": "2085f4324071ab6343d003a8bb71bbb45965997922bc70695fb5cf15e8cd2222",
+    "skills": ["implement", "test-plan", "advisor"]
+  }
 }

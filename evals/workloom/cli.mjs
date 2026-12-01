@@ -59,7 +59,11 @@ try {
         evalPath: definitions.evalPath, liveTrialBudgetAiCredits: 0 }));
     }
   } else if (action === 'report') {
-    if (!args[0] || args.length > 2) throw new Error('Usage: eval:report <results-dir|jsonl> [minimum-pairs]');
+    const treatmentIndex = args.indexOf('--treatment');
+    const treatment = treatmentIndex === -1 ? 'auto' : args.splice(treatmentIndex, 2)[1];
+    if (!args[0] || args.length > 2) {
+      throw new Error('Usage: eval:report <results-dir|jsonl> [minimum-pairs] [--treatment auto|advisor|luna]');
+    }
     const records = [];
     for (const file of await resultFiles(resolve(args[0]))) {
       for (const line of (await readFile(file, 'utf8')).split(/\r?\n/).filter(Boolean)) {
@@ -68,7 +72,7 @@ try {
     }
     const report = compareRecords(records, suite === 'repository' ? await loadRepositoryBank() : await loadBank(),
       Number(args[1] ?? 3),
-      await loadWorkflowInputs(home));
+      await loadWorkflowInputs(home), { treatment });
     console.log(JSON.stringify(report, null, 2));
     if (report.verdict !== 'pareto-improvement') process.exitCode = 1;
   } else {

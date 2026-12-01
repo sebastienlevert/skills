@@ -202,16 +202,21 @@ const median = (values) => {
   return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
 };
 
-export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) {
+// Treatment arms compared against the direct (current default) arm; auto* report fields describe the treatment.
+export const TREATMENTS = ['auto', 'advisor', 'luna'];
+
+export function compareRecords(records, bank, minimumPairs = 3, workflowInputs, { treatment = 'auto' } = {}) {
   if (!Number.isInteger(minimumPairs) || minimumPairs < 1) throw new Error('Invalid repetition minimum');
+  if (!TREATMENTS.includes(treatment)) throw new Error('Unknown treatment arm');
   const grouped = new Map();
   const observations = [];
   for (const record of records) {
     if (record.type !== 'trial-result') continue;
-    if (!record.runId || !['direct', 'auto'].includes(record.variant) ||
+    if (!record.runId || !['direct', ...TREATMENTS].includes(record.variant) ||
         !bank.cases.some((item) => item.id === record.stimulus)) {
       throw new Error('Unknown or unbound experiment result');
     }
+    if (record.variant !== 'direct' && record.variant !== treatment) continue;
     if (record.trajectory && record.trajectory.metadata?.executor !== 'copilot-sdk') {
       throw new Error('Oracle/mock trajectories cannot be benchmark performance evidence');
     }
@@ -265,30 +270,32 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) 
   let regression = false;
   for (const item of bank.cases) {
     const pairs = [...grouped].filter(([id]) => id.split('\0')[1] === item.id).map(([, pair]) => pair);
-    const matched = pairs.filter((pair) => pair.direct && pair.auto);
-    if (matched.some((pair) => pair.direct.quality && pair.auto.quality &&
-        pair.direct.model !== pair.auto.model)) {
+    const matched = pairs.filter((pair) => pair.direct && pair[treatment]);
+    const rootModels = (arm) => new Set(matched.filter((pair) => pair.direct.quality && pair[treatment].quality)
+      .map((pair) => pair[arm].model));
+    if (rootModels('direct').size > 1 || rootModels(treatment).size > 1 || (treatment === 'auto' &&
+        matched.some((pair) => pair.direct.quality && pair[treatment].quality && pair.direct.model !== pair[treatment].model))) {
       throw new Error('Root-model drift invalidates the paired comparison');
     }
     if (matched.some((pair) => pair.direct.sessionId &&
-        pair.direct.sessionId === pair.auto.sessionId)) {
+        pair.direct.sessionId === pair[treatment].sessionId)) {
       throw new Error('Both arms reused the same session context');
     }
-    if (matched.some((pair) => pair.direct.fixtureHash && pair.auto.fixtureHash &&
-        (pair.direct.fixtureHash !== pair.auto.fixtureHash || pair.direct.bankHash !== pair.auto.bankHash))) {
+    if (matched.some((pair) => pair.direct.fixtureHash && pair[treatment].fixtureHash &&
+        (pair.direct.fixtureHash !== pair[treatment].fixtureHash || pair.direct.bankHash !== pair[treatment].bankHash))) {
       throw new Error('Fixture/bank drift invalidates the paired comparison');
     }
     const qualityRegression = matched.some((pair) => pair.direct.integrityQualified &&
-      pair.auto.integrityQualified && pair.direct.quality && !pair.auto.quality);
+      pair[treatment].integrityQualified && pair.direct.quality && !pair[treatment].quality);
     regression ||= qualityRegression;
-    const eligible = matched.filter((pair) => pair.direct.quality && pair.auto.quality &&
-      pair.direct.integrityQualified && pair.auto.integrityQualified &&
-      pair.direct.metrics?.telemetryComplete && pair.auto.metrics?.telemetryComplete &&
-      pair.direct.metrics.trialWallTimeMs !== null && pair.auto.metrics.trialWallTimeMs !== null &&
+    const eligible = matched.filter((pair) => pair.direct.quality && pair[treatment].quality &&
+      pair.direct.integrityQualified && pair[treatment].integrityQualified &&
+      pair.direct.metrics?.telemetryComplete && pair[treatment].metrics?.telemetryComplete &&
+      pair.direct.metrics.trialWallTimeMs !== null && pair[treatment].metrics.trialWallTimeMs !== null &&
       typeof pair.direct.model === 'string' && pair.direct.model &&
       pair.direct.fixtureHash && pair.direct.bankHash &&
-      pair.direct.fixtureHash === pair.auto.fixtureHash && pair.direct.bankHash === pair.auto.bankHash &&
-      pair.direct.sessionId && pair.auto.sessionId);
+      pair.direct.fixtureHash === pair[treatment].fixtureHash && pair.direct.bankHash === pair[treatment].bankHash &&
+      pair.direct.sessionId && pair[treatment].sessionId);
     const complete = matched.length >= minimumPairs && pairs.length === matched.length &&
       eligible.length === matched.length;
     let efficiency = 'inconclusive';
@@ -297,8 +304,8 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) 
     if (complete) {
       const directTime = median(eligible.map((pair) => pair.direct.metrics.trialWallTimeMs));
       const directCost = median(eligible.map((pair) => pair.direct.metrics.aiCredits));
-      const autoTime = median(eligible.map((pair) => pair.auto.metrics.trialWallTimeMs));
-      const autoCost = median(eligible.map((pair) => pair.auto.metrics.aiCredits));
+      const autoTime = median(eligible.map((pair) => pair[treatment].metrics.trialWallTimeMs));
+      const autoCost = median(eligible.map((pair) => pair[treatment].metrics.aiCredits));
       timeRatio = directTime > 0 ? autoTime / directTime : null;
       creditRatio = directCost > 0 ? autoCost / directCost : null;
       efficiency = autoTime <= directTime && autoCost <= directCost &&
@@ -306,8 +313,8 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) 
         : autoTime === directTime && autoCost === directCost ? 'tie' : 'tradeoff-or-regression';
     }
     const samples = eligible.map((pair) => ({ directMs: pair.direct.metrics.trialWallTimeMs,
-      autoMs: pair.auto.metrics.trialWallTimeMs, directCredits: pair.direct.metrics.aiCredits,
-      autoCredits: pair.auto.metrics.aiCredits }));
+      autoMs: pair[treatment].metrics.trialWallTimeMs, directCredits: pair.direct.metrics.aiCredits,
+      autoCredits: pair[treatment].metrics.aiCredits }));
     const range = (field) => samples.length
       ? { min: Math.min(...samples.map((sample) => sample[field])),
         max: Math.max(...samples.map((sample) => sample[field])) } : null;
@@ -315,13 +322,13 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs) 
       observedPairs: matched.length, missingPairs: pairs.length - matched.length,
       qualityRegression, telemetryQualifiedPairs: eligible.length,
       integrityQualifiedPairs: matched.filter((pair) =>
-        pair.direct.integrityQualified && pair.auto.integrityQualified).length,
+        pair.direct.integrityQualified && pair[treatment].integrityQualified).length,
       minimumPairs, efficiency, medianTimeRatio: timeRatio, medianCreditRatio: creditRatio,
       observedRanges: { directMs: range('directMs'), autoMs: range('autoMs'),
         directCredits: range('directCredits'), autoCredits: range('autoCredits') } });
   }
   return {
-    version: 2, policy: bank.policy, observations, cases,
+    version: 2, policy: bank.policy, treatment, observations, cases,
     verdict: regression ? 'quality-regression'
       : cases.some((item) => item.efficiency === 'inconclusive') ? 'inconclusive'
         : cases.every((item) => ['pareto-improvement', 'tie'].includes(item.efficiency)) &&

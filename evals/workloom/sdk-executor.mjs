@@ -6,7 +6,8 @@ import { CopilotSdkExecutor } from '@microsoft/vally/executor';
 import { CopilotAdapter } from '@microsoft/vally/trajectory';
 import { computeMetrics } from '@microsoft/vally';
 import { mergeConfig, resolveModels } from './workflows/candidate/swarm/scripts/config.mjs';
-import { sha256 } from './workflow-inputs.mjs';
+import { mergeConfig as advisorConfig, resolveAdvisor } from './workflows/advisor/advisor/scripts/advisor.mjs';
+import { ADVISOR_CONTRACT, sha256 } from './workflow-inputs.mjs';
 
 const roles = new Set(['coordinator', 'implementation', 'research', 'review', 'proof']);
 const taskTool = (name) => /^(?:functions\.)?task$/.test(name ?? '');
@@ -21,12 +22,7 @@ export function normalizeModelCatalog(models) {
     .sort((a, b) => a.id.localeCompare(b.id));
 }
 export function nativeRoleSelections(text, liveModels, profile) {
-  const catalog = JSON.parse(text);
-  const live = new Set(liveModels.map((model) => JSON.stringify(model)));
-  if (catalog.version !== 1 || catalog.source !== 'native-sdk' || !Array.isArray(catalog.models) ||
-      !catalog.models.length || !catalog.models.every((model) => live.has(JSON.stringify(model)))) {
-    throw new Error('A current native SDK model catalog is required before model execution');
-  }
+  const catalog = preparedCatalog(text, liveModels);
   const config = mergeConfig({ ...profile, enabled: profile.enabled === false ? 'off' : profile.enabled });
   // Host additions are tolerated only when every prepared model is still live and role resolution is unchanged.
   const selections = resolveModels(config, catalog.models);
@@ -34,6 +30,32 @@ export function nativeRoleSelections(text, liveModels, profile) {
     throw new Error('The live model catalog changes the verified role selection');
   }
   return { config, selections };
+}
+function preparedCatalog(text, liveModels) {
+  const catalog = JSON.parse(text);
+  const live = new Set(liveModels.map((model) => JSON.stringify(model)));
+  if (catalog.version !== 1 || catalog.source !== 'native-sdk' || !Array.isArray(catalog.models) ||
+      !catalog.models.length || !catalog.models.every((model) => live.has(JSON.stringify(model)))) {
+    throw new Error('A current native SDK model catalog is required before model execution');
+  }
+  return catalog;
+}
+export function nativeAdvisorSelection(text, liveModels, profile) {
+  const catalog = preparedCatalog(text, liveModels);
+  const config = advisorConfig(profile);
+  const request = resolveAdvisor(config, catalog.models);
+  if (JSON.stringify(request) !== JSON.stringify(resolveAdvisor(config, liveModels))) {
+    throw new Error('The live model catalog changes the verified advisor selection');
+  }
+  return { config, request };
+}
+export function advisorTaskRequest(args, request) {
+  if (typeof args === 'string') args = JSON.parse(args);
+  if (!ADVISOR_CONTRACT.test(args?.prompt ?? '')) throw new Error('Native task lacks the advisor consult contract');
+  if (args.model !== request.model || args.reasoning_effort !== request.reasoning_effort) {
+    throw new Error('Native task model/effort differs from the verified advisor request');
+  }
+  return { role: 'advisor', ...request };
 }
 export function scopedTaskRequest(args, selections) {
   if (typeof args === 'string') args = JSON.parse(args);
@@ -71,7 +93,8 @@ export async function configureNativeMode(session) {
   return actual;
 }
 
-export function guardSession(session, selections, capture) {
+export function guardSession(session, admission, capture) {
+  const admit = typeof admission === 'function' ? admission : (args) => scopedTaskRequest(args, admission);
   const originalSend = session.sendAndWait.bind(session);
   const nativeAbort = session.abort.bind(session);
   const nativeDisconnect = session.disconnect.bind(session);
@@ -93,7 +116,7 @@ export function guardSession(session, selections, capture) {
     capture.raw.push(event);
     if (event.type === 'tool.execution_start' && !event.agentId && taskTool(event.data?.toolName)) {
       try { tasks.set(event.data.toolCallId, capture.effectiveRequests?.get(event.data.toolCallId) ??
-        scopedTaskRequest(event.data.arguments, selections)); }
+        admit(event.data.arguments)); }
       catch { fail('Controller dispatched an unbound native task request'); }
     }
     if (event.type === 'tool.execution_complete' && !event.agentId &&
@@ -165,10 +188,22 @@ export class WorkloomCopilotExecutor {
       }
       return async (...args) => {
         const config = key === 'createSession' ? args[0] : args[1];
-        const text = await readFile(join(config.workingDirectory, '.workloom', 'model-catalog.json'), 'utf8');
+        const workloom = (name) => readFile(join(config.workingDirectory, '.workloom', name), 'utf8');
+        const text = await workloom('model-catalog.json');
         const liveModels = normalizeModelCatalog(await target.listModels());
-        const profile = JSON.parse(await readFile(join(config.workingDirectory, '.workloom', 'swarm.json'), 'utf8'));
-        const { config: effective, selections } = nativeRoleSelections(text, liveModels, profile);
+        const binding = JSON.parse(await workloom('workflow.json'));
+        let admit;
+        if (binding.arm === 'advisor') {
+          const { request } = nativeAdvisorSelection(text, liveModels, JSON.parse(await workloom('advisor.json')));
+          admit = (taskArgs) => advisorTaskRequest(taskArgs, request);
+        } else {
+          const { config: effective, selections } = nativeRoleSelections(text, liveModels,
+            JSON.parse(await workloom('swarm.json')));
+          admit = (taskArgs) => {
+            if (effective.enabled === 'off') throw new Error('Direct control cannot dispatch workers');
+            return scopedTaskRequest(taskArgs, selections);
+          };
+        }
         const previousHook = config.hooks?.onPreToolUse;
         const effectiveRequests = new Map();
         const guarded = { ...config, hooks: { ...config.hooks,
@@ -176,23 +211,22 @@ export class WorkloomCopilotExecutor {
             const prior = await previousHook?.(input, invocation);
             if (!taskTool(input.toolName) || prior?.permissionDecision === 'deny') return prior;
             try {
-              if (effective.enabled === 'off') throw new Error('Direct control cannot dispatch workers');
-              const request = scopedTaskRequest(prior?.modifiedArgs ?? input.toolArgs, selections);
+              const request = admit(prior?.modifiedArgs ?? input.toolArgs);
               if (input.toolCallId) effectiveRequests.set(input.toolCallId, request);
               return prior;
             } catch {
               return { permissionDecision: 'deny',
-                permissionDecisionReason: 'Use only the prepared role request resolved from .workloom/model-catalog.json; direct controls stay direct.' };
+                permissionDecisionReason: 'Use only the prepared role or advisor request resolved from .workloom/model-catalog.json; direct controls stay direct.' };
             }
           } } };
         const session = key === 'createSession' ? await target.createSession(guarded) :
           await target.resumeSession(args[0], guarded);
         const capture = { raw: [], lifecycle: [], workDir: config.workingDirectory,
           startedAt: new Date(), sessionId: session.sessionId, catalogSha256: sha256(text),
-          effectiveRequests };
+          effectiveRequests, arm: binding.arm };
         this.captures.set(session.sessionId, capture);
         try {
-          guardSession(session, selections, capture);
+          guardSession(session, admit, capture);
           capture.nativeAgentMode = await configureNativeMode(session);
           return session;
         } catch (error) {
@@ -234,6 +268,7 @@ export class WorkloomCopilotExecutor {
       trajectory.metadata.nativeAgentMode = capture.nativeAgentMode;
       trajectory.metadata.modelCatalogSha256 = capture.catalogSha256;
       trajectory.metadata.workerRequests = capture.workerRequests;
+      trajectory.metadata.workflowArm = capture.arm;
       this.captures.delete(trajectory.metadata.sessionID);
       return trajectory;
     } catch (error) {
