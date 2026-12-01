@@ -192,11 +192,9 @@ skill directory/frontmatter names, rewriting bundled sibling Markdown links.
 prompt requires that skill's activation, never bare ambient `implement`.
 All transformed file hashes, arm bindings and transformation version participate
 in the workflow-set digest; generated provenance records source and transformed
-identities separately. The candidate is refreshed from exact Git objects at
-`047d24450b5feead07f9b8f75a84d970f2818f2b` (commit tree
-`3ff76292c553fc00e9cce4ce889898079cf53e6a`), including the route/ready-wave commands,
-current-session controller default and scoped worker exception. Baseline content
-remains unchanged. No product worktree was read or edited for the refresh.
+identities separately. Exact current source revisions and trees are in the
+manifest, rather than a mutable installed skill. Baseline skill bytes remain
+unchanged; shared boundary guidance is an explicit, hashed fixture input.
 The comparison is the prior direct workflow against the guarded adaptive
 workflow; profiles are bounded and never grant tool permissions.
 
@@ -438,7 +436,8 @@ under the ignored `.generated` tree.
 
 Passing the acceptance tests says the task was completed, not that the result
 is as good as Sol alone would have produced. `quality` scores finished trials
-into `<campaign-dir>/quality.json`. It is cached by each workspace's
+into `<campaign-dir>/quality.json`. Policy 3 reports executable contract results
+separately from advisory model review. It is cached by each workspace's
 fingerprint and trusted test inputs. Judge evidence also binds the policy version,
 model and effort. A changed policy requires preserving the old cache under another
 name and rescoring; a report rechecks workspace fingerprints before using scores:
@@ -464,25 +463,42 @@ npm.cmd run eval:campaign -- report <campaign-dir>                       # adds 
   It takes about 30 seconds per trial. Two additional quality challenges run
   for the applicable tasks, from outside the agent workspace:
   - `sheet-calc`: all 676 ordered pairs in a 26-value single-line CSV domain,
-    at three anchors (including the last sheet row/column), plus all nine
-    two-error syntax combinations and five nonblank overflow types. It checks
+    at three anchors (including the last sheet row/column), plus isolated
+    malformed records and five nonblank overflow types. It checks
     typed round-trips, quoting, blank-versus-empty preservation and exact errors.
+    It also checks all 864 type/error/comparison combinations, competing
+    validation errors, scalar/reference composition and a declared resource
+    workload: sparse A1:ZZZ9999 aggregation plus a 9999-cell dependency chain in a
+    child with 128 MiB V8 old-space and a 10-second wall deadline.
   - `task-graph`: all 64 forward DAGs on four ordered nodes, all 16 duration
     vectors with durations 1 or 2, and worker counts 1-3 (3,072 schedules);
     plus every failing-root/skipped-node pair on those DAGs (1,024 schedules).
     It checks dependency ordering, worker exclusivity, completion, permutation
-    stability, cancellation closure and skip/fail precedence.
+    stability, cancellation closure and skip/fail precedence, plus the required
+    public tokenizer, literal interpolation through parse/format, and Gantt width.
   These are exhaustive only within those finite domains, not exhaustive tests
-  of either product. References pass; six deliberate behavior mutations fail.
+  of either product. References pass; twelve deliberate behavior mutations fail.
   They are frozen before new campaigns, so they cannot be tuned to favor an arm.
   After the MAI/Luna screen, confirmed findings strengthened canonical CSV
   quoting and all 24 four-task Taskfile round-trip orders. The CSV reference was
   corrected at `87b3968` to match the already-written quoting rule. These later
   additions are not retroactively called part of the frozen MAI/Luna scoring;
   that run retains its original harness revision and separate reproductions.
+  Reference `b9b14d3` subsequently fixes sparse range evaluation for the declared
+  capped full-range workload while preserving the original public array behavior.
+  Policy 3 removes the ambiguous paired-row CSV recovery oracle: only isolated
+  malformed records with unambiguous EOF are added to the hard boundary checks.
+  The existing public CSV cases remain normative; no wider dialect is inferred.
+- **Visible working contracts.** For sheet-calc and task-graph, the same boundary
+  file is staged as an additional immutable public acceptance test and used by
+  trusted grading from a separate copy. Both models receive the same concise
+  quality protocol in REQUEST.md. Tokenizer result shape and resource limits are
+  explicit rather than hidden assumptions. Probe bytes, names and guidance are
+  bound into the bank digest. This teaches the acceptance bar; it does not claim
+  hidden-test generalization or isolate the effect of guidance from historical runs.
 - **Blind pairwise judge (`--judge on`, opt-in and paid).** Each treatment trial is
   compared with its matched direct trial, same case and replicate:
-  - The request and both product diffs go to a tool-less session that returns
+  - The request, verified automated receipts and both product diffs go to a tool-less session that returns
     structured output only, in a seeded A/B order. Arm names never appear.
   - The judge scores correctness beyond the tests, requirement fidelity, design,
     tests and hygiene from 1 to 5, names a preferred change, and states a confidence
@@ -494,33 +510,36 @@ npm.cmd run eval:campaign -- report <campaign-dir>                       # adds 
     (default 300), metered from session AI-unit checkpoints. This is postpaid:
     the last admitted call can exceed the limit. Reserve that uncertainty in
     the overall campaign allowance. Missing metering stops further requests.
+  - Judging follows the rotated trial order rather than consuming the whole
+    budget on one arm first. Missing or low-confidence review remains inconclusive.
 
 `report` then shows, per arm and case:
 - median minutes, credits and input/output tokens next to direct;
+- instrumented check duration, full-suite runs and duplicate passing checks
+  when receipts exist (missing telemetry stays unknown, not zero; first
+  instrumented check is not necessarily the first focused check);
 - objective aggregates;
 - the mean judged delta per criterion;
-- a **quality-first verdict**.
+- observed passes/failures by boundary group;
+- a **functional verdict** and a separate **reviewer verdict**.
 
-Quality guidelines and verdicts are fixed before comparison (policy version 2):
-- Correctness and requirement fidelity must each score at least 4 ("meets the
-  requirement cleanly"); design, tests and hygiene must each score at least 3.
-  Equal but poor implementations are `below-standard`, not acceptable.
-- A correctness or requirement loss over 0.5 in any pair, or a mean loss over
-  0.5 in any criterion, is `worse`. Design/test gains cannot average away a
-  correctness loss. Any observed acceptance/protocol/integrity regression or
-  trusted-suite regression also makes it `worse`.
-- `equivalent` needs every planned pair, current passing gate and trusted-suite
-  evidence for both outputs, and valid non-low-confidence judgments for every
-  pair. `better` also needs an overall delta of at least +0.5.
-- Missing/stale evidence, skipped scoring, interrupted suites, malformed scores
-  or a budget-limited judge cannot establish equivalence: the result remains
-  `incomplete` or `objective-only`. Empty inputs cannot pass.
+Policy 3 rules are fixed before comparison:
+- A failed executable requirement is not compensated by model scores. Observed
+  acceptance/protocol/integrity or trusted-suite regressions remain `worse`.
+- `observed-functional-parity` requires every planned output on both arms to
+  pass current gates, the trusted suite and every declared boundary group.
+  It means parity on this finite acceptance bar, not universal code quality.
+- Model scores retain the 1-5 rubric, criterion deltas and floors as diagnostics,
+  but cannot manufacture a functional failure. Confident concerns yield
+  `review-required`; low-confidence or incomplete review is `inconclusive`.
+  Complete review with no material concerns permits only `sampled-quality-parity`,
+  never a statistical equivalence or superiority claim.
+- Missing/stale results, interrupted suites or absent boundary groups remain
+  `incomplete`. A judge budget limit does not erase executable evidence.
 
-An arm is `quality-equivalent` only when every case is equivalent or better. Read
-efficiency claims through that verdict: a cheaper or faster arm that is
-`not-equivalent` is a quality tradeoff, not a win. This is an observed,
-rubric-based gate on the sampled trials, not statistical proof of non-inferiority.
 Size and test counts are diagnostic signals, never quality scores by themselves.
+Do not pool policy 3 trials with older cohorts: requests, public boundary inputs
+and quality policy changed. Preserve old reports and disclose their limitations.
 
 ## Integrity and limits
 

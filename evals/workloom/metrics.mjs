@@ -266,6 +266,9 @@ export function compareRecords(records, bank, minimumPairs = 3, workflowInputs,
         agentWallTimeMs: metrics.wallTimeMs, nonAgentOverheadMs: metrics.nonAgentOverheadMs,
         aiCredits: metrics.aiCredits, inputTokens: metrics.inputTokens, outputTokens: metrics.outputTokens,
         inferenceCalls: metrics.inferenceCalls, toolCalls: metrics.toolCalls,
+        checkEvidenceAvailable: metrics.checkEvidenceAvailable ?? false,
+        timeToFirstCheckMs: metrics.timeToFirstCheckMs, checkDurationMs: metrics.checkDurationMs,
+        fullSuiteRuns: metrics.fullSuiteRuns, duplicatePassingChecks: metrics.duplicatePassingChecks,
         controllerCreditShare: metrics.controllerCreditShare, agents: metrics.agents } });
   }
   const cases = [];

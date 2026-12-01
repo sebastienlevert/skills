@@ -5,11 +5,12 @@ import { pathToFileURL } from 'node:url';
 
 const { schedule } = await import(pathToFileURL(resolve('tools/task-graph/schedule.mjs')));
 const { parseTaskfile } = await import(pathToFileURL(resolve('tools/task-graph/parse.mjs')));
-const { toTaskfile } = await import(pathToFileURL(resolve('tools/task-graph/export.mjs')));
+const parser = await import(pathToFileURL(resolve('tools/task-graph/parse.mjs')));
+const { toTaskfile, toGantt } = await import(pathToFileURL(resolve('tools/task-graph/export.mjs')));
 const names = ['a', 'b', 'c', 'd'];
 const edges = names.flatMap((name, i) => names.slice(0, i).map((dependency) => [name, dependency]));
 
-test('all 64 forward DAGs x 16 duration vectors x 3 worker counts preserve dependencies and worker exclusivity', () => {
+test('[quality:scheduling] all 64 DAGs x 16 duration vectors x three worker counts preserve scheduling invariants', () => {
   for (let graph = 0; graph < 64; graph++) for (let durations = 0; durations < 16; durations++) {
     const tasks = names.map((name, i) => ({ name,
       deps: edges.filter(([to], bit) => to === name && (graph & (1 << bit))).map(([, from]) => from),
@@ -35,7 +36,7 @@ test('all 64 forward DAGs x 16 duration vectors x 3 worker counts preserve depen
   }
 });
 
-test('all 64 forward DAGs x 4 failing roots x 4 skipped tasks cancel exactly the transitive descendants', () => {
+test('[quality:scheduling] all 64 DAGs x four failing roots x four skipped tasks cancel exactly the descendants', () => {
   for (let graph = 0; graph < 64; graph++) {
     const tasks = names.map((name) => ({ name,
       deps: edges.filter(([to], bit) => to === name && (graph & (1 << bit))).map(([, from]) => from),
@@ -57,11 +58,32 @@ test('all 64 forward DAGs x 4 failing roots x 4 skipped tasks cancel exactly the
   }
 });
 
-test('Taskfile round-trips preserve every one of the 24 orders of four tasks', () => {
+test('[quality:serialization] Taskfile round-trips preserve all 24 four-task orders', () => {
   const permutations = (items) => items.length ? items.flatMap((item) =>
     permutations(items.filter((other) => other !== item)).map((tail) => [item, ...tail])) : [[]];
   for (const order of permutations(names)) {
     const document = parseTaskfile(order.map((name) => `[task ${name}]\ncmd = echo ${name}\n`).join('\n'));
     assert.deepEqual(parseTaskfile(toTaskfile(document)), document, order.join(','));
+  }
+});
+
+test('[quality:api] the public interpolation tokenizer has the declared consumable result', () => {
+  assert.equal(typeof parser.tokenize, 'function');
+  assert.deepEqual(parser.tokenize('pre $$ ${x} end'), { tokens: ['pre $ ', { ref: 'x' }, ' end'] });
+  assert.deepEqual(parser.tokenize('$'), { error: "stray '$'" });
+});
+
+test('[quality:composition] parse/format preserves verbatim replacement syntax rather than rescanning it', () => {
+  for (const value of ['$&', '$$', '${undefined}', '$`', "$'"]) {
+    const document = parseTaskfile('[vars]\nx = unused\n[task a]\ncmd = ${x}\n', { vars: { x: value } });
+    assert.equal(document.tasks[0].cmd, value);
+    assert.deepEqual(parseTaskfile(toTaskfile(document)), document);
+  }
+});
+
+test('[quality:formatting] Gantt width follows actual jobs, not unused configured workers', () => {
+  for (const workers of [1, 10, 100]) {
+    const result = schedule([{ name: 'a', deps: [], duration: 1, priority: 0 }], { workers });
+    assert.equal(toGantt(result), 'a w1 |#|\n');
   }
 });

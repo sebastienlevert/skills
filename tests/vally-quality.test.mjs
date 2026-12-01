@@ -8,6 +8,7 @@ import { JUDGE_SCHEMA, QUALITY_VERSION, bindQualityToWorkspaces, gateReceipt, ju
   objectiveQuality, patchStats, qualitySummary, runJudge, validateJudgment, workspaceChange }
   from '../evals/workloom/campaign/quality.mjs';
 import { parseArguments } from '../evals/workloom/campaign/cli.mjs';
+import { qualityContract } from '../evals/workloom/quality/contracts.mjs';
 
 test('objective quality scores the change from the pinned start without benchmark instrumentation', async (t) => {
   await mkdir(join(generated, 'test-fixtures'), { recursive: true });
@@ -68,12 +69,13 @@ test('trusted suite executes nested test files and quality probes, retaining fai
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', script, zip,
     source + "test('trusted pass',()=>{});\n",
     source + "test('trusted fail',()=>{throw new Error('behavior gap')});\n"]);
-  await writeFile(probe, source + "test('probe pass',()=>{});\n");
+  await writeFile(probe, source + "test('[quality:semantics] probe pass',()=>{});\n");
   const result = await trustedSuite(root, zip, { probe });
   assert.equal(result.exitCode, 1);
   assert.equal(result.passed, 2);
   assert.equal(result.failed, 1);
   assert.ok(result.failing.includes('trusted fail'));
+  assert.deepEqual(result.checks, [{ group: 'semantics', name: 'probe pass', passed: true }]);
 });
 
 test('quality summary is quality-first: regressions or judged losses beyond the margin are not equivalent', () => {
@@ -100,9 +102,9 @@ test('quality summary is quality-first: regressions or judged losses beyond the 
     quality.judgments[`fast/${entry.case}#0`].identity = judgmentIdentity(entry, direct, quality.trials);
   }
   const summary = qualitySummary(manifest, progress, quality, 'fast');
-  assert.equal(summary.cases.c1.verdict, 'equivalent');
+  assert.equal(summary.cases.c1.verdict, 'sampled-quality-parity');
   assert.equal(summary.cases.c2.verdict, 'worse');
-  assert.equal(summary.cases.c3.verdict, 'better');
+  assert.equal(summary.cases.c3.verdict, 'sampled-quality-parity');
   assert.equal(summary.verdict, 'not-equivalent');
   assert.deepEqual(summary.cases.c1.efficiency.fast, { trials: 1, planned: 1, passed: 1, medianMinutes: 5, medianCredits: 40,
     medianInputTokens: 40000, medianOutputTokens: 400 });
@@ -185,7 +187,8 @@ test('quality gate exhaustively evaluates all 3125 five-criterion score combinat
     f.quality.judgments['fast/case#0'].delta = 100;
     const scores = f.quality.judgments['fast/case#0'].treatment;
     const good = keys.every((key) => scores[key] >= 4);
-    assert.equal(f.summary().verdict === 'quality-equivalent', good, JSON.stringify(scores));
+    assert.equal(f.summary().verdict === 'sampled-quality-parity', good, JSON.stringify(scores));
+    assert.equal(f.summary().cases.case.functionalVerdict, 'observed-parity');
   }
 });
 
@@ -212,18 +215,19 @@ test('missing, stale, low-confidence and failed evidence never yields quality eq
     (f) => { f.quality.trials['fast/case#0'].suiteInputSha256 = 'changed-suite'; },
     (f) => { f.quality.judgments['fast/case#0'].treatment.tests = '5'; },
   ];
-  assert.equal(qualityFixture().summary().verdict, 'quality-equivalent');
+  assert.equal(qualityFixture().summary().verdict, 'sampled-quality-parity');
   for (const mutate of mutations) {
     const f = qualityFixture();
     mutate(f);
-    assert.notEqual(f.summary().verdict, 'quality-equivalent', String(mutate));
+    assert.notEqual(f.summary().verdict, 'sampled-quality-parity', String(mutate));
   }
   const f = qualityFixture();
   for (const scores of ['treatment', 'direct']) {
     Object.assign(f.quality.judgments['fast/case#0'][scores],
       { correctness: 3, requirements: 3, design: 3, tests: 3, hygiene: 3 });
   }
-  assert.equal(f.summary().cases.case.verdict, 'below-standard', 'equal poor outputs are not acceptable');
+  assert.equal(f.summary().cases.case.verdict, 'review-concerns', 'subjective concerns are separate from functional results');
+  assert.equal(f.summary().cases.case.functionalVerdict, 'observed-parity');
 });
 
 test('judge validation rejects incomplete or coercible scores rather than manufacturing evidence', () => {
@@ -249,10 +253,48 @@ test('quality evidence compares MAI with Luna and cannot borrow judgments from a
   judgment.identity = judgmentIdentity(treatment, control, f.quality.trials, judgment.model, judgment.effort);
   f.quality.judgments['mai/case#0'] = judgment;
   const report = () => qualitySummary(f.manifest, f.progress, f.quality, 'mai', { baseline: 'luna' });
-  assert.equal(report().verdict, 'quality-equivalent');
+  assert.equal(report().verdict, 'sampled-quality-parity');
   assert.deepEqual(Object.keys(report().cases.case.efficiency), ['mai', 'luna']);
   assert.equal(report().cases.case.judge.baselineMean, 4);
   assert.equal(report().cases.case.judge.directMean, undefined);
   judgment.baseline = 'direct';
-  assert.equal(report().verdict, 'objective-only');
+  assert.equal(report().verdict, 'observed-functional-parity');
+});
+
+test('low-confidence scores cannot manufacture a functional regression', () => {
+  const f = qualityFixture();
+  const judgment = f.quality.judgments['fast/case#0'];
+  judgment.treatment.correctness = 2;
+  judgment.confidence = 'low';
+  assert.equal(f.summary().cases.case.reviewerVerdict, 'inconclusive');
+  assert.equal(f.summary().cases.case.functionalVerdict, 'observed-parity');
+  assert.equal(f.summary().verdict, 'observed-functional-parity');
+  f.quality.judgments = {};
+  f.quality.review = { requested: true };
+  assert.equal(f.summary().cases.case.reviewerVerdict, 'inconclusive');
+  assert.equal(f.summary().verdict, 'observed-functional-parity');
+});
+
+test('functional parity requires every declared boundary group to be observed', () => {
+  const f = qualityFixture();
+  const id = 'repo-sheet-calc';
+  f.manifest.cases = [id];
+  for (const entry of f.manifest.order) entry.case = id;
+  f.quality.trials[`direct/${id}#0`] = f.quality.trials['direct/case#0'];
+  f.quality.trials[`fast/${id}#0`] = f.quality.trials['fast/case#0'];
+  f.quality.judgments = {};
+  const report = () => qualitySummary(f.manifest, f.progress, f.quality, 'fast');
+  assert.equal(report().verdict, 'incomplete');
+  for (const arm of ['direct', 'fast']) f.quality.trials[`${arm}/${id}#0`].suite.checks =
+    qualityContract(id).groups.flatMap((group) => Array.from({ length: qualityContract(id).checkCounts[group] },
+      (_, index) => ({ group, name: `${group}-${index}`, passed: true })));
+  assert.equal(report().verdict, 'observed-functional-parity');
+  const saved = f.quality.trials[`fast/${id}#0`].suite.checks.pop();
+  assert.equal(report().verdict, 'incomplete');
+  f.quality.trials[`fast/${id}#0`].suite.checks.push(saved);
+  f.quality.trials[`fast/${id}#0`].suite.checks[0].passed = false;
+  f.quality.trials[`fast/${id}#0`].suite.failed = 1;
+  f.quality.trials[`fast/${id}#0`].suite.exitCode = 1;
+  assert.equal(report().verdict, 'not-equivalent');
+  assert.equal(report().cases[id].objective.fast.boundaryGroups.serialization.failed, 1);
 });

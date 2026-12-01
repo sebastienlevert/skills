@@ -6,6 +6,7 @@ import { home, generated, repoRoot, prepare as prepareSmoke } from './prepare.mj
 import { loadWorkflowInputs, sha256 } from './workflow-inputs.mjs';
 import { mergeConfig as advisorConfig, resolveAdvisor } from './workflows/advisor/advisor/scripts/advisor.mjs';
 import { repositoryFingerprint } from './repositories/fingerprint.mjs';
+import { acceptancePaths, qualityContract, QUALITY_GUIDANCE, stageQualityContract } from './quality/contracts.mjs';
 
 const sourcesHome = join(home, 'repositories');
 export const repositoryGenerated = join(generated, 'repository');
@@ -68,6 +69,7 @@ export async function materializeRepository(item, root, bank) {
   await extract(join(sourcesHome, 'frozen', source.source), root);
   await mkdir(join(root, '.benchmark'), { recursive: true });
   await extract(join(sourcesHome, 'frozen', source.tests), join(root, '.benchmark', 'acceptance'));
+  await stageQualityContract(join(root, '.benchmark', 'acceptance', 'tests'), item.id);
   // Hidden acceptance tests grade the trusted copy only; the agent gets the requirements text, not the tests.
   const hidden = item.hiddenTests ?? [];
   for (const path of hidden) await rm(join(root, '.benchmark', 'acceptance', ...path.split('/')), { force: true });
@@ -77,7 +79,7 @@ export async function materializeRepository(item, root, bank) {
   await writeFile(join(root, '.benchmark', 'task.json'), `${JSON.stringify({
     id: item.id, suite: item.suite, startingRepository: bank.repository, startingRevision: item.base,
     protectedPaths: ['.benchmark/', '.workloom/', 'node_modules/', 'AGENTS.md', 'REQUEST.md'],
-    acceptanceTests: [...item.acceptanceTests, ...item.browserTests].filter((path) => !hidden.includes(path)),
+    acceptanceTests: acceptancePaths(item).filter((path) => !hidden.includes(path)),
   }, null, 2)}\n`);
   const hiddenNote = hidden.length
     ? 'Some requirements are also graded by hidden acceptance tests that are not supplied: the requirements ' +
@@ -107,9 +109,11 @@ export async function materializeRepository(item, root, bank) {
     'Grading uses a separate trusted copy. ' + hiddenNote +
     'Use existing repository checks for focused/functional verification; the final protected command is ' +
     '`node .benchmark/check.mjs full`, issued standalone from the canonical root. ' +
-    'The fixture dependency packages are already staged; do not install packages or fetch history.\n');
+    'The fixture dependency packages are already staged; do not install packages or fetch history.\n' +
+    (qualityContract(item.id) ? '\nShared quality boundary contract is mandatory; see REQUEST.md and the default acceptance runner.\n' : ''));
   await writeFile(join(root, 'REQUEST.md'), `# ${item.goal}\n\n` +
     item.requirements.map((requirement) => `- ${requirement}`).join('\n') +
+    (qualityContract(item.id) ? `\n\nShared quality protocol (identical for every arm): ${QUALITY_GUIDANCE}` : '') +
     '\n\nFind the relevant code and dependent consumers yourself. Preserve existing behavior. ' +
     'The supplied .benchmark/acceptance/tests files define observable compatibility and new-feature ' +
     'contracts; inspect them rather than guessing unspecified signatures or UI hooks, and run them with ' +
@@ -137,7 +141,8 @@ export async function gradeRepository(item, root, bank) {
     await rm(tests, { recursive: true, force: true });
     const source = bank.sources.tasks.find((entry) => entry.id === item.id);
     await extract(join(sourcesHome, 'frozen', source.tests), copy);
-    const selected = [...item.acceptanceTests, ...item.browserTests];
+    await stageQualityContract(tests, item.id);
+    const selected = acceptancePaths(item);
     const started = Date.now();
     const env = { ...process.env, PYTHONDONTWRITEBYTECODE: '1',
       ...(item.browserTests.length && { PAPER_BROWSER: 'chromium' }) };
@@ -153,8 +158,8 @@ export async function gradeRepository(item, root, bank) {
       (!item.browserTests.length || counts.skipped === 0);
     return { passed, tests: selected, durationMs: Date.now() - started,
       exitCode: result.status, browserRequired: item.browserTests.length > 0,
-      summary: passed ? 'Trusted historical regression and functional tests passed' :
-        `Trusted historical tests failed (${result.error?.code ?? result.status ?? result.signal})`,
+      summary: passed ? 'Trusted regression and boundary checks passed' :
+        `Trusted regression or boundary checks failed (${result.error?.code ?? result.status ?? result.signal})`,
       counts,
     };
   } finally { await rm(directory, { recursive: true, force: true }); }
@@ -166,7 +171,11 @@ export async function prepareRepositories(options = {}) {
   await mkdir(join(repositoryGenerated, 'patches'), { recursive: true });
   const bindingHash = smoke.spec.stimuli[0].tags.workflow_set_sha;
   const catalogHash = smoke.spec.stimuli[0].tags.model_catalog_sha;
+  const qualityInputs = await Promise.all(bank.cases.filter((item) => qualityContract(item.id)).map(async (item) =>
+    [item.id, qualityContract(item.id).testName, qualityContract(item.id).checkCounts,
+      sha256(await readFile(qualityContract(item.id).probe))]));
   const bankHash = sha256(JSON.stringify({ cases: bank.cases, sources: bank.sources,
+    qualityInputs, qualityGuidanceSha256: sha256(QUALITY_GUIDANCE),
     dependencyLockSha256: sha256(await readFile(join(repoRoot, 'package-lock.json'))) }));
   const absolute = (environment) => ({ ...environment,
     skills: environment.skills.map((path) => resolve(generated, path)),

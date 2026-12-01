@@ -18,8 +18,8 @@ Commands:
                 results, reset its workspace slot and rerun it.
   report <dir> [--treatment <arm>] [--baseline <arm>] [--minimum-pairs <n>]
       Compare each other arm (or one treatment) against --baseline (default direct). When <dir>/quality.json
-      exists, each arm also gets time, credits, tokens and quality side by side, with a
-      quality-equivalence verdict.
+      exists, each arm also gets time, credits, tokens, functional boundary outcomes and
+      a separate advisory review verdict.
   quality <dir> [--baseline <arm>] [--suite on|off] [--judge on|off] [--judge-model <id>] [--max-judge-credits <n>]
       Score finished trials into <dir>/quality.json (cached by workspace fingerprint): change
       scope and hygiene against the reference patch, the final gate receipt and, with --suite on

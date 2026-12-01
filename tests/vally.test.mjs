@@ -163,6 +163,19 @@ test('cheaper-root treatments compare against direct with per-arm root-model con
   assert.throws(() => compareRecords(pairs, bank, 3, workflowInputs, { treatment: 'swarm' }), /Unknown treatment arm/);
 });
 
+test('paired reports preserve instrumented check work without making absent evidence zero', () => {
+  const direct = record('direct', 0), luna = record('luna', 0);
+  direct.gradeResult.details.push({ graderType: 'workloom-metrics', metadata: { metrics: {
+    checkEvidenceAvailable: true, timeToFirstCheckMs: 40, checkDurationMs: 20,
+    fullSuiteRuns: 2, duplicatePassingChecks: 1,
+  } } });
+  const report = compareRecords([direct, luna], bank, 1, workflowInputs, { treatment: 'luna' });
+  assert.equal(report.observations[0].metrics.fullSuiteRuns, 2);
+  assert.equal(report.observations[0].metrics.duplicatePassingChecks, 1);
+  assert.equal(report.observations[1].metrics.checkEvidenceAvailable, false);
+  assert.equal(report.observations[1].metrics.fullSuiteRuns, null);
+});
+
 test('MAI compares with an explicitly named Luna baseline without relabeling either root', () => {
   const pairs = Array.from({ length: 2 }, (_, index) => {
     const luna = record('luna', index, 100, 2), mai = record('mai', index, 80, 1);

@@ -157,7 +157,7 @@
       "routing": "adaptive",
       "units": 6,
       "base": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
-      "reference": "87b3968f1a3c08187a854751eb5dcb7e329304fd",
+      "reference": "b9b14d35f238aac8c50641e169ff6c4ade8347a2",
       "goal": "Build sheet-calc, a deterministic spreadsheet engine and CLI in tools/sheet-calc/ (ESM .mjs, Node built-ins only): a formula parser, a function library, a dependency graph with cycle detection, whole-sheet evaluation with spreadsheet error values, a sheet text format with CSV import/export, and a command line, all documented in tools/sheet-calc/README.md.",
       "requirements": [
         "parse.mjs exports parseAddress (A..ZZZ = columns 1-18278 in bijective base 26, then row 1-9999 without leading zeros, any case -> { col, row } or null), formatAddress(col, row), parseRange (X:Y with any corners, or X -> normalized { from, to } or null), rangeCells(from, to), compareAddresses (row-major), columnNumber, columnName, MAX_COLUMN, MAX_ROW, FormulaError and parseFormula(source) for formula text without \"=\". A word [A-Za-z_$][A-Za-z0-9_$]* is a function if directly followed by \"(\", else TRUE/FALSE (any case), else a ref if $?letters$?digits is a valid address (else a #REF! node), else a name. AST, no other keys: {type: number|string|boolean, value}, {type: ref, ref} ($ dropped), {type: range, from, to} normalized, {type: error, error: \"#REF!\"}, {type: name, name}, {type: call, name, args} (names upper-cased), {type: unary, op, operand}, {type: percent, operand}, {type: binary, op, left, right}.",
