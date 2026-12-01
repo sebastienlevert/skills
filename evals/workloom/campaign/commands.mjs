@@ -276,9 +276,10 @@ export async function reportCampaign(dir, { treatment, minimumPairs = 3 } = {}) 
   const scoped = { ...bank, cases: bank.cases.filter((item) => manifest.cases.includes(item.id)) };
   const workflows = await loadWorkflowInputs(home);
   const records = await readTrialResults([manifest.results], manifest.runIds);
-  const quality = await readOptionalJson(join(resolve(dir), 'quality.json'));
+  let quality = await readOptionalJson(join(resolve(dir), 'quality.json'));
   const progress = quality ? await readProgress(resolve(dir), manifest) : null;
-  const { qualitySummary } = quality ? await import('./quality.mjs') : {};
+  const { qualitySummary, bindQualityToWorkspaces } = quality ? await import('./quality.mjs') : {};
+  if (quality) quality = await bindQualityToWorkspaces(manifest, quality);
   return { campaign: manifest.runId, results: records.length, minimumPairs,
     reports: Object.fromEntries(treatments.map((arm) =>
       [arm, compareRecords(records, scoped, minimumPairs, workflows, { treatment: arm })])),

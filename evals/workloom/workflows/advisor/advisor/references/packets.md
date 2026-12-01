@@ -3,7 +3,8 @@
 A consult is only as good as its packet. The advisor cannot see the executor's
 transcript, so a packet must carry the judgment needed, the facts behind it and
 where to look. Keep it short: a focused packet costs less and gets sharper advice.
-The advisor reads at most about eight files in one batch, so list the few paths
+The advisor reads the decisive files in one batch, with one targeted follow-up
+allowed for a concrete review uncertainty, so list the few paths
 that matter most (the request, the key source files and the decisive tests)
 rather than every file you touched.
 
@@ -26,7 +27,10 @@ Ask before substantive edits, once you know the requirements and relevant code.
 ## Review
 
 Ask after focused and functional checks pass, before the final gate. Include the
-diff stat and the requirement-to-evidence checklist; name the acceptance tests.
+diff stat, untracked files and the requirement-to-evidence checklist. Name your
+own new/changed tests beside the acceptance tests. Passing those tests is not a
+reason to skip review: ask for concrete defects in error paths, compatibility,
+design, test strength and scope, with a reproducing input or missing assertion.
 
 ```json
 {

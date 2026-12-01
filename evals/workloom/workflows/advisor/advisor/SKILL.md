@@ -48,17 +48,25 @@ for itself only in few turns: batch independent reads and edits as parallel tool
 calls, write each file whole where you can, and run focused checks once after a
 batch of edits, rerunning only what failed. Consult only here:
 
+Add focused tests for the behavior you introduce or fix, including meaningful
+failure paths and preserved compatibility. Prefer a small table, round-trip or
+bounded invariant check when it covers more than isolated examples. Do not copy
+supplied acceptance tests or add trivial tests to inflate the count.
+
 | Checkpoint | When | Skip when |
 |---|---|---|
 | `plan` | Before substantive edits, when the design is open: no executable contract (tests that pin the public API, outputs or messages) covers the main behavior, or the change touches a risk surface (security or permissions, data integrity or migration, concurrency, public contracts beyond the tests). | Trivial fixes, or the provided acceptance tests pin the design you will build. |
-| `review` | After focused and functional checks, before the final gate, when a requirement has no passing check, the diff touches a risk surface, or you are not confident in it. | Every requirement maps to a passing named check and the change stays inside tested contracts, whatever its size. |
+| `review` | After focused and functional checks, before the final gate, for every medium or large implementation, or any change to a risk surface. Passing acceptance never substitutes for this quality review. | Small, obvious changes with complete evidence and no risk-surface change. |
 | `stuck` | After two failed attempts at the same failure, or an unexplained contradiction. | Never skip when truly stuck. |
 | `decision` | Before a consequential, hard-to-reverse choice (data, public contracts, security). | Reversible choices that follow project patterns. |
 
 Advice is worth its cost only where it can change the outcome, so consult on
 evidence, not by habit. The default budget is **3 consults per task**, enforced by
-the ledger. A change fully pinned by passing contract tests may need none; an open
-or risky change typically uses `plan` and `review`.
+the ledger. Reserve one slot for the final quality review on medium/large work;
+skip an unnecessary plan consult rather than spending that slot. If an explicit
+budget leaves no review slot, report the review blocked, never silently waived.
+After review, make one coherent repair batch with focused confirmation of every
+finding, then the final gate. Do not start a recursive review or full-suite loop.
 
 ## 3. Consult protocol
 
@@ -77,8 +85,11 @@ or risky change typically uses `plan` and `review`.
    }
    ```
 
-   For `review`, include the diff stat and your requirement-to-evidence checklist,
-   and list the acceptance tests so the advisor can check them. See
+   For `review`, include the diff stat, untracked-file list, your own new/changed
+   tests and the requirement-to-evidence checklist. Cover correctness beyond
+   examples, compatibility, design, tests and scope/docs hygiene. The advisor
+   returns concrete file-backed defects and a reproducing input or missing
+   assertion, not a generic request for more tests. See
    [packet guide](references/packets.md).
 2. Generate the consult:
 
@@ -103,7 +114,7 @@ source.
 
 End with one line: consults used of the budget and what each changed, for example
 `Advisor 2/3: plan (switched to the existing parser), review (fixed a missing validator rule)`
-or `Advisor 0/3: every requirement pinned by passing contract tests`.
+or `Advisor 0/3: small obvious fix; review not required`.
 
 ## Models and configuration
 

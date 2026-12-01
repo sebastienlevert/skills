@@ -37,7 +37,7 @@ Default role requests:
 | `coordinator` | `sol` | `high` | `inherit` |
 | `implementation` | `luna` | `high` | `inherit` |
 | `research` | `luna` | `high` | `inherit` |
-| `review` | `luna` | `high` | `inherit` |
+| `review` | `sol` | `high` | `inherit` |
 | `proof` | `luna` | `high` | `inherit` |
 
 `model` accepts `sol`, `luna`, `inherit`, or an exact model ID in the live host

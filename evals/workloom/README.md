@@ -419,7 +419,9 @@ under the ignored `.generated` tree.
 Passing the acceptance tests says the task was completed, not that the result
 is as good as Sol alone would have produced. `quality` scores finished trials
 into `<campaign-dir>/quality.json`. It is cached by each workspace's
-fingerprint, so you can run it again or add it to older campaigns:
+fingerprint and trusted test inputs. Judge evidence also binds the policy version,
+model and effort. A changed policy requires preserving the old cache under another
+name and rescoring; a report rechecks workspace fingerprints before using scores:
 
 ```powershell
 npm.cmd run eval:campaign -- quality <campaign-dir>                      # objective signals and trusted suite
@@ -439,7 +441,20 @@ npm.cmd run eval:campaign -- report <campaign-dir>                       # adds 
 - **Trusted suite (`--suite on`, default).** Runs the reference commit's complete
   `tests/` directory against a mirror of each workspace, never the workspace itself,
   catching regressions outside the acceptance subset and any weakened agent tests.
-  It takes about 30 seconds per trial.
+  It takes about 30 seconds per trial. Two additional quality challenges run
+  for the applicable tasks, from outside the agent workspace:
+  - `sheet-calc`: all 676 ordered pairs in a 26-value single-line CSV domain,
+    at three anchors (including the last sheet row/column), plus all nine
+    two-error syntax combinations and five nonblank overflow types. It checks
+    typed round-trips, quoting, blank-versus-empty preservation and exact errors.
+  - `task-graph`: all 64 forward DAGs on four ordered nodes, all 16 duration
+    vectors with durations 1 or 2, and worker counts 1-3 (3,072 schedules);
+    plus every failing-root/skipped-node pair on those DAGs (1,024 schedules).
+    It checks dependency ordering, worker exclusivity, completion, permutation
+    stability, cancellation closure and skip/fail precedence.
+  These are exhaustive only within those finite domains, not exhaustive tests
+  of either product. References pass; four deliberate behavior mutations fail.
+  They are frozen before new campaigns, so they cannot be tuned to favor an arm.
 - **Blind pairwise judge (`--judge on`, opt-in and paid).** Each treatment trial is
   compared with its matched direct trial, same case and replicate:
   - The request and both product diffs go to a tool-less session that returns
@@ -450,8 +465,10 @@ npm.cmd run eval:campaign -- report <campaign-dir>                       # adds 
   - The default model is `claude-sonnet-5.5`, a different family from the Sol and
     Luna arms under test. Measured costs per judgment were about 16 credits for
     Sonnet, 8 for Sol and 32 for Opus.
-  - Judging stops at `--max-judge-credits` (default 300), metered from the
-    session's AI-unit checkpoints.
+  - Judging admits a call only while spend is below `--max-judge-credits`
+    (default 300), metered from session AI-unit checkpoints. This is postpaid:
+    the last admitted call can exceed the limit. Reserve that uncertainty in
+    the overall campaign allowance. Missing metering stops further requests.
 
 `report` then shows, per arm and case:
 - median minutes, credits and input/output tokens next to direct;
@@ -459,16 +476,26 @@ npm.cmd run eval:campaign -- report <campaign-dir>                       # adds 
 - the mean judged delta per criterion;
 - a **quality-first verdict**.
 
-The verdict rules, with a margin of 0.5 on the 1-5 scale:
-- `worse`: any objective regression against the matched direct trial (failed
-  acceptance, or more trusted-suite failures), or a judged mean delta below −0.5.
-- `equivalent`: within the margin.
-- `better`: at or above +0.5.
-- `objective-equivalent`: no judgments yet.
+Quality guidelines and verdicts are fixed before comparison (policy version 2):
+- Correctness and requirement fidelity must each score at least 4 ("meets the
+  requirement cleanly"); design, tests and hygiene must each score at least 3.
+  Equal but poor implementations are `below-standard`, not acceptable.
+- A correctness or requirement loss over 0.5 in any pair, or a mean loss over
+  0.5 in any criterion, is `worse`. Design/test gains cannot average away a
+  correctness loss. Any observed acceptance/protocol/integrity regression or
+  trusted-suite regression also makes it `worse`.
+- `equivalent` needs every planned pair, current passing gate and trusted-suite
+  evidence for both outputs, and valid non-low-confidence judgments for every
+  pair. `better` also needs an overall delta of at least +0.5.
+- Missing/stale evidence, skipped scoring, interrupted suites, malformed scores
+  or a budget-limited judge cannot establish equivalence: the result remains
+  `incomplete` or `objective-only`. Empty inputs cannot pass.
 
 An arm is `quality-equivalent` only when every case is equivalent or better. Read
 efficiency claims through that verdict: a cheaper or faster arm that is
-`not-equivalent` is a quality tradeoff, not a win.
+`not-equivalent` is a quality tradeoff, not a win. This is an observed,
+rubric-based gate on the sampled trials, not statistical proof of non-inferiority.
+Size and test counts are diagnostic signals, never quality scores by themselves.
 
 ## Integrity and limits
 
