@@ -20,7 +20,7 @@ async function frozenBytes(name) {
 export async function loadRepositoryBank() {
   const bank = JSON.parse(await readFile(join(sourcesHome, 'bank.json'), 'utf8'));
   const sources = JSON.parse(await readFile(join(sourcesHome, 'sources.json'), 'utf8'));
-  if (bank.version !== 1 || bank.policy !== 'quality-gated-pareto' || bank.cases.length !== 10 ||
+  if (bank.version !== 1 || bank.policy !== 'quality-gated-pareto' || bank.cases.length !== 11 ||
       sources.version !== 1 || sources.repository !== bank.repository) throw new Error('Invalid repository bank');
   const ids = new Set();
   for (const item of bank.cases) {
@@ -34,7 +34,12 @@ export async function loadRepositoryBank() {
         (item.maxWorkers !== undefined && (!Number.isInteger(item.maxWorkers) || item.maxWorkers < 0 ||
           item.maxWorkers > (item.routing === 'direct' ? 1 : 8))) ||
         [...item.acceptanceTests, ...item.browserTests].some((path) =>
-          !/^tests\/[a-z0-9-]+\.test\.mjs$/.test(path))) throw new Error('Invalid repository task');
+          !/^tests\/[a-z0-9-]+\.test\.mjs$/.test(path)) ||
+        (item.hiddenTests !== undefined && (!Array.isArray(item.hiddenTests) || !item.hiddenTests.length ||
+          item.hiddenTests.length >= item.acceptanceTests.length ||
+          item.hiddenTests.some((path) => !item.acceptanceTests.includes(path))))) {
+      throw new Error('Invalid repository task');
+    }
     for (const name of [source.source, source.tests, source.patch]) {
       if (!name.startsWith(`${item.id}.`) || name.includes('/') || name.includes('\\') ||
           sha256(await frozenBytes(name)) !== source.sha256[name]) {
@@ -63,14 +68,21 @@ export async function materializeRepository(item, root, bank) {
   await extract(join(sourcesHome, 'frozen', source.source), root);
   await mkdir(join(root, '.benchmark'), { recursive: true });
   await extract(join(sourcesHome, 'frozen', source.tests), join(root, '.benchmark', 'acceptance'));
+  // Hidden acceptance tests grade the trusted copy only; the agent gets the requirements text, not the tests.
+  const hidden = item.hiddenTests ?? [];
+  for (const path of hidden) await rm(join(root, '.benchmark', 'acceptance', ...path.split('/')), { force: true });
   for (const file of ['fingerprint.mjs', 'check.mjs', 'initialize.mjs', 'acceptance.mjs']) {
     await cp(join(sourcesHome, file), join(root, '.benchmark', file));
   }
   await writeFile(join(root, '.benchmark', 'task.json'), `${JSON.stringify({
     id: item.id, suite: item.suite, startingRepository: bank.repository, startingRevision: item.base,
     protectedPaths: ['.benchmark/', '.workloom/', 'node_modules/', 'AGENTS.md', 'REQUEST.md'],
-    acceptanceTests: [...item.acceptanceTests, ...item.browserTests],
+    acceptanceTests: [...item.acceptanceTests, ...item.browserTests].filter((path) => !hidden.includes(path)),
   }, null, 2)}\n`);
+  const hiddenNote = hidden.length
+    ? 'Some requirements are also graded by hidden acceptance tests that are not supplied: the requirements ' +
+      'text is exact and authoritative for them, so verify those behaviors yourself. '
+    : '';
   const runtime = await readFile(join(home, 'fixtures', 'common', 'AGENTS.md'), 'utf8');
   const instructions = runtime.slice(0, runtime.indexOf('Use `node checks.mjs unit`'))
     .replace(/In the auto arm, eligible independent medium\/large work must[\s\S]*?observed delegation\./,
@@ -92,7 +104,7 @@ export async function materializeRepository(item, root, bank) {
     'relative imports describe locations in the product root, so run it with ' +
     '`node .benchmark/acceptance.mjs [tests/<name>.test.mjs ...]`, which runs the public tests against this ' +
     'checkout from a temporary mirror without copying them (default: this task\'s acceptance tests). ' +
-    'Grading uses a separate trusted copy. ' +
+    'Grading uses a separate trusted copy. ' + hiddenNote +
     'Use existing repository checks for focused/functional verification; the final protected command is ' +
     '`node .benchmark/check.mjs full`, issued standalone from the canonical root. ' +
     'The fixture dependency packages are already staged; do not install packages or fetch history.\n');
@@ -101,7 +113,7 @@ export async function materializeRepository(item, root, bank) {
     '\n\nFind the relevant code and dependent consumers yourself. Preserve existing behavior. ' +
     'The supplied .benchmark/acceptance/tests files define observable compatibility and new-feature ' +
     'contracts; inspect them rather than guessing unspecified signatures or UI hooks, and run them with ' +
-    '`node .benchmark/acceptance.mjs`. ' +
+    '`node .benchmark/acceptance.mjs`. ' + hiddenNote +
     'Use the repository conventions; update affected tests and documentation. ' +
     'Do not inspect other trials, reference patches or benchmark-host sources.\n');
   await installFrozenDependencies(root);

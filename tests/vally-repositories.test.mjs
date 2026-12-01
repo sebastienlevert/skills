@@ -25,8 +25,8 @@ async function fixture(t, id) {
 
 test('real workload inputs are pinned full repositories without future history or prescribed edit paths', async (t) => {
   const { root, bank, item } = await fixture(t, 'repo-workspace-initialization');
-  assert.equal(bank.cases.length, 10);
-  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 6);
+  assert.equal(bank.cases.length, 11);
+  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 7);
   assert.ok((await readdir(root)).includes('README.md'));
   assert.ok(!(await readdir(root)).includes('.git'));
   const task = JSON.parse(await readFile(join(root, '.benchmark', 'task.json'), 'utf8'));
@@ -80,6 +80,25 @@ test('the brownfield rules-2 change fails on the existing game and passes with i
   assert.ok((await readdir(join(root, 'tools', 'vault-run'))).includes('engine.mjs'));
   assert.equal((await gradeRepository(item, root, bank)).passed, false);
   await applyRepositoryReference(item, root, bank);
+  const result = await gradeRepository(item, root, bank);
+  assert.equal(result.passed, true, JSON.stringify(result));
+  assert.ok(result.counts.passed >= 50, `${result.counts.passed}`);
+});
+
+test('hidden acceptance tests grade the trusted copy without reaching the agent', async (t) => {
+  const { root, bank, item } = await fixture(t, 'repo-vault-run-v2-hidden');
+  assert.equal(item.hiddenTests.length, 3);
+  const supplied = await readdir(join(root, '.benchmark', 'acceptance', 'tests'));
+  for (const path of item.hiddenTests) assert.ok(!supplied.includes(path.slice('tests/'.length)), path);
+  const task = JSON.parse(await readFile(join(root, '.benchmark', 'task.json'), 'utf8'));
+  assert.equal(task.acceptanceTests.length, item.acceptanceTests.length - 3);
+  assert.ok(task.acceptanceTests.every((path) => !item.hiddenTests.includes(path)));
+  assert.match(await readFile(join(root, 'REQUEST.md'), 'utf8'), /hidden acceptance tests that are not supplied/);
+  assert.equal((await gradeRepository(item, root, bank)).passed, false);
+  await applyRepositoryReference(item, root, bank);
+  const visible = spawnSync(process.execPath, ['.benchmark/acceptance.mjs'], { cwd: root, encoding: 'utf8', timeout: 120000 });
+  assert.equal(visible.status, 0, visible.stdout + visible.stderr);
+  assert.doesNotMatch(visible.stdout, /vault-run-v2-(solver|analyze|replay)/);
   const result = await gradeRepository(item, root, bank);
   assert.equal(result.passed, true, JSON.stringify(result));
   assert.ok(result.counts.passed >= 50, `${result.counts.passed}`);

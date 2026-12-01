@@ -1,0 +1,1086 @@
+diff --git a/tests/vault-run-v2-analyze.test.mjs b/tests/vault-run-v2-analyze.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1847b822886239d674cb1e5bf2b2f866420b6d6
+--- /dev/null
++++ b/tests/vault-run-v2-analyze.test.mjs
+@@ -0,0 +1,24 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { analyze } from '../tools/vault-run/analyze.mjs';
++
++const watchpost = '#############\n#@..~..<#>.~#\n#.###D#######\n#^..~^.$E####\n#############\n';
++
++test('rules 2 analysis reports reachable watched cells and shadows', () => {
++  assert.deepEqual(analyze(parseMap(`!rules 2\n${watchpost}`)), { reachable: 17, unreachableCoins: [],
++    unreachableKeys: [], unreachableExits: [], keyDeficit: 1, idleGuards: [4], shortestExit: 9,
++    watched: [[1, 1], [1, 2], [1, 3], [1, 5], [1, 6], [2, 1]], shadows: 2 });
++});
++
++test('watched cells follow each starting facing past guards, items and teleporters', () => {
++  const map = parseMap('!rules 2\n!alarm 4\n#########\n#@.1$>.<#\n#.###.###\n#1.~.^.E#\n#########\n');
++  assert.deepEqual(analyze(map), { reachable: 16, unreachableCoins: [], unreachableKeys: [], unreachableExits: [],
++    keyDeficit: 0, idleGuards: [], shortestExit: 8,
++    watched: [[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [2, 5]], shadows: 1 });
++});
++
++test('rules 1 analysis keeps the v1 report', () => {
++  assert.deepEqual(analyze(parseMap(watchpost.replaceAll('~', '.'))), { reachable: 17, unreachableCoins: [],
++    unreachableKeys: [], unreachableExits: [], keyDeficit: 1, idleGuards: [4], shortestExit: 9 });
++});
+diff --git a/tests/vault-run-v2-cli.test.mjs b/tests/vault-run-v2-cli.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e95680b784e9304107380fc777e7bd23f6210e8d
+--- /dev/null
++++ b/tests/vault-run-v2-cli.test.mjs
+@@ -0,0 +1,124 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { spawnSync } from 'node:child_process';
++import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const root = fileURLToPath(new URL('..', import.meta.url));
++const cli = join(root, 'tools', 'vault-run', 'cli.mjs');
++const stealth = '!limit 30\n!rules 2\n!alarm 5\n#########\n#>..@$~E#\n#########\n';
++const vault = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
++
++function workspace(t) {
++  const directory = mkdtempSync(join(tmpdir(), 'vault-run-v2-cli-'));
++  t.after(() => rmSync(directory, { recursive: true, force: true }));
++  return (name, text) => {
++    const file = join(directory, name);
++    writeFileSync(file, text);
++    return file;
++  };
++}
++
++test('validate, play, render and trace report rules 2 state', (t) => {
++  const file = workspace(t)('stealth.txt', stealth);
++  assert.equal(vault('validate', file).stdout.trim(),
++    'ok 9x3 guards=1 coins=1 keys=0 doors=0 teleporters=0 rules=2 alarm=5 shadows=1');
++  assert.equal(vault('play', file, '--moves', 'EEE').stdout.trim(),
++    '{"status":"won","reason":null,"turns":3,"score":27,"keys":0,"coins":1,"position":[1,7],"alarm":1}');
++  assert.equal(vault('render', file, '--moves', 'EE').stdout.trim(),
++    '#########\n#..>..@E#\n#########\nstatus=playing turns=2 score=10 keys=0 coins=1 alarm=1/5');
++  assert.equal(vault('trace', file, '--moves', 'EE').stdout.trim(), 'turn 1: player moved to 1,5; ' +
++    'coin collected at 1,5; guard 1 moved to 1,2; guard 1 spotted player\nturn 2: player moved to 1,6; ' +
++    'guard 1 moved to 1,3');
++  const invalid = vault('validate', workspace(t)('bad.txt', '!rules 9\n!alarm x\n#####\n#@~E#\n#####\n'));
++  assert.equal(invalid.status, 2);
++  assert.deepEqual(invalid.stderr.trim().split('\n').sort(), ['error: line 1: rules must be 1 or 2',
++    'error: line 2: alarm must be a positive integer', "error: line 4 col 3: unknown tile '~'"]);
++});
++
++test('solve --ghost, analyze and generate --rules/--shadows expose rules 2', (t) => {
++  const write = workspace(t);
++  const file = write('stealth.txt', stealth);
++  assert.equal(vault('solve', file).stdout.trim(), 'EEE');
++  const ghost = vault('solve', file, '--ghost');
++  assert.equal(ghost.status, 3);
++  assert.equal(ghost.stdout.trim(), 'unsolvable');
++  const ledge = write('ledge.txt', '!limit 30\n!rules 2\n!alarm 2\n#########\n#<E..#..#\n#.#.@~..#\n##~.#..##\n' +
++    '####....#\n#########\n');
++  assert.equal(vault('solve', ledge, '--ghost', '--all-coins').stdout.trim(), 'ENNNNWNWW');
++  assert.deepEqual(JSON.parse(vault('analyze', file).stdout), { reachable: 7, unreachableCoins: [], unreachableKeys: [],
++    unreachableExits: [], keyDeficit: 0, idleGuards: [], shortestExit: 3,
++    watched: [[1, 2], [1, 3], [1, 4], [1, 5], [1, 7]], shadows: 1 });
++  const generated = vault('generate', '--seed', '3', '--size', '9x7', '--rules', '2', '--shadows', '2', '--guards', '1');
++  assert.equal(generated.status, 0, generated.stderr);
++  assert.match(generated.stdout, /^!limit 126\n!rules 2\n!alarm 3\n#########\n/);
++  assert.equal(generated.stdout.split('~').length - 1, 2);
++  assert.equal(vault('solve', write('generated.txt', generated.stdout), '--all-coins', '--ghost').status, 0);
++  for (const args of [['--shadows', '2'], ['--rules', '3'], ['--rules', 'two']]) {
++    const invalid = vault('generate', '--seed', '3', '--size', '9x7', ...args);
++    assert.equal(invalid.status, 1, args.join(' '));
++    assert.equal(invalid.stderr.trim(), 'error: invalid generate options');
++  }
++});
++
++test('record writes version 2 replays for rules 2 and migrate upgrades version 1 replays', (t) => {
++  const write = workspace(t);
++  const file = write('stealth.txt', stealth);
++  const recorded = vault('record', file, '--moves', 'eee');
++  assert.equal(recorded.status, 0);
++  const replay = JSON.parse(recorded.stdout);
++  assert.deepEqual(Object.keys(replay), ['version', 'rules', 'map', 'moves', 'result']);
++  assert.equal(replay.result.alarm, 1);
++  assert.equal(vault('verify', file, write('ok.json', recorded.stdout)).stdout.trim(), 'verified');
++  const tampered = vault('verify', file, write('bad.json', JSON.stringify({ ...replay, rules: 1 })));
++  assert.equal(tampered.status, 4);
++  assert.equal(tampered.stderr.trim(), 'error: rules mismatch: replay uses rules 1 but map uses rules 2');
++  const classic = write('classic.txt', '!limit 20\n#######\n#@KD$E#\n#######\n');
++  const legacy = write('legacy.json', vault('record', classic, '--moves', 'WEEEE').stdout);
++  const original = JSON.parse(readFileSync(legacy, 'utf8'));
++  assert.equal(original.version, 1);
++  const migrated = vault('migrate', legacy);
++  assert.equal(migrated.status, 0);
++  assert.equal(migrated.stdout, `${JSON.stringify({ version: 2, rules: 1, map: original.map, moves: 'WEEEE',
++    result: original.result })}\n`);
++  assert.equal(JSON.parse(migrated.stdout).result.score, 25);
++  assert.equal(vault('verify', classic, write('upgraded.json', migrated.stdout)).stdout.trim(), 'verified');
++  const unsupported = vault('migrate', write('future.json', '{"version":3}'));
++  assert.equal(unsupported.status, 4);
++  assert.equal(unsupported.stderr.trim(), 'error: unsupported replay version');
++  const unreadable = vault('migrate', write('broken.json', '{'));
++  assert.equal(unreadable.status, 1);
++  assert.match(unreadable.stderr, /^error: cannot read replay /);
++  for (const args of [['migrate'], ['migrate', legacy, legacy], ['migrate', legacy, '--moves', 'E'],
++    ['solve', file, '--ghost=yes']]) {
++    const usage = vault(...args);
++    assert.equal(usage.status, 1, args.join(' '));
++    assert.equal(usage.stderr.trim(), 'usage: vault-run <command> [options]; commands: validate, play, render, trace, ' +
++      'solve, analyze, generate, record, verify, migrate');
++  }
++});
++
++test('a bundled rules 2 sample can be cleared unseen with every coin, and the README covers rules 2', () => {
++  const directory = join(root, 'tools', 'vault-run', 'maps');
++  const stealthy = readdirSync(directory).filter((name) => name.endsWith('.txt')).filter((name) => {
++    const validated = vault('validate', join(directory, name)).stdout;
++    return /rules=2 alarm=\d+ shadows=[1-9]/.test(validated) && /guards=[1-9]/.test(validated);
++  });
++  assert.ok(stealthy.length >= 1);
++  for (const name of stealthy) {
++    const file = join(directory, name);
++    const solved = vault('solve', file, '--all-coins', '--ghost');
++    assert.equal(solved.status, 0, name);
++    const result = JSON.parse(vault('play', file, '--moves', solved.stdout.trim()).stdout);
++    assert.equal(result.status, 'won', name);
++    assert.equal(result.alarm, 0, name);
++    assert.equal(result.coins, Number(vault('validate', file).stdout.match(/coins=(\d+)/)[1]), name);
++  }
++  const readme = readFileSync(join(root, 'tools', 'vault-run', 'README.md'), 'utf8');
++  for (const term of ['!rules', '!alarm', '~', 'shadow', 'spotted', 'alarm tripped', '--ghost', '--rules',
++    '--shadows', 'migrate', 'version 2']) {
++    assert.ok(readme.includes(term), term);
++  }
++});
+diff --git a/tests/vault-run-v2-engine.test.mjs b/tests/vault-run-v2-engine.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f7af217bec263c93156f800787e0545b498039e
+--- /dev/null
++++ b/tests/vault-run-v2-engine.test.mjs
+@@ -0,0 +1,83 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { createGame, play, render, run, step, trace } from '../tools/vault-run/engine.mjs';
++
++const doorway = '!limit 20\n#########\n#@KD...<#\n#E#######\n';
++const crossing = '!limit 20\n#########\n#..v....#\n#.~....<#\n#@.....E#\n#########\n';
++
++test('guards facing the player raise the alarm until it trips; locked doors block sight', () => {
++  const map = parseMap(`!rules 2\n${doorway}`);
++  assert.deepEqual(trace(map, 'EEWW'), [
++    'turn 1: player moved to 1,2; key collected at 1,2; guard 1 moved to 1,6',
++    'turn 2: door opened at 1,3; player moved to 1,3; guard 1 moved to 1,5; guard 1 spotted player',
++    'turn 3: player moved to 1,2; guard 1 moved to 1,4; guard 1 spotted player',
++    'turn 4: player moved to 1,1; guard 1 moved to 1,3; guard 1 spotted player; alarm tripped',
++  ]);
++  assert.deepEqual(play(map, 'EEWWE'), { status: 'lost', reason: 'spotted', turns: 4, score: 0, keys: 0, coins: 0,
++    position: [1, 1], alarm: 3 });
++  assert.equal(render(run(map, 'EEWW')),
++    '#########\n#@.<....#\n#E#######\nstatus=lost turns=4 score=0 keys=0 coins=0 alarm=3/3 reason=spotted');
++  assert.equal(render(run(map, '')),
++    '#########\n#@KD...<#\n#E#######\nstatus=playing turns=0 score=0 keys=0 coins=0 alarm=0/3');
++  const first = step(createGame(map), 'E');
++  assert.equal(first.state.alarm, 0);
++  assert.equal(step(first.state, 'E').state.alarm, 1);
++});
++
++test('rules 1 maps keep v1 turns, summaries and status lines', () => {
++  const map = parseMap(doorway);
++  assert.deepEqual(trace(map, 'EEWW'), [
++    'turn 1: player moved to 1,2; key collected at 1,2; guard 1 moved to 1,6',
++    'turn 2: door opened at 1,3; player moved to 1,3; guard 1 moved to 1,5',
++    'turn 3: player moved to 1,2; guard 1 moved to 1,4',
++    'turn 4: player moved to 1,1; guard 1 moved to 1,3',
++  ]);
++  assert.deepEqual(play(map, 'EEWW'), { status: 'playing', reason: null, turns: 4, score: 0, keys: 0, coins: 0,
++    position: [1, 1] });
++  assert.equal(render(run(map, 'EEWW')),
++    '#########\n#@.<....#\n#E#######\nstatus=playing turns=4 score=0 keys=0 coins=0');
++});
++
++test('sightings follow guard numbers after every guard has moved, and capture beats sighting', () => {
++  const map = parseMap(`!rules 2\n${crossing}`);
++  assert.deepEqual(trace(map, 'ENE.'), [
++    'turn 1: player moved to 3,2; guard 1 moved to 2,3; guard 2 moved to 2,6',
++    'turn 2: player moved to 2,2; guard 1 moved to 3,3; guard 2 moved to 2,5',
++    'turn 3: player moved to 2,3; guard 2 moved to 2,4; guard 1 reversed to N; guard 1 spotted player; ' +
++      'guard 2 spotted player',
++    'turn 4: player waited; guard 2 moved to 2,3; guard 1 reversed to S; caught at 2,3',
++  ]);
++  assert.deepEqual(play(map, 'ENE.'), { status: 'lost', reason: 'caught', turns: 4, score: 0, keys: 0, coins: 0,
++    position: [2, 3], alarm: 2 });
++  const tight = parseMap(`!rules 2\n!alarm 2\n${crossing}`);
++  assert.equal(render(run(tight, 'ENE.')),
++    '#########\n#.......#\n#.~@<...#\n#..^...E#\n#########\nstatus=lost turns=3 score=0 keys=0 coins=0 alarm=2/2 reason=spotted');
++  const stacked = parseMap('!rules 2\n!alarm 9\n########\n#@..<.<#\n#E######\n');
++  assert.deepEqual(trace(stacked, '.'),
++    ['turn 1: player waited; guard 1 moved to 1,3; guard 2 moved to 1,5; guard 1 spotted player; guard 2 spotted player']);
++});
++
++test('shadows hide the player, sighting beats the limit and every sighting costs 10 bonus points', () => {
++  const open = parseMap('!rules 2\n!alarm 5\n!limit 30\n#########\n#>..@$.E#\n#########\n');
++  assert.deepEqual(trace(open, 'EEE'), [
++    'turn 1: player moved to 1,5; coin collected at 1,5; guard 1 moved to 1,2; guard 1 spotted player',
++    'turn 2: player moved to 1,6; guard 1 moved to 1,3; guard 1 spotted player',
++    'turn 3: player moved to 1,7; won',
++  ]);
++  assert.deepEqual(play(open, 'EEE'), { status: 'won', reason: null, turns: 3, score: 17, keys: 0, coins: 1,
++    position: [1, 7], alarm: 2 });
++  assert.equal(play(parseMap('!rules 2\n!alarm 5\n!limit 20\n#########\n#>..@$.E#\n#########\n'), 'EEE').score, 10);
++  const shaded = parseMap('!rules 2\n!alarm 5\n!limit 30\n#########\n#>..@$~E#\n#########\n');
++  assert.deepEqual(trace(shaded, 'EE'), [
++    'turn 1: player moved to 1,5; coin collected at 1,5; guard 1 moved to 1,2; guard 1 spotted player',
++    'turn 2: player moved to 1,6; guard 1 moved to 1,3',
++  ]);
++  assert.deepEqual(play(shaded, 'EEE'), { status: 'won', reason: null, turns: 3, score: 27, keys: 0, coins: 1,
++    position: [1, 7], alarm: 1 });
++  assert.equal(render(run(shaded, 'EE')),
++    '#########\n#..>..@E#\n#########\nstatus=playing turns=2 score=10 keys=0 coins=1 alarm=1/5');
++  const lastTurn = parseMap('!rules 2\n!alarm 1\n!limit 1\n######\n#@..<#\n#E####\n######\n');
++  assert.deepEqual(trace(lastTurn, '.'), ['turn 1: player waited; guard 1 moved to 1,3; guard 1 spotted player; alarm tripped']);
++  assert.equal(play(lastTurn, '.').reason, 'spotted');
++});
+diff --git a/tests/vault-run-v2-generate.test.mjs b/tests/vault-run-v2-generate.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5577d4e69116ee9bb1031dab3d4f7f31cd378ed8
+--- /dev/null
++++ b/tests/vault-run-v2-generate.test.mjs
+@@ -0,0 +1,62 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { formatMap, parseMap } from '../tools/vault-run/map.mjs';
++import { generate } from '../tools/vault-run/generate.mjs';
++import { solve } from '../tools/vault-run/solver.mjs';
++
++const options = { seed: 7, width: 11, height: 9, guards: 1, coins: 2, keys: 1 };
++const stealthy = { ...options, rules: 2, shadows: 3 };
++const count = (map, tile) => map.tiles.join('').split(tile).length - 1;
++
++test('rules 2 generation writes canonical stealth maps that a ghost can clear with every coin', () => {
++  const original = Math.random;
++  Math.random = () => {
++    throw new Error('generation must use its seeded generator');
++  };
++  let text;
++  try {
++    text = generate(stealthy);
++  } finally {
++    Math.random = original;
++  }
++  assert.match(text, /^!limit 198\n!rules 2\n!alarm 3\n###########\n/);
++  const map = parseMap(text);
++  assert.equal(formatMap(map), text);
++  assert.equal(map.rules, 2);
++  assert.equal(map.alarmLimit, 3);
++  assert.equal(count(map, '~'), 3);
++  assert.equal(count(map, '$'), 2);
++  assert.equal(count(map, 'K'), 1);
++  assert.equal(count(map, 'D'), 1);
++  assert.equal(count(map, 'E'), 1);
++  assert.equal(map.guards.length, 1);
++  assert.ok(map.tiles.every((row) => row[0] === '#' && row.at(-1) === '#'));
++  assert.notEqual(solve(map, { allCoins: true, ghost: true }), null);
++  assert.equal(generate(stealthy), text);
++});
++
++test('every generated rules 2 map is ghost-solvable and seeds still vary', () => {
++  const maps = new Set();
++  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
++    const text = generate({ ...stealthy, seed, width: 9, height: 7, guards: 2, shadows: 2 });
++    const map = parseMap(text);
++    assert.equal(count(map, '~'), 2, `seed ${seed}`);
++    assert.equal(map.guards.length, 2, `seed ${seed}`);
++    assert.notEqual(solve(map, { allCoins: true, ghost: true }), null, `seed ${seed}`);
++    maps.add(text);
++  }
++  assert.ok(maps.size >= 4, `${maps.size} distinct maps`);
++});
++
++test('rules 1 generation is unchanged and refuses shadows', () => {
++  const expected = '!limit 198\n###########\n#E..#$....#\n###.#.###.#\n#...#KD^#@#\n#..##.#.#.#\n#.....#.$.#\n' +
++    '#####.###.#\n#.........#\n###########\n';
++  assert.equal(generate(options), expected);
++  assert.equal(generate({ ...options, rules: 1, shadows: 0 }), expected);
++  for (const invalid of [{ ...options, shadows: 1 }, { ...options, rules: 1, shadows: 2 }, { ...stealthy, rules: 3 },
++    { ...stealthy, rules: 0 }, { ...stealthy, rules: '2' }, { ...stealthy, shadows: 10 }, { ...stealthy, shadows: -1 },
++    { ...stealthy, shadows: 1.5 }]) {
++    assert.throws(() => generate(invalid), (error) => error instanceof RangeError &&
++      error.message === 'invalid generate options', JSON.stringify(invalid));
++  }
++});
+diff --git a/tests/vault-run-v2-map.test.mjs b/tests/vault-run-v2-map.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..73d30924826303a9e11dfd943934323ba067fde2
+--- /dev/null
++++ b/tests/vault-run-v2-map.test.mjs
+@@ -0,0 +1,52 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { MapError, formatMap, parseMap } from '../tools/vault-run/map.mjs';
++
++const errorsOf = (text) => {
++  let errors;
++  assert.throws(() => parseMap(text), (error) => {
++    errors = error.errors;
++    return error instanceof MapError;
++  });
++  return errors;
++};
++
++test('rules 2 maps parse the rules and alarm directives and shadow tiles', () => {
++  const map = parseMap('; stealth\r\n!rules 2\r\n!limit 30\r\n!alarm 2\r\n#######\r\n#@~>.E#\r\n#######\r\n');
++  assert.deepEqual(map, { width: 7, height: 3, limit: 30, rules: 2, alarmLimit: 2,
++    tiles: ['#######', '#.~..E#', '#######'], player: [1, 1], guards: [{ row: 1, col: 3, dir: 'E' }],
++    teleporters: {} });
++  const late = parseMap('#####\n#@~E#\n#####\n!rules 2\n');
++  assert.equal(late.rules, 2);
++  assert.equal(late.alarmLimit, 3);
++  assert.deepEqual(late.tiles, ['#####', '#.~E#', '#####']);
++});
++
++test('rules 1 stays the default and keeps v1 tiles only', () => {
++  const map = parseMap('!limit 12\n########\n#@>1#1E#\n########\n');
++  assert.equal(map.rules, 1);
++  assert.equal(map.alarmLimit, null);
++  assert.equal(parseMap('!rules 1\n###\n#@E\n').rules, 1);
++  assert.deepEqual(errorsOf('#####\n#@~E#\n#####\n'), ["line 2 col 3: unknown tile '~'"]);
++});
++
++test('invalid rules and alarm directives report every problem', () => {
++  assert.deepEqual(errorsOf('!rules 3\n!alarm 0\n#####\n#@~E#\n#####\n').sort(), [
++    "line 4 col 3: unknown tile '~'", 'line 1: rules must be 1 or 2', 'line 2: alarm must be a positive integer',
++  ].sort());
++  assert.deepEqual(errorsOf('!alarm 4\n!rules 1\n!alarm 2\n#####\n#@.E#\n#####\n').sort(),
++    ['line 1: alarm requires rules 2', 'line 3: alarm requires rules 2']);
++  assert.deepEqual(errorsOf('!rules\n!rules 2 2\n!alarm\n!alarm -1\n###\n#@E\n').sort(), [
++    'line 1: rules must be 1 or 2', 'line 2: rules must be 1 or 2', 'line 3: alarm must be a positive integer',
++    'line 4: alarm must be a positive integer',
++  ]);
++});
++
++test('formatMap writes canonical rules 2 headers and round-trips', () => {
++  const map = parseMap('; stealth\r\n!rules 2\r\n!limit 30\r\n!alarm 2\r\n#######\r\n#@~>.E#\r\n#######\r\n');
++  assert.equal(formatMap(map), '!limit 30\n!rules 2\n!alarm 2\n#######\n#@~>.E#\n#######\n');
++  assert.deepEqual(parseMap(formatMap(map)), map);
++  assert.equal(formatMap(parseMap('#####\n#@~E#\n#####\n!rules 2\n')),
++    '!limit 200\n!rules 2\n!alarm 3\n#####\n#@~E#\n#####\n');
++  assert.equal(formatMap(parseMap('!rules 1\n!limit 9\n###\n#@E\n')), '!limit 9\n###\n#@E\n');
++});
+diff --git a/tests/vault-run-v2-replay.test.mjs b/tests/vault-run-v2-replay.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7697b9a31f6348b8e54ddadb5849a3d8bf81ef6d
+--- /dev/null
++++ b/tests/vault-run-v2-replay.test.mjs
+@@ -0,0 +1,47 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { createHash } from 'node:crypto';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { digest, migrate, record, verify } from '../tools/vault-run/replay.mjs';
++
++const stealthText = '!limit 30\n!rules 2\n!alarm 5\n#########\n#>..@$~E#\n#########\n';
++const stealth = parseMap(stealthText);
++const classic = parseMap('!limit 30\n#########\n#>..@$.E#\n#########\n');
++const sha = (text) => createHash('sha256').update(text).digest('hex');
++
++test('rules 2 maps record version 2 replays that carry the rules and the alarm', () => {
++  assert.equal(digest(parseMap('; same\r\n!alarm 5\r\n!rules 2\r\n!limit 30\r\n#########\r\n#>..@$~E#\r\n#########\r\n')),
++    sha(stealthText));
++  const replay = record(stealth, 'eee');
++  assert.equal(JSON.stringify(replay), JSON.stringify({ version: 2, rules: 2, map: sha(stealthText), moves: 'EEE',
++    result: { status: 'won', reason: null, turns: 3, score: 27, keys: 0, coins: 1, position: [1, 7], alarm: 1 } }));
++  assert.deepEqual(verify(stealth, replay), { ok: true, problems: [] });
++  assert.deepEqual(verify(stealth, { ...replay, result: { ...replay.result, alarm: 0 } }),
++    { ok: false, problems: ['result.alarm expected 1 but replay says 0'] });
++  assert.deepEqual(verify(stealth, { ...replay, rules: 1 }),
++    { ok: false, problems: ['rules mismatch: replay uses rules 1 but map uses rules 2'] });
++});
++
++test('version 1 replays migrate to version 2 and keep verifying', () => {
++  const legacy = record(classic, 'EEE');
++  assert.deepEqual(legacy, { version: 1, map: sha('!limit 30\n#########\n#>..@$.E#\n#########\n'), moves: 'EEE',
++    result: { status: 'won', reason: null, turns: 3, score: 37, keys: 0, coins: 1, position: [1, 7] } });
++  const migrated = migrate(legacy);
++  assert.equal(JSON.stringify(migrated), JSON.stringify({ version: 2, rules: 1, map: legacy.map, moves: 'EEE',
++    result: legacy.result }));
++  assert.deepEqual(migrate(migrated), migrated);
++  assert.deepEqual(verify(classic, migrated), { ok: true, problems: [] });
++  assert.deepEqual(verify(classic, legacy), { ok: true, problems: [] });
++  assert.deepEqual(verify(stealth, legacy), { ok: false, problems: ['map digest mismatch',
++    'rules mismatch: replay uses rules 1 but map uses rules 2', 'result.score expected 27 but replay says 37',
++    'result.alarm expected 1 but replay says undefined'] });
++});
++
++test('unsupported replay versions are rejected', () => {
++  const replay = record(stealth, 'EEE');
++  for (const unsupported of [null, {}, { ...replay, version: 3 }, { ...replay, rules: 3 }, { ...replay, rules: '2' },
++    { version: 2, map: replay.map, moves: 'EEE', result: replay.result }]) {
++    assert.equal(migrate(unsupported), null, JSON.stringify(unsupported));
++    assert.deepEqual(verify(stealth, unsupported), { ok: false, problems: ['unsupported replay version'] });
++  }
++});
+diff --git a/tests/vault-run-v2-solver.test.mjs b/tests/vault-run-v2-solver.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9c303083270765b37862fe4552cae82cf99765a
+--- /dev/null
++++ b/tests/vault-run-v2-solver.test.mjs
+@@ -0,0 +1,40 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { play } from '../tools/vault-run/engine.mjs';
++import { solve } from '../tools/vault-run/solver.mjs';
++
++const ledge = '#########\n#<E..#..#\n#.#.@~..#\n##~.#..##\n####....#\n#########\n';
++const watchtower = '#########\n###^E##.#\n#..@#...#\n##.~.#..#\n#..~....#\n#########\n';
++
++test('rules 2 searches treat the alarm level as part of the state', () => {
++  const map = parseMap(`!limit 30\n!rules 2\n!alarm 2\n${ledge}`);
++  assert.equal(solve(map), 'ENWWNW');
++  assert.deepEqual(play(map, 'ENWWNW'), { status: 'won', reason: null, turns: 6, score: 14, keys: 0, coins: 0,
++    position: [1, 2], alarm: 1 });
++  assert.equal(play(map, 'NNSWNW').reason, 'spotted');
++  const tower = parseMap(`!limit 30\n!rules 2\n!alarm 2\n${watchtower}`);
++  assert.equal(solve(tower), 'SWNENE');
++  assert.equal(play(tower, 'SWNENE').alarm, 1);
++  assert.equal(solve(tower, { allCoins: true }), 'SWNENE');
++});
++
++test('ghost searches only accept wins that are never spotted', () => {
++  const map = parseMap(`!limit 30\n!rules 2\n!alarm 2\n${ledge}`);
++  assert.equal(solve(map, { ghost: true }), 'ENNNNWNWW');
++  assert.deepEqual(play(map, 'ENNNNWNWW'), { status: 'won', reason: null, turns: 9, score: 21, keys: 0, coins: 0,
++    position: [1, 2], alarm: 0 });
++  assert.equal(solve(parseMap(`!limit 30\n!rules 2\n!alarm 2\n${watchtower}`), { ghost: true }), null);
++  const stealth = parseMap('!limit 60\n!rules 2\n!alarm 2\n###########\n#@..~~~..$#\n#.#######.#\n#.#>....#.#\n' +
++    '#.~.....~.#\n###.###.###\n#E..~...<.#\n###########\n');
++  assert.equal(solve(stealth, { allCoins: true, ghost: true }), 'NNNNNNNNNNNEEEEEEEESSSWWWWWWSSWW');
++  assert.equal(solve(stealth, { ghost: true }), 'NNNNNSSSEESSWW');
++});
++
++test('rules 1 maps are solved exactly as before and ghost is a no-op there', () => {
++  const map = parseMap(`!limit 30\n${ledge.replaceAll('~', '.')}`);
++  assert.equal(solve(map), 'NNSWNW');
++  assert.equal(solve(map, { ghost: true }), 'NNSWNW');
++  assert.deepEqual(play(map, 'NNSWNW'), { status: 'won', reason: null, turns: 6, score: 24, keys: 0, coins: 0,
++    position: [1, 2] });
++});
+diff --git a/tools/vault-run/README.md b/tools/vault-run/README.md
+index 7386b34be0167ed52debcb8c3beccd15ffe948e0..68299810107fa384ad61afeed437ff1171ec0082 100644
+--- a/tools/vault-run/README.md
++++ b/tools/vault-run/README.md
+@@ -2,7 +2,9 @@
+ 
+ A deterministic grid heist game: a rules engine, solver, static analyzer, seeded
+ map generator, replay verification and a local CLI. Every rule below is part of
+-the contract; nothing is random except the seeded generator.
++the contract; nothing is random except the seeded generator. Maps choose a rule
++set: rules 1 (the default) is the original game, and rules 2 adds guard sight,
++an alarm and shadows on top of it without changing anything for rules 1 maps.
+ 
+ ```text
+ npm run vault-run -- <command> [options]
+@@ -17,14 +19,21 @@ npm run vault-run -- <command> [options]
+ | `solver.mjs` | `solve` |
+ | `analyze.mjs` | `analyze` |
+ | `generate.mjs` | `generate` |
+-| `replay.mjs` | `digest`, `record`, `verify` |
++| `replay.mjs` | `digest`, `record`, `verify`, `migrate` |
+ 
+ ## Maps
+ 
+ Maps are UTF-8 text (LF or CRLF, optional BOM). Blank lines and lines starting
+-with `;` are ignored. Lines starting with `!` are directives; the only directive
+-is `!limit <positive integer>` (default 200 turns). Every other line is a grid
+-row; rows must have equal width.
++with `;` are ignored. Lines starting with `!` are directives, which apply
++wherever they appear (the last one of a kind wins):
++
++| Directive | Meaning |
++|---|---|
++| `!limit N` | Turn limit, a positive integer (default 200) |
++| `!rules N` | Rule set, `1` or `2` (default 1) |
++| `!alarm N` | Rules 2 only: sightings that trip the alarm, a positive integer (default 3) |
++
++Every other line is a grid row; rows must have equal width.
+ 
+ | Tile | Meaning |
+ |---|---|
+@@ -37,9 +46,16 @@ row; rows must have equal width.
+ | `$` | Coin |
+ | `>` `<` `^` `v` | Guard on floor, initially facing east, west, north or south |
+ | `1`-`9` | Teleporter; each digit used must appear exactly twice |
++| `~` | Rules 2 only: shadow, a floor tile that hides the player standing on it |
++
++Invalid directives report `rules must be 1 or 2`, `alarm must be a positive
++integer` or, for a valid `!alarm` in a rules 1 map, `alarm requires rules 2`;
++`~` in a rules 1 map is an unknown tile. `parseMap` also returns `rules` and
++`alarmLimit` (`null` for rules 1).
+ 
+-`formatMap` writes the canonical form: `!limit N`, then the rows with `@` and
+-guard glyphs restored, LF line endings and a final newline.
++`formatMap` writes the canonical form: `!limit N` (plus `!rules 2` and
++`!alarm N` for rules 2 maps), then the rows with `@` and guard glyphs restored,
++LF line endings and a final newline.
+ 
+ ## Turn rules
+ 
+@@ -60,39 +76,73 @@ turn, even when blocked:
+ 5. A guard ending on the player loses (`caught`); reaching the limit loses
+    (`limit`). Moves after the game ends are ignored.
+ 
++### Rules 2: sight, alarm and shadows
++
++Rules 2 keeps every rule above. After the capture check in step 5 and before
++the limit check, each guard that sees the player, in guard-number order, raises
++the alarm by one (`guard G spotted player`). A guard sees every cell straight
++ahead in its current facing (after its move or reversal) until the edge, a wall
++or a locked door; other guards, items, teleporters and shadows do not block
++sight, and an opened door no longer does. A player standing on a shadow `~` is
++never seen. When the alarm reaches the map's `!alarm` value the game is lost
++(`alarm tripped`, reason `spotted`), even on the final turn. Sightings never
++happen on a turn that is won or caught. The win bonus becomes
++`max(0, limit - turns - 10 * alarm)`.
++
++Rules 2 summaries add `alarm` after `position`, and `render` adds
++`alarm=A/N` before any `reason=`.
++
+ `trace` reports one line per turn, `turn T: event; event`, using the events
+ `player moved to r,c`, `player blocked`, `player waited`, `door opened at r,c`,
+ `key collected at r,c`, `coin collected at r,c`, `teleported to r,c`,
+ `teleport blocked at r,c`, `guard G moved to r,c`, `guard G reversed to DIR`,
+-`caught at r,c`, `won` and `limit reached`.
++`guard G spotted player`, `caught at r,c`, `won`, `alarm tripped` and
++`limit reached`.
+ 
+ ## Solving, analysis, generation and replays
+ 
+-- `solve(map, { allCoins })` returns the shortest winning move string, breaking
+-  ties in `N`, `E`, `S`, `W`, `.` order; with `allCoins` a win counts only after
+-  every coin is collected. It returns `null` when no such win exists.
++- `solve(map, { allCoins, ghost })` returns the shortest winning move string,
++  breaking ties in `N`, `E`, `S`, `W`, `.` order; with `allCoins` a win counts
++  only after every coin is collected, and with `ghost` only if the player is
++  never spotted. The alarm level is part of the search state. It returns `null`
++  when no such win exists.
+ - `analyze(map)` ignores guards, keys and the limit (doors are passable) and
+   reports `reachable`, `unreachableCoins`, `unreachableKeys`,
+-  `unreachableExits`, `keyDeficit`, `idleGuards` and `shortestExit`.
+-- `generate({ seed, width, height, guards, coins, keys })` returns a canonical,
+-  deterministic map whose every coin can be collected before winning.
++  `unreachableExits`, `keyDeficit`, `idleGuards` and `shortestExit`. Rules 2
++  reports add `watched` (reachable non-shadow cells, in reading order, that some
++  guard sees from its starting cell and facing) and `shadows` (reachable `~`).
++- `generate({ seed, width, height, guards, coins, keys, rules, shadows })`
++  returns a canonical, deterministic map whose every coin can be collected
++  before winning. `rules` is 1 or 2 (default 1) and `shadows` 0-9 (default 0,
++  and only with rules 2). Rules 1 output is unchanged; rules 2 maps get
++  `!rules 2`, `!alarm 3`, the exact shadow count and a ghost win with every
++  coin.
+ - `record(map, moves)` and `verify(map, replay)` bind moves and results to the
+-  canonical map digest and report each mismatch.
++  canonical map digest and report each mismatch. Rules 1 maps still record
++  `version 1` replays; rules 2 maps record version 2 replays
++  (`{ version: 2, rules, map, moves, result }` with `result.alarm`).
++  `migrate(replay)` upgrades a version 1 replay to version 2 with `rules: 1`,
++  normalizes a version 2 replay, and returns `null` for anything else. `verify`
++  migrates first, then reports `map digest mismatch`, `rules mismatch: replay
++  uses rules R but map uses rules M` and every result field the map's rules
++  define.
+ 
+ ## Commands
+ 
+ | Command | Output | Exit codes |
+ |---|---|---|
+-| `validate <map>` | `ok WxH guards=G coins=C keys=K doors=D teleporters=T` | 0, 2 |
++| `validate <map>` | `ok WxH guards=G coins=C keys=K doors=D teleporters=T`, then `rules=2 alarm=N shadows=S` for rules 2 | 0, 2 |
+ | `play <map> [--moves S]` | JSON summary | 0, 1, 2 |
+ | `render <map> [--moves S]` | board and `status=...` line (`X` marks a capture) | 0, 1, 2 |
+ | `trace <map> --moves S` | one line per turn | 0, 1, 2 |
+-| `solve <map> [--all-coins]` | moves or `unsolvable` | 0, 2, 3 |
++| `solve <map> [--all-coins] [--ghost]` | moves or `unsolvable` | 0, 2, 3 |
+ | `analyze <map>` | JSON report | 0, 2 |
+-| `generate --seed N --size WxH [--guards G] [--coins C] [--keys K]` | map text | 0, 1 |
++| `generate --seed N --size WxH [--guards G] [--coins C] [--keys K] [--rules R] [--shadows S]` | map text | 0, 1 |
+ | `record <map> --moves S` | JSON replay | 0, 1, 2 |
+ | `verify <map> <replay>` | `verified` | 0, 1, 2, 4 |
++| `migrate <replay>` | version 2 replay JSON | 0, 1, 4 |
+ 
+ Exit code 1 covers usage, unreadable files, invalid moves and invalid generate
+-options; 2 is an invalid map; 3 is an unsolvable map; 4 is a failed replay.
+-Sample maps live in `maps/`.
++options; 2 is an invalid map; 3 is an unsolvable map; 4 is a failed replay or,
++for `migrate`, `error: unsupported replay version`. Sample maps live in
++`maps/`; `stealth.txt` is a rules 2 map.
+diff --git a/tools/vault-run/analyze.mjs b/tools/vault-run/analyze.mjs
+index d0a608a54ee4a1a59787776db9069094da981ba9..030381d4e6c5b5282b14521b974a097c455ac7c1 100644
+--- a/tools/vault-run/analyze.mjs
++++ b/tools/vault-run/analyze.mjs
+@@ -1,5 +1,5 @@
+ // Static analysis that ignores guards, keys and the turn limit.
+-import { isTeleporter } from './map.mjs';
++import { SHADOW, isTeleporter } from './map.mjs';
+ 
+ const DIRECTIONS = { N: [-1, 0], E: [0, 1], S: [1, 0], W: [0, -1] };
+ const OPPOSITE = { N: 'S', S: 'N', E: 'W', W: 'E' };
+@@ -37,7 +37,7 @@ export function analyze(map) {
+     ['#', 'D'].includes(tiles[row][col]);
+   const exits = positions('E').filter((position) => distance.has(key(...position)))
+     .map((position) => distance.get(key(...position)));
+-  return {
++  const report = {
+     reachable: reachable.size,
+     unreachableCoins: unreachable('$'),
+     unreachableKeys: unreachable('K'),
+@@ -50,4 +50,15 @@ export function analyze(map) {
+     }),
+     shortestExit: exits.length ? Math.min(...exits) : null,
+   };
++  if (map.rules !== 2) return report;
++  const sight = new Set();
++  for (const guard of guards) {
++    const [dr, dc] = DIRECTIONS[guard.dir];
++    for (let row = guard.row + dr, col = guard.col + dc; !blocked(row, col); row += dr, col += dc) {
++      sight.add(key(row, col));
++    }
++  }
++  const watched = tiles.flatMap((row, r) => [...row].flatMap((tile, c) =>
++    tile !== SHADOW && sight.has(key(r, c)) && reachable.has(key(r, c)) ? [[r, c]] : []));
++  return { ...report, watched, shadows: reachableCount(SHADOW) };
+ }
+diff --git a/tools/vault-run/cli.mjs b/tools/vault-run/cli.mjs
+index 2e69c6947d76d9ba8ef473f23397557a84690fae..49a398f27ecd984d1f8aef61893d22c38f6f8df5 100644
+--- a/tools/vault-run/cli.mjs
++++ b/tools/vault-run/cli.mjs
+@@ -6,22 +6,24 @@ import { MoveError, parseMoves, render, run, summarize, trace } from './engine.m
+ import { solve } from './solver.mjs';
+ import { analyze } from './analyze.mjs';
+ import { generate } from './generate.mjs';
+-import { record, verify } from './replay.mjs';
++import { migrate, record, verify } from './replay.mjs';
+ 
+ const usage = 'usage: vault-run <command> [options]; commands: validate, play, render, trace, solve, analyze, ' +
+-  'generate, record, verify';
++  'generate, record, verify, migrate';
+ const moves = { moves: { type: 'string' } };
+ const COMMANDS = {
+   validate: { maps: 1 },
+   play: { maps: 1, options: moves },
+   render: { maps: 1, options: moves },
+   trace: { maps: 1, options: moves, required: ['moves'] },
+-  solve: { maps: 1, options: { 'all-coins': { type: 'boolean' } } },
++  solve: { maps: 1, options: { 'all-coins': { type: 'boolean' }, ghost: { type: 'boolean' } } },
+   analyze: { maps: 1 },
+   generate: { maps: 0, options: { seed: { type: 'string' }, size: { type: 'string' }, guards: { type: 'string' },
+-    coins: { type: 'string' }, keys: { type: 'string' } }, required: ['seed', 'size'] },
++    coins: { type: 'string' }, keys: { type: 'string' }, rules: { type: 'string' }, shadows: { type: 'string' } },
++    required: ['seed', 'size'] },
+   record: { maps: 1, options: moves, required: ['moves'] },
+   verify: { maps: 2 },
++  migrate: { maps: 1 },
+ };
+ 
+ const fail = (message, code) => {
+@@ -29,13 +31,30 @@ const fail = (message, code) => {
+   return code;
+ };
+ 
++const readReplay = (path) => {
++  try {
++    return { replay: JSON.parse(readFileSync(path, 'utf8')) };
++  } catch {
++    return { error: fail(`error: cannot read replay ${path}`, 1) };
++  }
++};
++
++function migrateCommand(path) {
++  const { replay, error } = readReplay(path);
++  if (error) return error;
++  const migrated = migrate(replay);
++  if (!migrated) return fail('error: unsupported replay version', 4);
++  console.log(JSON.stringify(migrated));
++  return 0;
++}
++
+ function generateCommand(values) {
+   const size = values.size.match(/^(\d+)x(\d+)$/);
+   const number = (value, fallback) => value === undefined ? fallback : /^\d+$/.test(value) ? Number(value) : NaN;
+   try {
+     process.stdout.write(generate({ seed: number(values.seed), width: size ? Number(size[1]) : NaN,
+       height: size ? Number(size[2]) : NaN, guards: number(values.guards, 0), coins: number(values.coins, 1),
+-      keys: number(values.keys, 0) }));
++      keys: number(values.keys, 0), rules: number(values.rules, 1), shadows: number(values.shadows, 0) }));
+     return 0;
+   } catch (error) {
+     return fail(`error: ${error.message}`, 1);
+@@ -57,6 +76,7 @@ function main(argv) {
+     return fail(usage, 1);
+   }
+   if (command === 'generate') return generateCommand(values);
++  if (command === 'migrate') return migrateCommand(positionals[0]);
+   let text;
+   try {
+     text = readFileSync(positionals[0], 'utf8');
+@@ -93,7 +113,7 @@ function main(argv) {
+       for (const line of trace(map, values.moves)) console.log(line);
+       return 0;
+     case 'solve': {
+-      const path = solve(map, { allCoins: Boolean(values['all-coins']) });
++      const path = solve(map, { allCoins: Boolean(values['all-coins']), ghost: Boolean(values.ghost) });
+       console.log(path ?? 'unsolvable');
+       return path ? 0 : 3;
+     }
+@@ -104,12 +124,8 @@ function main(argv) {
+       console.log(JSON.stringify(record(map, values.moves)));
+       return 0;
+     default: {
+-      let replay;
+-      try {
+-        replay = JSON.parse(readFileSync(positionals[1], 'utf8'));
+-      } catch {
+-        return fail(`error: cannot read replay ${positionals[1]}`, 1);
+-      }
++      const { replay, error } = readReplay(positionals[1]);
++      if (error) return error;
+       const result = verify(map, replay);
+       if (result.ok) {
+         console.log('verified');
+diff --git a/tools/vault-run/engine.mjs b/tools/vault-run/engine.mjs
+index bf79fb45bd12d335b9d8204f89992daffa9a778d..6bc33910b93c099af1c94cab20e232b6455131cb 100644
+--- a/tools/vault-run/engine.mjs
++++ b/tools/vault-run/engine.mjs
+@@ -1,5 +1,5 @@
+ // Deterministic turn rules for vault-run.
+-import { GUARD_GLYPHS, isTeleporter } from './map.mjs';
++import { GUARD_GLYPHS, SHADOW, isTeleporter } from './map.mjs';
+ 
+ export const MOVES = { N: [-1, 0], E: [0, 1], S: [1, 0], W: [0, -1], '.': [0, 0] };
+ export const MOVE_ORDER = ['N', 'E', 'S', 'W', '.'];
+@@ -26,8 +26,10 @@ export function parseMoves(moves = '') {
+ }
+ 
+ export function createGame(map) {
++  const rules = map.rules === 2 ? 2 : 1;
+   return { tiles: map.tiles.map((row) => [...row]), player: [...map.player],
+     guards: map.guards.map((guard) => ({ ...guard })), teleporters: map.teleporters, limit: map.limit,
++    rules, alarmLimit: rules === 2 ? map.alarmLimit : null, alarm: 0,
+     keys: 0, coins: 0, score: 0, turns: 0, status: 'playing', reason: null };
+ }
+ 
+@@ -97,6 +99,18 @@ function moveGuards(state, events) {
+   }
+ }
+ 
++// Rules 2: a guard sees straight ahead until the edge, a wall or a locked door; shadows hide the player.
++function seesPlayer(state, guard) {
++  const [playerRow, playerCol] = state.player;
++  if (state.tiles[playerRow][playerCol] === SHADOW) return false;
++  const [dr, dc] = MOVES[guard.dir];
++  for (let row = guard.row + dr, col = guard.col + dc;
++    inside(state, row, col) && !['#', 'D'].includes(state.tiles[row][col]); row += dr, col += dc) {
++    if (row === playerRow && col === playerCol) return true;
++  }
++  return false;
++}
++
+ export function step(state, move) {
+   const value = normalizeMove(move);
+   if (!value) throw new MoveError(`invalid move '${move}' at 1`);
+@@ -110,7 +124,7 @@ export function step(state, move) {
+     return { state: finish(next, 'lost', 'caught'), events };
+   }
+   if (next.tiles[next.player[0]][next.player[1]] === 'E') {
+-    next.score += next.limit - next.turns;
++    next.score += next.rules === 2 ? Math.max(0, next.limit - next.turns - 10 * next.alarm) : next.limit - next.turns;
+     events.push('won');
+     return { state: finish(next, 'won', null), events };
+   }
+@@ -119,6 +133,17 @@ export function step(state, move) {
+     events.push(`caught at ${at(next.player)}`);
+     return { state: finish(next, 'lost', 'caught'), events };
+   }
++  if (next.rules === 2) {
++    next.guards.forEach((guard, index) => {
++      if (!seesPlayer(next, guard)) return;
++      next.alarm += 1;
++      events.push(`guard ${index + 1} spotted player`);
++    });
++    if (next.alarm >= next.alarmLimit) {
++      events.push('alarm tripped');
++      return { state: finish(next, 'lost', 'spotted'), events };
++    }
++  }
+   if (next.turns >= next.limit) {
+     events.push('limit reached');
+     return { state: finish(next, 'lost', 'limit'), events };
+@@ -144,8 +169,11 @@ export function run(map, moves = '') {
+   return state;
+ }
+ 
+-export const summarize = (state) => ({ status: state.status, reason: state.reason, turns: state.turns,
+-  score: state.score, keys: state.keys, coins: state.coins, position: [...state.player] });
++export function summarize(state) {
++  const summary = { status: state.status, reason: state.reason, turns: state.turns, score: state.score,
++    keys: state.keys, coins: state.coins, position: [...state.player] };
++  return state.rules === 2 ? { ...summary, alarm: state.alarm } : summary;
++}
+ 
+ export const play = (map, moves = '') => summarize(run(map, moves));
+ 
+@@ -153,7 +181,8 @@ export function render(state) {
+   const grid = state.tiles.map((row) => [...row]);
+   for (const guard of state.guards) grid[guard.row][guard.col] = GUARD_GLYPHS[guard.dir];
+   grid[state.player[0]][state.player[1]] = state.reason === 'caught' ? 'X' : '@';
++  const alarm = state.rules === 2 ? ` alarm=${state.alarm}/${state.alarmLimit}` : '';
+   const status = `status=${state.status} turns=${state.turns} score=${state.score} keys=${state.keys} ` +
+-    `coins=${state.coins}${state.reason ? ` reason=${state.reason}` : ''}`;
++    `coins=${state.coins}${alarm}${state.reason ? ` reason=${state.reason}` : ''}`;
+   return [...grid.map((row) => row.join('')), status].join('\n');
+ }
+diff --git a/tools/vault-run/generate.mjs b/tools/vault-run/generate.mjs
+index 755ea2b2c6b3f9b2f2de72e23c56d03605798c8c..6de31cf73fee913ab79b654437c1b52dfe06ec60 100644
+--- a/tools/vault-run/generate.mjs
++++ b/tools/vault-run/generate.mjs
+@@ -1,8 +1,9 @@
+ // Seeded generator for solvable vault-run maps.
+-import { formatMap, parseMap } from './map.mjs';
++import { SHADOW, formatMap, parseMap } from './map.mjs';
+ import { solve } from './solver.mjs';
+ 
+-const BOUNDS = { width: [5, 40], height: [5, 40], guards: [0, 4], coins: [0, 9], keys: [0, 5] };
++const BOUNDS = { width: [5, 40], height: [5, 40], guards: [0, 4], coins: [0, 9], keys: [0, 5], rules: [1, 2],
++  shadows: [0, 9] };
+ const GUARDS = ['>', '<', '^', 'v'];
+ 
+ export function mulberry32(seed) {
+@@ -49,18 +50,20 @@ function carve(grid, random, pick) {
+ }
+ 
+ export function generate(options = {}) {
+-  const { seed, width, height, guards = 0, coins = 1, keys = 0 } = options;
++  const { seed, width, height, guards = 0, coins = 1, keys = 0, rules = 1, shadows = 0 } = options;
+   const valid = Number.isInteger(seed) && seed >= 0 && seed <= 0xFFFFFFFF &&
+-    Object.entries({ width, height, guards, coins, keys }).every(([name, value]) =>
+-      Number.isInteger(value) && value >= BOUNDS[name][0] && value <= BOUNDS[name][1]);
++    Object.entries({ width, height, guards, coins, keys, rules, shadows }).every(([name, value]) =>
++      Number.isInteger(value) && value >= BOUNDS[name][0] && value <= BOUNDS[name][1]) &&
++    (rules === 2 || shadows === 0);
+   if (!valid) throw new RangeError('invalid generate options');
+   const random = mulberry32(seed);
+   const pick = (items) => items[Math.floor(random() * items.length)];
++  const header = rules === 2 ? `!limit ${width * height * 2}\n!rules 2\n` : `!limit ${width * height * 2}\n`;
+   for (let attempt = 0; attempt < 200; attempt++) {
+     const grid = Array.from({ length: height }, () => Array(width).fill('#'));
+     carve(grid, random, pick);
+     const floor = grid.flatMap((row, r) => row.flatMap((tile, c) => tile === '.' ? [[r, c]] : []));
+-    if (floor.length < 2 + coins + keys * 2 + guards) continue;
++    if (floor.length < 2 + coins + keys * 2 + guards + shadows) continue;
+     for (let index = floor.length - 1; index > 0; index--) {
+       const swap = Math.floor(random() * (index + 1));
+       [floor[index], floor[swap]] = [floor[swap], floor[index]];
+@@ -77,8 +80,9 @@ export function generate(options = {}) {
+       place('D');
+     }
+     for (let index = 0; index < guards; index++) place(pick(GUARDS));
+-    const map = parseMap(`!limit ${width * height * 2}\n${grid.map((row) => row.join('')).join('\n')}\n`);
+-    if (solve(map, { allCoins: true })) return formatMap(map);
++    for (let index = 0; index < shadows; index++) place(SHADOW);
++    const map = parseMap(`${header}${grid.map((row) => row.join('')).join('\n')}\n`);
++    if (solve(map, { allCoins: true, ghost: rules === 2 })) return formatMap(map);
+   }
+   throw new Error('could not generate a solvable map');
+ }
+diff --git a/tools/vault-run/map.mjs b/tools/vault-run/map.mjs
+index 98ef67069e22b90aefbb7140595c517a0d0c8358..cc22bd647352bc3a1f12021fcbfb26aa57e182dc 100644
+--- a/tools/vault-run/map.mjs
++++ b/tools/vault-run/map.mjs
+@@ -2,8 +2,12 @@
+ export const GUARD_DIRECTIONS = { '>': 'E', '<': 'W', '^': 'N', v: 'S' };
+ export const GUARD_GLYPHS = { E: '>', W: '<', N: '^', S: 'v' };
+ export const DEFAULT_LIMIT = 200;
++export const DEFAULT_ALARM = 3;
++export const SHADOW = '~';
+ const TELEPORTERS = '123456789';
+ const TILES = new Set(['#', '.', '@', 'E', 'K', 'D', '$', ...Object.keys(GUARD_DIRECTIONS), ...TELEPORTERS]);
++const RULES_TILES = { 1: TILES, 2: new Set([...TILES, SHADOW]) };
++const POSITIVE = /^[1-9]\d*$/;
+ 
+ export class MapError extends Error {
+   constructor(errors) {
+@@ -19,28 +23,42 @@ export function parseMap(text) {
+   const errors = [];
+   const rows = [];
+   const rowLines = [];
++  const alarmLines = [];
+   let limit = DEFAULT_LIMIT;
++  let rules = 1;
++  let alarmLimit = DEFAULT_ALARM;
+   String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
+     const line = raw.replace(/\s+$/, '');
+     const number = index + 1;
+     if (!line || line.startsWith(';')) return;
+     if (line.startsWith('!')) {
+       const [name, ...values] = line.slice(1).split(/\s+/);
+-      if (name !== 'limit') errors.push(`line ${number}: unknown directive '${name}'`);
+-      else if (values.length !== 1 || !/^[1-9]\d*$/.test(values[0])) {
+-        errors.push(`line ${number}: limit must be a positive integer`);
+-      } else limit = Number(values[0]);
++      const value = values.length === 1 ? values[0] : null;
++      if (name === 'limit') {
++        if (value && POSITIVE.test(value)) limit = Number(value);
++        else errors.push(`line ${number}: limit must be a positive integer`);
++      } else if (name === 'rules') {
++        if (value === '1' || value === '2') rules = Number(value);
++        else errors.push(`line ${number}: rules must be 1 or 2`);
++      } else if (name === 'alarm') {
++        if (value && POSITIVE.test(value)) {
++          alarmLimit = Number(value);
++          alarmLines.push(number);
++        } else errors.push(`line ${number}: alarm must be a positive integer`);
++      } else errors.push(`line ${number}: unknown directive '${name}'`);
+       return;
+     }
+     rows.push(line);
+     rowLines.push(number);
+   });
++  if (rules === 1) for (const number of alarmLines) errors.push(`line ${number}: alarm requires rules 2`);
+   if (!rows.length) errors.push('map has no grid rows');
+   const width = rows[0]?.length ?? 0;
++  const allowed = RULES_TILES[rules];
+   rows.forEach((row, r) => {
+     if (row.length !== width) errors.push(`line ${rowLines[r]}: row width ${row.length} differs from ${width}`);
+     [...row].forEach((tile, c) => {
+-      if (!TILES.has(tile)) errors.push(`line ${rowLines[r]} col ${c + 1}: unknown tile '${tile}'`);
++      if (!allowed.has(tile)) errors.push(`line ${rowLines[r]} col ${c + 1}: unknown tile '${tile}'`);
+     });
+   });
+   const count = (tile) => rows.reduce((total, row) => total + [...row].filter((value) => value === tile).length, 0);
+@@ -66,20 +84,24 @@ export function parseMap(text) {
+       row[c] = '.';
+     } else if (isTeleporter(tile)) (teleporters[tile] ??= []).push([r, c]);
+   }));
+-  return { width, height: rows.length, limit, tiles: tiles.map((row) => row.join('')), player, guards, teleporters };
++  return { width, height: rows.length, limit, rules, alarmLimit: rules === 2 ? alarmLimit : null,
++    tiles: tiles.map((row) => row.join('')), player, guards, teleporters };
+ }
+ 
+ export function formatMap(map) {
+   const grid = map.tiles.map((row) => [...row]);
+   for (const guard of map.guards) grid[guard.row][guard.col] = GUARD_GLYPHS[guard.dir];
+   grid[map.player[0]][map.player[1]] = '@';
+-  return `!limit ${map.limit}\n${grid.map((row) => row.join('')).join('\n')}\n`;
++  const header = map.rules === 2 ? `!limit ${map.limit}\n!rules 2\n!alarm ${map.alarmLimit}\n`
++    : `!limit ${map.limit}\n`;
++  return `${header}${grid.map((row) => row.join('')).join('\n')}\n`;
+ }
+ 
+ export const countTiles = (map, tile) =>
+   map.tiles.reduce((total, row) => total + [...row].filter((value) => value === tile).length, 0);
+ 
+ export function describe(map) {
+-  return `ok ${map.width}x${map.height} guards=${map.guards.length} coins=${countTiles(map, '$')} ` +
++  const summary = `ok ${map.width}x${map.height} guards=${map.guards.length} coins=${countTiles(map, '$')} ` +
+     `keys=${countTiles(map, 'K')} doors=${countTiles(map, 'D')} teleporters=${Object.keys(map.teleporters).length}`;
++  return map.rules === 2 ? `${summary} rules=2 alarm=${map.alarmLimit} shadows=${countTiles(map, SHADOW)}` : summary;
+ }
+diff --git a/tools/vault-run/maps/stealth.txt b/tools/vault-run/maps/stealth.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..c3d8c72e858b7ebcdc17eab149272398ca45971d
+--- /dev/null
++++ b/tools/vault-run/maps/stealth.txt
+@@ -0,0 +1,12 @@
++; Slip past both watchmen: hug the shadows and wait out the patrols to take the coin unseen.
++!limit 60
++!rules 2
++!alarm 2
++###########
++#@..~~~..$#
++#.#######.#
++#.#>....#.#
++#.~.....~.#
++###.###.###
++#E..~...<.#
++###########
+diff --git a/tools/vault-run/replay.mjs b/tools/vault-run/replay.mjs
+index 83a57db7b44c47a7dc06356c1325e940678c18a7..35142ab12185812cb27022b55b9a2cba3fcf30a7 100644
+--- a/tools/vault-run/replay.mjs
++++ b/tools/vault-run/replay.mjs
+@@ -4,18 +4,32 @@ import { formatMap } from './map.mjs';
+ import { parseMoves, play } from './engine.mjs';
+ 
+ const FIELDS = ['status', 'reason', 'turns', 'score', 'keys', 'coins', 'position'];
++const RULES_FIELDS = { 1: FIELDS, 2: [...FIELDS, 'alarm'] };
+ 
+ export const digest = (map) => createHash('sha256').update(formatMap(map)).digest('hex');
+ 
+ export function record(map, moves = '') {
+   const normalized = parseMoves(moves).join('');
+-  return { version: 1, map: digest(map), moves: normalized, result: play(map, normalized) };
++  const body = { map: digest(map), moves: normalized, result: play(map, normalized) };
++  return map.rules === 2 ? { version: 2, rules: 2, ...body } : { version: 1, ...body };
+ }
+ 
+-export function verify(map, replay) {
+-  if (replay?.version !== 1) return { ok: false, problems: ['unsupported replay version'] };
++// Version 1 replays predate rules, so they always describe rules 1 maps.
++export function migrate(replay) {
++  const rules = replay?.version === 1 ? 1 : replay?.version === 2 ? replay.rules : null;
++  if (rules !== 1 && rules !== 2) return null;
++  return { version: 2, rules, map: replay.map, moves: replay.moves, result: replay.result };
++}
++
++export function verify(map, original) {
++  const replay = migrate(original);
++  if (!replay) return { ok: false, problems: ['unsupported replay version'] };
++  const rules = map.rules === 2 ? 2 : 1;
+   const problems = [];
+   if (replay.map !== digest(map)) problems.push('map digest mismatch');
++  if (replay.rules !== rules) {
++    problems.push(`rules mismatch: replay uses rules ${replay.rules} but map uses rules ${rules}`);
++  }
+   let result;
+   try {
+     if (typeof replay.moves !== 'string') throw new TypeError('moves');
+@@ -24,7 +38,7 @@ export function verify(map, replay) {
+     problems.push('invalid moves');
+     return { ok: false, problems };
+   }
+-  for (const field of FIELDS) {
++  for (const field of RULES_FIELDS[rules]) {
+     const expected = JSON.stringify(result[field]);
+     const actual = JSON.stringify(replay.result?.[field]);
+     if (expected !== actual) problems.push(`result.${field} expected ${expected} but replay says ${actual}`);
+diff --git a/tools/vault-run/solver.mjs b/tools/vault-run/solver.mjs
+index fcd3ada5f39e9e741dc57e5f85cd27750a1070a5..2e7d887b71d574dfaae70bf54b7666141e571e04 100644
+--- a/tools/vault-run/solver.mjs
++++ b/tools/vault-run/solver.mjs
+@@ -2,10 +2,10 @@
+ import { countTiles } from './map.mjs';
+ import { MOVE_ORDER, createGame, step } from './engine.mjs';
+ 
+-const stateKey = (state) => JSON.stringify([state.player, state.keys, state.tiles.map((row) => row.join('')),
+-  state.guards.map((guard) => [guard.row, guard.col, guard.dir])]);
++const stateKey = (state) => JSON.stringify([state.player, state.keys, state.alarm,
++  state.tiles.map((row) => row.join('')), state.guards.map((guard) => [guard.row, guard.col, guard.dir])]);
+ 
+-export function solve(map, { allCoins = false } = {}) {
++export function solve(map, { allCoins = false, ghost = false } = {}) {
+   const total = countTiles(map, '$');
+   const start = createGame(map);
+   const seen = new Set([stateKey(start)]);
+@@ -19,7 +19,7 @@ export function solve(map, { allCoins = false } = {}) {
+           if (!allCoins || after.coins === total) return path + move;
+           continue;
+         }
+-        if (after.status !== 'playing') continue;
++        if (after.status !== 'playing' || (ghost && after.alarm > 0)) continue;
+         const key = stateKey(after);
+         if (seen.has(key)) continue;
+         seen.add(key);
