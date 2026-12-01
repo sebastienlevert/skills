@@ -119,8 +119,9 @@ review.
    The catalog lists the host's current models: the model IDs the native task
    tool offers, or a host-verified catalog file (an array, or an object whose
    `models` array came from the native SDK). Pass the returned `request`
-   model/effort and `prompt` unchanged to **one synchronous** native task, and
-   follow the returned `controller` steps.
+   model/effort and `prompt` **verbatim** (never rewrite, summarize or rename
+   it: its first line binds the worker contract) to **one synchronous** native
+   task, and follow the returned `controller` steps.
 3. The worker derives every requirement from the authoritative request, edits
    the checkout in place in a few batched turns, runs its focused and
    functional checks, reviews its complete diff against those requirements, and
@@ -150,9 +151,12 @@ critical path costs time, so batch them.
 1. Plan in few turns. In one response, run the config preflight, read the
    request and list the acceptance tests (names only). Cut units along module
    or file boundaries with disjoint `writePaths`; give every shared file
-   (manifests, README, registries) to exactly one unit. Write the shared
-   contract that units rely on: signatures, data shapes, file layout and exact
-   messages. The contract is the controller's main contribution.
+   (manifests, README, registries) to exactly one unit. Balance units by
+   expected work, since the slowest unit sets elapsed time: split a heavy group
+   of modules across units rather than bundling it, up to the concurrency
+   limit. Write the shared contract that units rely on: signatures, data
+   shapes, file layout and exact messages. The contract is the controller's
+   main contribution.
 2. Write the plan and generate the units in one shell command:
 
    ```text
