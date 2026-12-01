@@ -30,9 +30,10 @@ export const ARMS = Object.freeze({
   auto: { side: 'candidate', roles: ['implement', 'test-plan', 'swarm'], entry: 'implement' },
   advisor: { side: 'advisor', roles: ['implement', 'test-plan', 'advisor'], entry: 'advisor' },
   luna: { side: 'baseline', roles: ['implement', 'test-plan'], entry: 'implement' },
+  mai: { side: 'baseline', roles: ['implement', 'test-plan'], entry: 'implement' },
   fast: { side: 'candidate', roles: ['implement', 'test-plan', 'swarm'], entry: 'implement' },
 });
-export const SELF_EXECUTING_ARMS = ['direct', 'luna'];
+export const SELF_EXECUTING_ARMS = ['direct', 'luna', 'mai'];
 export const ADVISOR_CONTRACT = /^Advisor consult: [a-z0-9][a-z0-9-]{0,63} \((?:plan|review|stuck|decision)\)\./;
 
 export async function loadWorkflowInputs(home) {
@@ -42,7 +43,8 @@ export async function loadWorkflowInputs(home) {
       manifest.transformationVersion !== 2) throw new Error('Unsupported workflow input version');
   const profileText = async (name) => (await readFile(join(home, 'profiles', name), 'utf8')).replace(/\r\n/g, '\n');
   const profiles = { advisor: JSON.parse(await profileText('advisor.json')),
-    executor: JSON.parse(await profileText('executor.json')) };
+    executor: JSON.parse(await profileText('executor.json')),
+    mai: JSON.parse(await profileText('mai.json')) };
   if (!Number.isInteger(profiles.advisor.maxConsults) || profiles.advisor.maxConsults < 1 ||
       typeof profiles.executor.model !== 'string') throw new Error('Invalid advisor/executor profile');
   const arms = {};

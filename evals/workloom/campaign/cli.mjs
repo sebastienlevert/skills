@@ -16,16 +16,16 @@ Commands:
       failed:   count trial n as its arm's failed trial and continue at n+1.
       excluded: infrastructure failure; keep its credits charged, archive its
                 results, reset its workspace slot and rerun it.
-  report <dir> [--treatment <arm>] [--minimum-pairs <n>]
-      Compare each non-direct arm (or one treatment) against direct. When <dir>/quality.json
+  report <dir> [--treatment <arm>] [--baseline <arm>] [--minimum-pairs <n>]
+      Compare each other arm (or one treatment) against --baseline (default direct). When <dir>/quality.json
       exists, each arm also gets time, credits, tokens and quality side by side, with a
       quality-equivalence verdict.
-  quality <dir> [--suite on|off] [--judge on|off] [--judge-model <id>] [--max-judge-credits <n>]
+  quality <dir> [--baseline <arm>] [--suite on|off] [--judge on|off] [--judge-model <id>] [--max-judge-credits <n>]
       Score finished trials into <dir>/quality.json (cached by workspace fingerprint): change
       scope and hygiene against the reference patch, the final gate receipt and, with --suite on
       (default), the reference commit's complete test suite run on a mirror of each workspace.
       --judge on adds a blind, tool-less pairwise review of every treatment trial against its
-      matched direct trial (default model claude-sonnet-5.5, capped by --max-judge-credits, 300).
+      matched baseline trial (default model claude-sonnet-5.5, capped by --max-judge-credits, 300).
   costs <dir>
       Attribute controller and worker credits to the preceding tool categories.
 `;
@@ -35,8 +35,8 @@ const COMMANDS = {
   run: { positionals: 1 },
   status: { positionals: 1 },
   reconcile: { positionals: 1, required: ['sequence', 'as'], optional: ['reserve', 'note'] },
-  report: { positionals: 1, optional: ['treatment', 'minimum-pairs'] },
-  quality: { positionals: 1, optional: ['suite', 'judge', 'judge-model', 'max-judge-credits'] },
+  report: { positionals: 1, optional: ['treatment', 'baseline', 'minimum-pairs'] },
+  quality: { positionals: 1, optional: ['baseline', 'suite', 'judge', 'judge-model', 'max-judge-credits'] },
   costs: { positionals: 1 },
 };
 
@@ -89,7 +89,7 @@ export function parseArguments(argv) {
     Object.assign(options, { sequence: integer('sequence'), as: flags.as, reserve, note: flags.note ?? null });
   }
   if (command === 'report') {
-    Object.assign(options, { treatment: flags.treatment,
+    Object.assign(options, { treatment: flags.treatment, baseline: flags.baseline ?? 'direct',
       minimumPairs: flags['minimum-pairs'] === undefined ? 3 : integer('minimum-pairs') });
   }
   if (command === 'quality') {
@@ -98,7 +98,7 @@ export function parseArguments(argv) {
       if (!['on', 'off'].includes(flags[name])) throw new UsageError(`--${name} must be on or off`);
       return flags[name] === 'on';
     };
-    Object.assign(options, { suite: toggle('suite', true), judge: toggle('judge', false),
+    Object.assign(options, { suite: toggle('suite', true), judge: toggle('judge', false), baseline: flags.baseline ?? 'direct',
       judgeModel: flags['judge-model'] ?? 'claude-sonnet-5.5',
       maxJudgeCredits: flags['max-judge-credits'] === undefined ? 300 : integer('max-judge-credits') });
   }

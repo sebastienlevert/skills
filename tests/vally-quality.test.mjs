@@ -144,7 +144,9 @@ test('the pairwise judge is blind, tool-less and schema-bound, and meters sessio
 
 test('quality CLI options default to the suite without a paid judge and validate toggles', () => {
   assert.deepEqual(parseArguments(['quality', 'dir']), { command: 'quality', target: 'dir', suite: true,
-    judge: false, judgeModel: 'claude-sonnet-5.5', maxJudgeCredits: 300 });
+    judge: false, baseline: 'direct', judgeModel: 'claude-sonnet-5.5', maxJudgeCredits: 300 });
+  assert.equal(parseArguments(['quality', 'dir', '--baseline', 'luna']).baseline, 'luna');
+  assert.equal(parseArguments(['report', 'dir', '--baseline', 'luna']).baseline, 'luna');
   assert.equal(parseArguments(['quality', 'dir', '--judge', 'on', '--max-judge-credits', '50']).maxJudgeCredits, 50);
   assert.throws(() => parseArguments(['quality', 'dir', '--suite', 'maybe']), /--suite must be on or off/);
 });
@@ -232,4 +234,25 @@ test('judge validation rejects incomplete or coercible scores rather than manufa
     assert.throws(() => validateJudgment({ ...valid, a: { ...valid.a, correctness: value } }), /Invalid judge evidence/);
   }
   assert.equal(validateJudgment(valid), valid);
+});
+
+test('quality evidence compares MAI with Luna and cannot borrow judgments from a different baseline', () => {
+  const f = qualityFixture();
+  const [control, treatment] = f.manifest.order;
+  control.variant = 'luna';
+  treatment.variant = 'mai';
+  f.quality.trials['luna/case#0'] = f.quality.trials['direct/case#0'];
+  f.quality.trials['mai/case#0'] = f.quality.trials['fast/case#0'];
+  const judgment = f.quality.judgments['fast/case#0'];
+  judgment.baseline = 'luna';
+  judgment.control = judgment.direct;
+  judgment.identity = judgmentIdentity(treatment, control, f.quality.trials, judgment.model, judgment.effort);
+  f.quality.judgments['mai/case#0'] = judgment;
+  const report = () => qualitySummary(f.manifest, f.progress, f.quality, 'mai', { baseline: 'luna' });
+  assert.equal(report().verdict, 'quality-equivalent');
+  assert.deepEqual(Object.keys(report().cases.case.efficiency), ['mai', 'luna']);
+  assert.equal(report().cases.case.judge.baselineMean, 4);
+  assert.equal(report().cases.case.judge.directMean, undefined);
+  judgment.baseline = 'direct';
+  assert.equal(report().verdict, 'objective-only');
 });

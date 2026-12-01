@@ -258,16 +258,16 @@ export async function reconcileCampaign(dir, { sequence, as, reserve = 0, note =
   } finally { await release(); }
 }
 
-export async function reportCampaign(dir, { treatment, minimumPairs = 3 } = {}) {
+export async function reportCampaign(dir, { treatment, baseline = 'direct', minimumPairs = 3 } = {}) {
   const manifest = await readManifest(resolve(dir));
-  if (!manifest.arms.includes('direct')) {
-    throw new Error('Reports compare treatments against the direct arm, which this campaign did not run');
+  if (!manifest.arms.includes(baseline)) {
+    throw new Error(`Reports compare against the ${baseline} arm, which this campaign did not run`);
   }
-  const treatments = treatment ? [treatment] : manifest.arms.filter((arm) => arm !== 'direct');
+  const treatments = treatment ? [treatment] : manifest.arms.filter((arm) => arm !== baseline);
   if (!treatments.length) throw new Error('This campaign has no treatment arm to compare');
   for (const arm of treatments) {
-    if (arm === 'direct' || !manifest.arms.includes(arm)) {
-      throw new Error(`Treatment ${arm} is not a non-direct arm of this campaign`);
+    if (arm === baseline || !manifest.arms.includes(arm)) {
+      throw new Error(`Treatment ${arm} is not a non-${baseline} arm of this campaign`);
     }
   }
   const [{ compareRecords }, { loadRepositoryBank }, { loadWorkflowInputs }] = await Promise.all([
@@ -280,14 +280,15 @@ export async function reportCampaign(dir, { treatment, minimumPairs = 3 } = {}) 
   const progress = quality ? await readProgress(resolve(dir), manifest) : null;
   const { qualitySummary, bindQualityToWorkspaces } = quality ? await import('./quality.mjs') : {};
   if (quality) quality = await bindQualityToWorkspaces(manifest, quality);
-  return { campaign: manifest.runId, results: records.length, minimumPairs,
+  return { campaign: manifest.runId, baseline, results: records.length, minimumPairs,
     reports: Object.fromEntries(treatments.map((arm) =>
-      [arm, compareRecords(records, scoped, minimumPairs, workflows, { treatment: arm })])),
+      [arm, compareRecords(records, scoped, minimumPairs, workflows, { treatment: arm, baseline })])),
     ...(quality ? { quality: Object.fromEntries(treatments.map((arm) =>
-      [arm, qualitySummary(manifest, progress, quality, arm)])) } : {}) };
+      [arm, qualitySummary(manifest, progress, quality, arm, { baseline })])) } : {}) };
 }
 
-export async function qualityCampaign(dir, { suite = true, judge = false, judgeModel, maxJudgeCredits, log } = {}) {
+export async function qualityCampaign(dir, { suite = true, judge = false, judgeModel, maxJudgeCredits,
+  baseline = 'direct', log } = {}) {
   const { scoreCampaign } = await import('./quality.mjs');
   let createClient;
   if (judge) {
@@ -296,7 +297,7 @@ export async function qualityCampaign(dir, { suite = true, judge = false, judgeM
     const authentication = await currentIdentityOptions();
     createClient = async () => new CopilotClient({ env: runtimeEnv(), ...authentication });
   }
-  return scoreCampaign(dir, { suite, judge, judgeModel, maxJudgeCredits, createClient, log });
+  return scoreCampaign(dir, { suite, judge, judgeModel, maxJudgeCredits, baseline, createClient, log });
 }
 
 export async function costsCampaign(dir) {

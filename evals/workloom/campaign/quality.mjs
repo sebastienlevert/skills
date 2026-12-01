@@ -238,9 +238,10 @@ export async function bindQualityToWorkspaces(manifest, cache) {
 const treatmentIsA = (key) => createHash('sha256').update(key).digest()[0] % 2 === 0;
 
 export async function scoreCampaign(dir, { suite = true, judge = false, judgeModel = 'claude-sonnet-5.5',
-  judgeEffort = 'high', maxJudgeCredits = 300, createClient, log = () => {} } = {}) {
+  judgeEffort = 'high', maxJudgeCredits = 300, baseline = 'direct', createClient, log = () => {} } = {}) {
   dir = resolve(dir);
   const manifest = await readManifest(dir);
+  if (!manifest.arms.includes(baseline)) throw new Error(`Baseline ${baseline} did not run in this campaign`);
   const progress = await readProgress(dir, manifest);
   const { loadRepositoryBank } = await import('../repositories.mjs');
   const { repositoryFingerprint } = await import('../repositories/fingerprint.mjs');
@@ -284,10 +285,11 @@ export async function scoreCampaign(dir, { suite = true, judge = false, judgeMod
   }
   if (judge) {
     if (!createClient) throw new Error('Judging needs an authenticated client factory');
-    let spent = Object.values(cache.judgments).reduce((sum, item) => sum + (item.aiCredits ?? 0), 0);
-    for (const arm of manifest.arms.filter((name) => name !== 'direct')) {
+    let spent = Math.max(cache.judgeCreditsSpent ?? 0,
+      Object.values(cache.judgments).reduce((sum, item) => sum + (item.aiCredits ?? 0), 0));
+    for (const arm of manifest.arms.filter((name) => name !== baseline)) {
       for (const entry of entries.filter((item) => item.variant === arm)) {
-        const direct = entries.find((item) => item.variant === 'direct' && item.case === entry.case &&
+        const direct = entries.find((item) => item.variant === baseline && item.case === entry.case &&
           item.replicate === entry.replicate);
         const key = pairKey(arm, entry);
         if (!direct || !cache.trials[trialKey(entry)] || !cache.trials[trialKey(direct)]) continue;
@@ -303,24 +305,26 @@ export async function scoreCampaign(dir, { suite = true, judge = false, judgeMod
           diffB: a ? directDiff : treatmentDiff }), model: judgeModel, effort: judgeEffort, createClient });
         const treatment = a ? verdict.a : verdict.b, control = a ? verdict.b : verdict.a;
         const preferred = verdict.preferred === 'tie' ? 'tie'
-          : (verdict.preferred === 'A') === a ? 'treatment' : 'direct';
-        cache.judgments[key] = { identity, model: judgeModel, effort: judgeEffort,
-          treatmentWas: a ? 'A' : 'B', treatment, direct: control, preferred, confidence: verdict.confidence,
-          risks: { treatment: a ? verdict.risks_a : verdict.risks_b, direct: a ? verdict.risks_b : verdict.risks_a },
+          : (verdict.preferred === 'A') === a ? 'treatment' : 'baseline';
+        cache.judgments[key] = { identity, baseline, model: judgeModel, effort: judgeEffort,
+          treatmentWas: a ? 'A' : 'B', treatment, control, preferred, confidence: verdict.confidence,
+          risks: { treatment: a ? verdict.risks_a : verdict.risks_b, control: a ? verdict.risks_b : verdict.risks_a },
           delta: round(overall(treatment) - overall(control)), aiCredits: verdict.aiCredits,
           inputTokens: verdict.inputTokens, outputTokens: verdict.outputTokens };
         spent += verdict.aiCredits ?? 0;
+        cache.judgeCreditsSpent = spent;
         await writeJsonAtomic(path, { ...cache, version: QUALITY_VERSION, generatedAt: new Date().toISOString() });
       }
     }
   }
   return { path, trials: Object.keys(cache.trials).length, judgments: Object.keys(cache.judgments).length,
-    judgeCredits: round(Object.values(cache.judgments).reduce((sum, item) => sum + (item.aiCredits ?? 0), 0)) };
+    judgeCredits: round(cache.judgeCreditsSpent ??
+      Object.values(cache.judgments).reduce((sum, item) => sum + (item.aiCredits ?? 0), 0)) };
 }
 
 // Merges efficiency (time, credits, tokens) with quality for one treatment arm; the verdict is quality-first:
 // a treatment is equivalent only when it shows no objective regression and its judged quality is within margin.
-export function qualitySummary(manifest, progress, quality, arm) {
+export function qualitySummary(manifest, progress, quality, arm, { baseline = 'direct' } = {}) {
   const trials = new Map(progress.trials.map((trial) => [trial.sequence, trial]));
   const cases = {};
   for (const id of manifest.cases) {
@@ -358,18 +362,19 @@ export function qualitySummary(manifest, progress, quality, arm) {
         docsGaps: pick((q) => q.objective.docsGap).filter(Boolean).length,
         testFilesTouched: median(pick((q) => q.objective.testFilesTouched)) };
     };
-    const treated = rows(arm), control = rows('direct');
+    const treated = rows(arm), control = rows(baseline);
     const judged = [];
     for (const row of treated) {
       const peer = control.find((item) => item.entry.replicate === row.entry.replicate);
       const item = quality?.judgments?.[pairKey(arm, row.entry)];
-      if (!peer || !evidence(row) || !evidence(peer) || !item ||
+      if (!peer || !evidence(row) || !evidence(peer) || !item || (item.baseline ?? 'direct') !== baseline ||
           item.identity !== judgmentIdentity(row.entry, peer.entry, quality.trials, item.model, item.effort)) continue;
+      const controlScores = item.control ?? item.direct;
       try {
-        validateJudgment({ a: item.treatment, b: item.direct, preferred: 'tie', confidence: item.confidence,
-          risks_a: item.risks?.treatment, risks_b: item.risks?.direct });
+        validateJudgment({ a: item.treatment, b: controlScores, preferred: 'tie', confidence: item.confidence,
+          risks_a: item.risks?.treatment, risks_b: item.risks?.control ?? item.risks?.direct });
       } catch { continue; }
-      judged.push({ ...item, delta: overall(item.treatment) - overall(item.direct) });
+      judged.push({ ...item, control: controlScores, delta: overall(item.treatment) - overall(controlScores) });
     }
     const objectiveRegression = treated.some((row) => {
       const peer = control.find((item) => item.entry.replicate === row.entry.replicate);
@@ -380,9 +385,9 @@ export function qualitySummary(manifest, progress, quality, arm) {
     });
     const delta = judged.length ? round(mean(judged.map((item) => item.delta))) : null;
     const byCriterion = Object.fromEntries(CRITERIA.map((name) =>
-      [name, judged.length ? round(mean(judged.map((item) => item.treatment[name] - item.direct[name]))) : null]));
+      [name, judged.length ? round(mean(judged.map((item) => item.treatment[name] - item.control[name]))) : null]));
     const criticalLoss = judged.some((item) => ['correctness', 'requirements'].some((name) =>
-      item.treatment[name] < item.direct[name] - EQUIVALENCE_MARGIN));
+      item.treatment[name] < item.control[name] - EQUIVALENCE_MARGIN));
     const belowFloor = judged.some((item) => CRITERIA.some((name) => item.treatment[name] < QUALITY_FLOORS[name]));
     const complete = treated.length > 0 && treated.length === control.length &&
       [...treated, ...control].every((row) => completeTrial(row) && objectivePass(row));
@@ -391,13 +396,14 @@ export function qualitySummary(manifest, progress, quality, arm) {
     const verdict = objectiveRegression || loss ? 'worse'
       : belowFloor ? 'below-standard' : !complete ? 'incomplete' : !judgeComplete ? 'objective-only'
         : delta >= EQUIVALENCE_MARGIN ? 'better' : 'equivalent';
-    cases[id] = { efficiency: { [arm]: efficiency(treated), direct: efficiency(control) },
-      objective: { [arm]: objective(treated), direct: objective(control) },
+    cases[id] = { efficiency: { [arm]: efficiency(treated), [baseline]: efficiency(control) },
+      objective: { [arm]: objective(treated), [baseline]: objective(control) },
       judge: judged.length ? { pairs: judged.length, meanDelta: delta,
         treatmentMean: round(mean(judged.map((item) => overall(item.treatment)))),
-        directMean: round(mean(judged.map((item) => overall(item.direct)))),
+        baselineMean: round(mean(judged.map((item) => overall(item.control)))),
+        ...(baseline === 'direct' ? { directMean: round(mean(judged.map((item) => overall(item.control)))) } : {}),
         preferred: { treatment: judged.filter((item) => item.preferred === 'treatment').length,
-          direct: judged.filter((item) => item.preferred === 'direct').length,
+          [baseline]: judged.filter((item) => ['baseline', 'direct'].includes(item.preferred)).length,
           tie: judged.filter((item) => item.preferred === 'tie').length },
         byCriterion } : null,
       evidence: { complete, judgeComplete, expectedPairs: treated.length, judgedPairs: judged.length,
@@ -405,7 +411,7 @@ export function qualitySummary(manifest, progress, quality, arm) {
       verdict };
   }
   const verdicts = Object.values(cases).map((item) => item.verdict);
-  return { arm, policyVersion: QUALITY_VERSION, margin: EQUIVALENCE_MARGIN, floors: QUALITY_FLOORS,
+  return { arm, baseline, policyVersion: QUALITY_VERSION, margin: EQUIVALENCE_MARGIN, floors: QUALITY_FLOORS,
     verdict: verdicts.some((value) => ['worse', 'below-standard'].includes(value)) ? 'not-equivalent'
       : verdicts.length && verdicts.every((value) => value === 'better' || value === 'equivalent') ? 'quality-equivalent'
         : verdicts.includes('incomplete') || !verdicts.length ? 'incomplete' : 'objective-only',

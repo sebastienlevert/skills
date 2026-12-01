@@ -93,7 +93,7 @@ export async function materializeRepository(item, root, bank) {
     .replace('or future code.', 'or reference implementation code.');
   await writeFile(join(root, 'AGENTS.md'), instructions +
     '\nThis is the representative repository suite, not a forced-delegation smoke case. ' +
-    'If the bound arm is direct or luna, do all work yourself without subagents. In the auto or fast arm ' +
+    'If the bound arm is direct, luna or mai, do all work yourself without subagents. In the auto or fast arm ' +
     'follow the bound workflow routing: one worker may own a small or coupled change, but never split it. ' +
     'In the advisor arm you are the executor: do all work yourself and use only the bound advisor ' +
     "workflow's read-only consults within its budget; never delegate work. " +
@@ -210,7 +210,7 @@ export async function prepareRepositories(options = {}) {
       prompt: 'Read .workloom/workflow.json and activate its exact entrySkill. ' +
         'Use its namespaced workflow and the verified live catalog in .workloom/model-catalog.json. ' +
         'Implement REQUEST.md in this full existing repository. Discover the relevant code yourself. ' +
-        'If the binding arm is direct or luna, work without subagents. In the auto or fast arm follow the ' +
+        'If the binding arm is direct, luna or mai, work without subagents. In the auto or fast arm follow the ' +
         'bound workflow routing and never split a small or coupled change across workers; state the ' +
         'routing decision briefly. In the advisor arm do all work yourself and consult only through the ' +
         'bound advisor workflow. There is no minimum worker count. ' +
@@ -239,6 +239,11 @@ export async function prepareRepositories(options = {}) {
     ? resolveAdvisor(advisorConfig({ model: executor.model, effort: executor.effort }), options.modelCatalog).model
     : `offline-${executor.model}`;
   const cheaperRoot = { model: executorModel, reasoning_effort: executor.effort };
+  const mai = inputs.profiles.mai;
+  const maiAvailable = !options.modelCatalog?.length || options.modelCatalog.some((entry) => entry.id === mai.model);
+  const maiRoot = maiAvailable ? { model: options.modelCatalog?.length
+    ? resolveAdvisor(advisorConfig({ model: mai.model, effort: mai.effort }), options.modelCatalog).model
+    : `offline-${mai.model}`, reasoning_effort: mai.effort } : null;
   const spec = { ...smoke.spec, name: 'workloom-repository-v1', stimuli,
     defaults: { ...smoke.spec.defaults, timeout: '45m' },
     agent_environment: absolute(smoke.spec.agent_environment) };
@@ -247,6 +252,7 @@ export async function prepareRepositories(options = {}) {
     evals: ['eval.yaml'], variants: { direct: {}, auto: { environment: absolute(smoke.environments.auto) },
       advisor: { overrides: { ...cheaperRoot }, environment: absolute(smoke.environments.advisor) },
       luna: { overrides: { ...cheaperRoot }, environment: absolute(smoke.environments.luna) },
+      ...(maiRoot ? { mai: { overrides: maiRoot, environment: absolute(smoke.environments.mai) } } : {}),
       fast: { environment: absolute(smoke.environments.fast) } } };
   const evalPath = join(repositoryGenerated, 'eval.yaml');
   const oraclePath = join(repositoryGenerated, 'oracle.yaml');

@@ -159,6 +159,10 @@ test('trial order is replicate-major and rotates arm order per replicate and cas
 });
 
 test('each arm maps to its live root model and the executor halts on controller root drift', () => {
+  const mai = resolveRootModels(['luna', 'mai'], { variants: { ...experiment.variants,
+    mai: { overrides: { model: 'mai-code-2', reasoning_effort: 'high' } } } },
+  { defaults: evalDefaults }, [...catalog, { id: 'mai-code-2', efforts: ['high'] }]);
+  assert.deepEqual(mai.rootModels, { luna: 'gpt-6-luna', mai: 'mai-code-2' });
   const { rootModels, rootEfforts } = resolveRootModels(['direct', 'advisor', 'luna'], experiment,
     { defaults: evalDefaults }, catalog);
   assert.deepEqual(rootModels, { direct: 'gpt-6.2-sol', advisor: 'gpt-6-luna', luna: 'gpt-6-luna' });
@@ -528,4 +532,17 @@ test('campaign CLI reports usage errors without touching campaign state', async 
   assert.deepEqual(Object.keys(report.reports), ['advisor']);
   assert.equal(report.reports.advisor.verdict, 'inconclusive');
   await assert.rejects(reportCampaign(dir, { treatment: 'direct' }), /not a non-direct arm/);
+  await assert.rejects(reportCampaign(dir, { baseline: 'mai' }), /mai arm, which this campaign did not run/);
+  const manifestPath = join(dir, 'run-manifest.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.arms = ['luna', 'mai'];
+  manifest.order = manifest.order.map((entry) => ({ ...entry,
+    variant: entry.variant === 'direct' ? 'luna' : 'mai' }));
+  await writeFile(manifestPath, JSON.stringify(manifest));
+  const modelReport = cli('report', dir, '--baseline', 'luna', '--treatment', 'mai');
+  assert.equal(modelReport.status, 0, modelReport.stderr);
+  const parsed = JSON.parse(modelReport.stdout);
+  assert.equal(parsed.baseline, 'luna');
+  assert.deepEqual(Object.keys(parsed.reports), ['mai']);
+  assert.equal(parsed.reports.mai.baseline, 'luna');
 });

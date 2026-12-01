@@ -213,6 +213,7 @@ family at `high`) through Vally's `/defaults/model` variant override:
 | `fast` | session default | candidate + `swarm` with `profiles/fast.json` (`priority: time`) | fast-lane fan-out of disjoint owners on separable work |
 | `advisor` | cheaper executor | advisor snapshot (`implement` + `test-plan` + `advisor`, entry `advisor`) | read-only advisor consults only |
 | `luna` | cheaper executor | baseline (control) | none |
+| `mai` | exact `mai-code-2` at `high` from `profiles/mai.json` | same baseline as `luna` | none |
 
 The advisor snapshot is frozen from the advisor PR at the `advisor` side of the
 manifest. `profiles/advisor.json` stages `.workloom/advisor.json` (default
@@ -224,6 +225,25 @@ advisor contract on every task, no edit tools in advisor subagents and the
 advisor entry activation. The `luna` control may not delegate. Compare a
 treatment with `--treatment advisor` (or `luna`); root-model drift is checked
 within each arm because these roots intentionally differ from `direct`.
+The optional `mai` arm is generated only when that exact model is in the live
+catalog (or as an explicitly offline placeholder for linting); it never silently
+falls back to Luna or `mai-code-2-flash`. Both self-executing controls have worker
+dispatch disabled and share identical baseline skill bytes, tasks and checks.
+
+For a model comparison, prepare a campaign with `arms: ["luna", "mai"]` and
+counterbalanced repetitions, then select the baseline explicitly for judging
+and reporting:
+
+```powershell
+npm.cmd run eval:campaign -- quality <campaign-dir> --baseline luna --judge on --max-judge-credits 160
+npm.cmd run eval:campaign -- report <campaign-dir> --baseline luna --treatment mai --minimum-pairs 2
+```
+
+Reports retain actual arm/model names and label ratios as MAI over Luna; they
+never relabel a Luna trial as `direct`/Sol. The same quality floors and behavioral
+challenges apply. Matching Luna does not establish matching Sol. Judge spend is
+reported separately, including prior judgments if the baseline/model is changed.
+
 Vally's supported `environment.env.COPILOT_HOME_SETTINGS_JSON: '{}'` explicitly
 creates an empty session config home even if the host isolation opt-out is set.
 The offline wrapper also clears `EVALUATE_USE_HOST_COPILOT_HOME`. No guessed SDK

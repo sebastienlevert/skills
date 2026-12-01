@@ -163,6 +163,33 @@ test('cheaper-root treatments compare against direct with per-arm root-model con
   assert.throws(() => compareRecords(pairs, bank, 3, workflowInputs, { treatment: 'swarm' }), /Unknown treatment arm/);
 });
 
+test('MAI compares with an explicitly named Luna baseline without relabeling either root', () => {
+  const pairs = Array.from({ length: 2 }, (_, index) => {
+    const luna = record('luna', index, 100, 2), mai = record('mai', index, 80, 1);
+    luna.trajectory.events[1].data.model = 'gpt-6-luna';
+    mai.trajectory.events[1].data.model = 'mai-code-2';
+    return [luna, mai];
+  }).flat();
+  const report = compareRecords(pairs, bank, 2, workflowInputs, { treatment: 'mai', baseline: 'luna' });
+  assert.equal(report.baseline, 'luna');
+  assert.equal(report.treatment, 'mai');
+  assert.equal(report.cases[0].medianCreditRatio, 0.5);
+  assert.equal(report.cases[0].medianTimeRatio, 100 / 120);
+  assert.deepEqual(report.cases[0].observedRanges.baselineCredits, { min: 2, max: 2 });
+  assert.equal(report.cases[0].observedRanges.directCredits, undefined);
+  assert.deepEqual(report.observations.map((item) => item.variant), ['luna', 'mai', 'luna', 'mai']);
+  const failed = structuredClone(pairs);
+  failed[1].gradeResult.details[0].passed = false;
+  assert.equal(compareRecords(failed, bank, 2, workflowInputs,
+    { treatment: 'mai', baseline: 'luna' }).verdict, 'quality-regression');
+  const drift = structuredClone(pairs);
+  drift[3].trajectory.events[1].data.model = 'different-model';
+  assert.throws(() => compareRecords(drift, bank, 2, workflowInputs,
+    { treatment: 'mai', baseline: 'luna' }), /Root-model drift/);
+  assert.throws(() => compareRecords(pairs, bank, 2, workflowInputs,
+    { treatment: 'mai', baseline: 'mai' }), /Invalid baseline/);
+});
+
 test('root-model identity uses controller-scoped usage, not worker-labelled metadata', () => {
   const direct = record('direct', 0);
   const auto = record('auto', 0, 80, 1);
