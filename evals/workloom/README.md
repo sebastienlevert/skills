@@ -362,8 +362,9 @@ unqualified win or loss; the output preserves both measurements. Overall
 improvement is withheld when any case is unqualified or regresses.
 
 Vally's built-in `compare` uses a paid LLM judge. It is intentionally not called
-here; objective acceptance and measured deltas are the default evidence. An
-independent/blinded UX review can be separately authorized.
+here; objective acceptance and measured deltas are the default evidence. The
+campaign runner's opt-in `quality --judge on` adds a blinded, budget-capped
+pairwise review (see [Quality alongside speed and cost](#quality-alongside-speed-and-cost)).
 
 ## Campaign runner
 
@@ -412,6 +413,62 @@ ceilingAiCredits, reservedAiCredits, authorization, notes }`, plus optional
 
 Campaign state holds private trajectories. Keep it outside the repository or
 under the ignored `.generated` tree.
+
+### Quality alongside speed and cost
+
+Passing the acceptance tests says the task was completed, not that the result
+is as good as Sol alone would have produced. `quality` scores finished trials
+into `<campaign-dir>/quality.json`. It is cached by each workspace's
+fingerprint, so you can run it again or add it to older campaigns:
+
+```powershell
+npm.cmd run eval:campaign -- quality <campaign-dir>                      # objective signals and trusted suite
+npm.cmd run eval:campaign -- quality <campaign-dir> --judge on --max-judge-credits 200
+npm.cmd run eval:campaign -- report <campaign-dir>                       # adds a quality block per arm
+```
+
+- **Objective signals (no model spend).** Each final workspace is compared with its
+  pinned starting commit; benchmark instrumentation is excluded. The signals:
+  - changed files and lines;
+  - the source size relative to the reference patch;
+  - source files the reference never touched;
+  - a docs gap, where the reference updated docs and the agent did not;
+  - added debris lines (TODO, FIXME, `debugger`) and stray files;
+  - test files touched;
+  - the final gate receipt, and whether it is fresh for the final tree.
+- **Trusted suite (`--suite on`, default).** Runs the reference commit's complete
+  `tests/` directory against a mirror of each workspace, never the workspace itself,
+  catching regressions outside the acceptance subset and any weakened agent tests.
+  It takes about 30 seconds per trial.
+- **Blind pairwise judge (`--judge on`, opt-in and paid).** Each treatment trial is
+  compared with its matched direct trial, same case and replicate:
+  - The request and both product diffs go to a tool-less session that returns
+    structured output only, in a seeded A/B order. Arm names never appear.
+  - The judge scores correctness beyond the tests, requirement fidelity, design,
+    tests and hygiene from 1 to 5, names a preferred change, and states a confidence
+    and the main risk in each.
+  - The default model is `claude-sonnet-5.5`, a different family from the Sol and
+    Luna arms under test. Measured costs per judgment were about 16 credits for
+    Sonnet, 8 for Sol and 32 for Opus.
+  - Judging stops at `--max-judge-credits` (default 300), metered from the
+    session's AI-unit checkpoints.
+
+`report` then shows, per arm and case:
+- median minutes, credits and input/output tokens next to direct;
+- objective aggregates;
+- the mean judged delta per criterion;
+- a **quality-first verdict**.
+
+The verdict rules, with a margin of 0.5 on the 1-5 scale:
+- `worse`: any objective regression against the matched direct trial (failed
+  acceptance, or more trusted-suite failures), or a judged mean delta below −0.5.
+- `equivalent`: within the margin.
+- `better`: at or above +0.5.
+- `objective-equivalent`: no judgments yet.
+
+An arm is `quality-equivalent` only when every case is equivalent or better. Read
+efficiency claims through that verdict: a cheaper or faster arm that is
+`not-equivalent` is a quality tradeoff, not a win.
 
 ## Integrity and limits
 

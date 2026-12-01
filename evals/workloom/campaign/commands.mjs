@@ -276,9 +276,26 @@ export async function reportCampaign(dir, { treatment, minimumPairs = 3 } = {}) 
   const scoped = { ...bank, cases: bank.cases.filter((item) => manifest.cases.includes(item.id)) };
   const workflows = await loadWorkflowInputs(home);
   const records = await readTrialResults([manifest.results], manifest.runIds);
+  const quality = await readOptionalJson(join(resolve(dir), 'quality.json'));
+  const progress = quality ? await readProgress(resolve(dir), manifest) : null;
+  const { qualitySummary } = quality ? await import('./quality.mjs') : {};
   return { campaign: manifest.runId, results: records.length, minimumPairs,
     reports: Object.fromEntries(treatments.map((arm) =>
-      [arm, compareRecords(records, scoped, minimumPairs, workflows, { treatment: arm })])) };
+      [arm, compareRecords(records, scoped, minimumPairs, workflows, { treatment: arm })])),
+    ...(quality ? { quality: Object.fromEntries(treatments.map((arm) =>
+      [arm, qualitySummary(manifest, progress, quality, arm)])) } : {}) };
+}
+
+export async function qualityCampaign(dir, { suite = true, judge = false, judgeModel, maxJudgeCredits, log } = {}) {
+  const { scoreCampaign } = await import('./quality.mjs');
+  let createClient;
+  if (judge) {
+    const [{ CopilotClient }, { currentIdentityOptions, runtimeEnv }] = await Promise.all([
+      import('@github/copilot-sdk'), import('./identity.mjs')]);
+    const authentication = await currentIdentityOptions();
+    createClient = async () => new CopilotClient({ env: runtimeEnv(), ...authentication });
+  }
+  return scoreCampaign(dir, { suite, judge, judgeModel, maxJudgeCredits, createClient, log });
 }
 
 export async function costsCampaign(dir) {
