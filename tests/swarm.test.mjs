@@ -205,7 +205,7 @@ test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-un
   assert.match(result.verify.prompt, /^Scoped native worker: fanout-verify \(review\)\./);
   assert.match(result.verify.when, /^Only when a unit reports a cross-unit need/);
   assert.match(result.controller,
-    /prompt verbatim\) in ONE response as parallel[\s\S]*Check first: run the final gate and every plan check in ONE[\s\S]*do not send the verify task then[\s\S]*--repair/);
+    /prompt verbatim, task named by its taskId\) in ONE response as parallel[\s\S]*Check first: run the final gate and every plan check in ONE[\s\S]*do not send the verify task then[\s\S]*--repair/);
   const repairs = fanoutTasks(plan, mergeConfig(), catalog, { repairs: { cli: 'exit code 2 expected for invalid maps' } });
   assert.deepEqual(repairs.units.map((unit) => unit.taskId), ['cli']);
   assert.match(repairs.units[0].prompt, /Repair pass[\s\S]*exit code 2 expected/);
