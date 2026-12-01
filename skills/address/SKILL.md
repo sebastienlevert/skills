@@ -32,6 +32,8 @@ mean merge, release, deploy, or prove that a reviewer has approved the change.
 Without `--watch`, finish one correction pass and stop. With it, follow the
 [shared backoff contract](references/watch-contract.md): run once now, then wait
 **1h, 2h, 4h, 12h, then 24h repeatedly**. Preserve the requested concern scope:
+newly detected actionable GitHub activity resets the next wait to **1h**;
+unchanged or irrelevant activity does not. In particular,
 an exact-PR feedback request can discover new feedback, but a selected comment,
 conflict-only or CI-only request does not become general PR repair. Plan/dry-run
 never starts a job. A caller-owned watch passes no `--watch`; never create child

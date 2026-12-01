@@ -36,8 +36,11 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
 
 `/address`, `/resolve` and `/post` support `--watch`: run once immediately,
-then repeat after **1h, 2h, 4h, 12h, then every 24h** while enabled. The stage
-does not reset when new work arrives. Use `/<skill> status <PR>` or
+then repeat after **1h, 2h, 4h, 12h, then every 24h** while enabled. Newly detected
+GitHub activity requiring action within that skill's scope resets the next wait
+to **1h**; unchanged or irrelevant activity keeps backing off. Activity is
+detected at scheduled checks, not through a real-time subscription.
+Use `/<skill> status <PR>` or
 `/<skill> stop <PR>` to inspect or stop that session's operation-specific watch.
 Each watch retains the skill's original scope and permissions; `/post --watch`
 rechecks selected reviewed findings, not new reviews. Other skills' scheduling

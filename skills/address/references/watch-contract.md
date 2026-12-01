@@ -9,21 +9,41 @@ This contract does not change ship's separate watch lifecycle.
 ## Cadence and authority
 
 Run the selected operation once immediately. After that pass finishes, schedule
-the first repeat in **1h**. After each repeated pass, use the next wait:
+the first repeat in **1h**. While no new actionable GitHub activity is detected,
+use the next wait after each repeated pass:
 
-| Completed repeat | Wait before the next repeat |
+| Consecutive quiet repeat | Wait before the next repeat |
 |---|---|
 | 1 | 2h |
 | 2 | 4h |
 | 3 | 12h |
 | 4 and later | 24h |
 
-These are successive waits, not offsets from startup. Advance on repaired,
-pending, blocked and no-change passes alike; neither new feedback nor a push
-resets the backoff. At the daily stage, continue every 24h while enabled.
+These are successive waits, not offsets from startup. **Newly detected GitHub
+activity requiring action within the recorded operation/scope resets the next
+wait to 1h (stage 0)**, whether the resulting pass repairs, remains pending or
+reports a blocker. Subsequent quiet checks back off again through 2h, 4h, 12h
+and 24h. At the daily stage, continue every 24h while enabled.
 There is no implicit 24h expiry or clean-PR handoff. Honor an explicit user stop
 or lifetime; native session lifetime, permissions and terminal guards still apply.
 Do not silently accelerate polling or apply ship's 5m/15m defaults.
+
+Classify activity at the scheduled check, not through an unrequested real-time
+subscription or extra polling job:
+
+| Operation | New activity that can require action |
+|---|---|
+| Address | New/edited in-scope feedback or replies, or a revision/check change that makes a scoped concern newly actionable. |
+| Resolve | A target advance not yet incorporated, or new/edited integration/conflict feedback requiring assessment or a reply. |
+| Post | A GitHub revision/evidence change requiring revalidation or publication of a selected, still-undelivered reviewed finding. |
+
+Use native event/concern IDs plus meaningful input fingerprints to distinguish a
+new actionable change from reobserving one. An unrelated push, generic PR
+`updatedAt`, duplicate feedback, this run's own push/reply, an already-delivered
+finding, an unchanged pending check or stable blocker does not reset the timer.
+Continuing the same pending repair alone does not reset it either. An incomplete
+or failed read is unknown, not proof of actionable activity or an idle PR.
+Do not consume unobserved changes; a later complete read may identify them.
 
 Recurrence grants only repeated execution of the selected operation on one exact
 PR, under its original constraints. It does not add fixes to post, comments to
@@ -50,6 +70,8 @@ session artifact directory, outside source worktrees. Retain:
   generation token, and any pending transition's next stage/token/interval.
 - Last observed revisions, relevant feedback/check/finding fingerprints,
   dispositions, repair-attempt budget and verified commit/reply/thread receipts.
+  Retain the last classified activity fingerprint, whether it requires a reset,
+  and any pending reset event until its scheduler transition is verified.
   Post retains references to its reviewed selection and delivery receipts.
 
 Do not store secrets, full API pages, raw comments/logs or copies of source in
@@ -77,14 +99,17 @@ For PR-operation run <run-id> at <absolute-state-path>, generation <token>,
 follow <absolute-contract-path>. Preflight the recorded session, identity,
 authority, schedule and exact <host>/<owner>/<repo>#<number>. Run at most one
 due bounded <operation> pass without --watch, only for changed or pending scoped
-work. Persist its evidence and advance the recorded backoff even on a no-op.
+work. New actionable GitHub activity resets the next wait to 1h; otherwise
+advance the recorded backoff even on a no-op. Persist activity/effect receipts.
 Reconcile/replace only this run's scheduler job for the next interval.
 No new scope, approval, readying, merge, other sessions or child schedules.
 ```
 
-After each tick, persist `rescheduling` with the next capped stage and a new
-generation token. Stop the old job and verify its absence **before** creating
-the replacement at `2h`, `4h`, `12h`, then `24h` for every later tick. Schedule
+After each tick, select stage **0** for newly detected actionable GitHub activity;
+otherwise select **min(current stage + 1, 4)**. Persist `rescheduling` with that
+stage, the classified activity/reset reason and a new generation token. Stop the
+old job and verify its absence **before** creating the replacement at the
+selected wait (`1h` on reset; otherwise `2h`, `4h`, `12h`, then `24h`). Schedule
 each new wait from completion, not the old timer's origin. Advance/activate the
 stage only after verified creation. This replacement is owned lifecycle work,
 not an additional watcher. Do not retain an hourly timer that skips intervening
@@ -109,17 +134,20 @@ not an active watch or a shell fallback.
 2. Verify identity, open PR, actual head repository/ref, base branch and worktree
    ownership before mutation. Closed/merged PR, changed identity/target, lost
    authority or unusable state deactivates the run and cancels its owned job.
-   Head/base SHA movement alone is normal: refresh evidence, not the watch stage.
+   Head/base SHA movement alone is normal: refresh evidence and classify whether
+   it requires scoped action; do not reset solely because a SHA changed.
 3. Read the smallest complete relevant delta. Unknown/truncated evidence is not
    unchanged. Run the owner without `--watch` for one bounded scoped pass only
    when work is new or still due; otherwise quietly advance the interval.
+   Persist the new activity fingerprint and reset decision so a repeated snapshot
+   cannot reset the timer again; retain any pending reset through recovery.
    Reuse current checks and verified receipts, refresh guards before writes,
    and preserve unrelated dirty work and concurrent pushes.
 4. Verify effects, persist the completed pass and perform the scheduler
    transition above. Never catch up missed ticks, poll checks inside a pass or
    repeat equivalent comments/commits/reviews. After three unsuccessful repairs
    for the same root cause, block that repair until new evidence or an owner
-   decision; a timer or new commit does not reset its budget. Idle observation
+   decision; resetting the watch timer never resets this repair budget. Idle observation
    may continue, without repeating a stable blocker report or decision ask.
 
 `/<operation> status <PR>` verifies the matching record, native ID/interval and
@@ -134,3 +162,14 @@ Report startup IDs/next due, actual changes, changed blockers and terminal
 states; idle ticks are quiet. Watches are session-scoped, not a durable service:
 session shutdown does not promise future daily execution. Resume only on an
 explicit request after state/receipts, authority and capabilities are recovered.
+
+## Contract scenarios
+
+| Observed at a scheduled check | Next wait/result |
+|---|---|
+| Quiet checks after kickoff | 1h, then 2h, 4h, 12h, 24h, 24h. |
+| New actionable feedback at the daily stage | One scoped pass, then 1h; the next quiet check uses 2h. |
+| Target advance during a resolve watch | Integrate once under existing authority, then 1h; its own push does not reset the following check. |
+| Duplicate feedback, unrelated push or unchanged pending/blocked work | Advance one stage, capped at 24h; no repeated reset or mutation. |
+| New activity is actionable but a material decision prevents repair | Record the new blocker and reset once to 1h, without resetting the repair budget. |
+| A stopped run observes actionable activity or a reset creation times out | No restart after stop; uncertain creation recovers only the recorded transition, not another owner pass/reset. |

@@ -30,6 +30,8 @@ Without `--watch`, make one bounded pass. With it, follow the
 [shared backoff contract](../address/references/watch-contract.md): run once now,
 then wait **1h, 2h, 4h, 12h, then 24h repeatedly**. Recheck target ancestry and
 scoped integration comments without broadening into general feedback/CI repair.
+Newly detected target movement or integration feedback requiring action resets
+the next wait to **1h**; unchanged or irrelevant activity does not.
 Plan/dry-run never starts jobs; conflict-only without publication authority still
 posts nothing. Ship/watch/address invoke this owner without `--watch`, using
 their own lifecycle, never a child schedule. `status` and `stop` affect only this

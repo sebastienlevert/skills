@@ -32,7 +32,9 @@ when a review is authorized. A request to review alone doesn't authorize posting
 Without `--watch`, publish one batch and stop. With it, follow the
 [shared backoff contract](../address/references/watch-contract.md): run once now,
 then wait **1h, 2h, 4h, 12h, then 24h repeatedly**. Retain the selected reviewed
-findings and evidence references; revalidate affected findings/anchors when the
+findings and evidence references. New GitHub activity requiring action on that
+selection resets the next wait to **1h**, not unrelated or duplicate activity.
+Revalidate affected findings/anchors when the
 revision changes, and publish only still-valid, undelivered findings. Reuse
 verified receipts; fully delivered or unchanged findings are a quiet no-op.
 This is not recurring review or permission to discover new findings, edit old

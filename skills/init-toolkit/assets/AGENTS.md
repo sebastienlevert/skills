@@ -34,7 +34,9 @@ dependency instead of inventing its behavior.
 
 `address`, `resolve` and `post` accept explicit `--watch`: run now, then after
 1h, 2h, 4h, 12h and every 24h until stopped, within the original operation's
-authority. Their `status`/`stop` requests manage only their own session watch.
+authority. New actionable GitHub activity detected at a check resets the next
+wait to 1h; unchanged or irrelevant activity does not.
+Their `status`/`stop` requests manage only their own session watch.
 Component calls never start child jobs; ship retains its separate lifecycle.
 
 ## Keep responsibilities clear
