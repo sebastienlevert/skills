@@ -50,13 +50,15 @@ batch of edits, rerunning only what failed. Consult only here:
 
 | Checkpoint | When | Skip when |
 |---|---|---|
-| `plan` | After scoping and reading the relevant code and acceptance tests, before substantive edits. | Trivial or single obvious fixes. |
-| `review` | After the change passes focused and functional checks, before the final gate and delivery. | Small changes with complete acceptance evidence. |
+| `plan` | Before substantive edits, when the design is open: no executable contract (tests that pin the public API, outputs or messages) covers the main behavior, or the change touches a risk surface (security or permissions, data integrity or migration, concurrency, public contracts beyond the tests). | Trivial fixes, or the provided acceptance tests pin the design you will build. |
+| `review` | After focused and functional checks, before the final gate, when a requirement has no passing check, the diff touches a risk surface, or you are not confident in it. | Every requirement maps to a passing named check and the change stays inside tested contracts, whatever its size. |
 | `stuck` | After two failed attempts at the same failure, or an unexplained contradiction. | Never skip when truly stuck. |
 | `decision` | Before a consequential, hard-to-reverse choice (data, public contracts, security). | Reversible choices that follow project patterns. |
 
-The default budget is **3 consults per task**, enforced by the ledger. A medium or
-large change typically uses `plan` and `review`.
+Advice is worth its cost only where it can change the outcome, so consult on
+evidence, not by habit. The default budget is **3 consults per task**, enforced by
+the ledger. A change fully pinned by passing contract tests may need none; an open
+or risky change typically uses `plan` and `review`.
 
 ## 3. Consult protocol
 
@@ -99,7 +101,8 @@ source.
 ## 4. Report
 
 End with one line: consults used of the budget and what each changed, for example
-`Advisor 2/3: plan (switched to the existing parser), review (fixed a missing validator rule)`.
+`Advisor 2/3: plan (switched to the existing parser), review (fixed a missing validator rule)`
+or `Advisor 0/3: every requirement pinned by passing contract tests`.
 
 ## Models and configuration
 

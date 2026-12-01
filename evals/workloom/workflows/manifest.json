@@ -10,18 +10,18 @@
   },
   "candidate": {
     "repository": "sebastienlevert/skills",
-    "revision": "198455d59900aafbcb7fc6a33bf59d8783152aae",
-    "commitTree": "a5a745ade1c3ffaa461cf053451172bee0c71772",
-    "sourceTreeSha256": "3195314fcc69fd7a8e3e0406eb5b74ae658df22c35863133311db9c51eecd73a",
+    "revision": "086e4a3e2102384bb8afbf3c694609beca34fe7d",
+    "commitTree": "7be987d2e013556d1abe2d72eee3de9040788c96",
+    "sourceTreeSha256": "cd848f32dec5cb92c507aa78fe7b717b436ff54495f7e318d971b9f1ee7b22c7",
     "skills": ["implement", "test-plan", "swarm"]
   },
   "sourceHashFormat": "SHA-256 of sorted /relative/path + NUL + canonical LF UTF-8 Git content, recursively. Candidate files verified from git show at the exact owner-supplied revision/tree; baseline content is unchanged.",
   "note": "Request bank v2 and namespaced transformation v1 accompany the final candidate snapshot refresh. The 24 v1 trials selected identical ambient implement content without delegation and are invalid treatment evidence; preserve their artifacts, never relabel or pool them with v2. Product tests are owner-reported, not live benchmark evidence.",
   "advisor": {
     "repository": "sebastienlevert/skills",
-    "revision": "e49edc7d4235e090dda6855dfc286285c523eba2",
-    "commitTree": "e649900292ae0560e0d6c3c81f6d78302486c7f8",
-    "sourceTreeSha256": "0a6e50cc283114199d4bd45fbeecb36e2d13f252d675d6bdcdf2f50dd9d98eb4",
+    "revision": "f07627cb7b2975eeedf5de64b956f80590ab8c50",
+    "commitTree": "e97216a9623380f3571235ba212b1f76d664f0ea",
+    "sourceTreeSha256": "8cd6ac4a7591d6ec389587cfbc33a70d66400c370b3ffc15f57f755724999452",
     "skills": ["implement", "test-plan", "advisor"]
   }
 }

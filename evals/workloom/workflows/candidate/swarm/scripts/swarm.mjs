@@ -169,14 +169,14 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
         : 'Return at most 250 words of findings with file references and confidence. ') +
     'Actual model/effort are unknown unless the host reports them.';
   const controller = writer
-    ? 'Pass request and prompt unchanged to one synchronous task; its return is final, do not poll. ' +
+    ? 'Pass request and prompt verbatim to one synchronous task; its return is final, do not poll. ' +
       'For a medium or large change, then rerun this command with --verify and send that prompt as one ' +
       'synchronous read-only task. Write findings from verification or a failing final gate to a file and ' +
       'rerun with --repair <file> once. Accept when the final gate passes and no findings remain. ' +
       'Do not read source or edit delegated files yourself.'
-    : verify ? 'Pass request and prompt unchanged to one synchronous read-only task. Unless it returns ' +
+    : verify ? 'Pass request and prompt verbatim to one synchronous read-only task. Unless it returns ' +
       '"No findings", write its findings to a file and rerun the implementation brief with --repair <file>.'
-      : 'Pass request and prompt unchanged to one synchronous task; use its findings without rereading sources.';
+      : 'Pass request and prompt verbatim to one synchronous task; use its findings without rereading sources.';
   return { route: 'delegate', taskId, role: taskRole, repair: Boolean(findings), verify, request: selection.request,
     selection: selection.selection, costArbitrage: Boolean(selection.request.model), prompt, controller };
 }
@@ -270,10 +270,11 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
       when: 'Only when a unit reports a cross-unit need, contract question or unresolved risk, or an acceptance ' +
         'criterion has no check command; send it in the same response as the checks.' },
     controller: repairs
-      ? 'Send every repair request in ONE response as parallel synchronous native tasks, then rerun the final ' +
-        'gate and every plan check in one quiet shell command.'
-      : 'Send every unit request in ONE response as parallel synchronous native tasks; their returns are final, ' +
-        'do not poll. Check first: run the final gate and every plan check in ONE quiet shell command. Accept ' +
+      ? 'Send every repair request (prompt verbatim) in ONE response as parallel synchronous native tasks, then ' +
+        'rerun the final gate and every plan check in one quiet shell command.'
+      : 'Send every unit request (prompt verbatim) in ONE response as parallel synchronous native tasks; their ' +
+        'returns are final, do not poll. Check first: run the final gate and every plan check in ONE quiet shell ' +
+        'command. Accept ' +
         'when all pass and no unit reported a cross-unit need, contract question or unresolved risk; do not ' +
         'send the verify task then. Otherwise send the verify task only as its "when" says, map each failure ' +
         'or finding to its owning unit by file or test name, write {unitId: findings} to a file and rerun ' +
