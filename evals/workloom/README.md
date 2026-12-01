@@ -473,8 +473,13 @@ npm.cmd run eval:campaign -- report <campaign-dir>                       # adds 
     It checks dependency ordering, worker exclusivity, completion, permutation
     stability, cancellation closure and skip/fail precedence.
   These are exhaustive only within those finite domains, not exhaustive tests
-  of either product. References pass; four deliberate behavior mutations fail.
+  of either product. References pass; six deliberate behavior mutations fail.
   They are frozen before new campaigns, so they cannot be tuned to favor an arm.
+  After the MAI/Luna screen, confirmed findings strengthened canonical CSV
+  quoting and all 24 four-task Taskfile round-trip orders. The CSV reference was
+  corrected at `87b3968` to match the already-written quoting rule. These later
+  additions are not retroactively called part of the frozen MAI/Luna scoring;
+  that run retains its original harness revision and separate reproductions.
 - **Blind pairwise judge (`--judge on`, opt-in and paid).** Each treatment trial is
   compared with its matched direct trial, same case and replicate:
   - The request and both product diffs go to a tool-less session that returns

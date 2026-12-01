@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const { schedule } = await import(pathToFileURL(resolve('tools/task-graph/schedule.mjs')));
+const { parseTaskfile } = await import(pathToFileURL(resolve('tools/task-graph/parse.mjs')));
+const { toTaskfile } = await import(pathToFileURL(resolve('tools/task-graph/export.mjs')));
 const names = ['a', 'b', 'c', 'd'];
 const edges = names.flatMap((name, i) => names.slice(0, i).map((dependency) => [name, dependency]));
 
@@ -52,5 +54,14 @@ test('all 64 forward DAGs x 4 failing roots x 4 skipped tasks cancel exactly the
       assert.deepEqual(result.timeline.map((job) => job.task).sort(),
         names.filter((name) => !cancelled.has(name) && name !== skipped));
     }
+  }
+});
+
+test('Taskfile round-trips preserve every one of the 24 orders of four tasks', () => {
+  const permutations = (items) => items.length ? items.flatMap((item) =>
+    permutations(items.filter((other) => other !== item)).map((tail) => [item, ...tail])) : [[]];
+  for (const order of permutations(names)) {
+    const document = parseTaskfile(order.map((name) => `[task ${name}]\ncmd = echo ${name}\n`).join('\n'));
+    assert.deepEqual(parseTaskfile(toTaskfile(document)), document, order.join(','));
   }
 });

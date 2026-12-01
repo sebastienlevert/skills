@@ -14,10 +14,14 @@ test('bounded quality challenges pass references and reject CSV corruption and s
       (source) => source.replace('export function exportCsv(', 'function originalExportCsv(') +
         '\nexport const exportCsv = (...args) => originalExportCsv(...args).replace(/""/g, \'"\');\n',
       (source) => source.replace("if (!field.quoted && field.text === '') return;", "if (field.text === '') return;"),
+      (source) => source.replace('!bareSafe(value)', "value === '' || literal(value) !== value"),
     ]],
     ['repo-task-graph', 'schedule.mjs', [
       (source) => source.replace('end: time + duration(name)', 'end: time + 1'),
       (source) => source.replace('deps.get(name).every((dep) => finished.has(dep))', 'true'),
+    ]],
+    ['repo-task-graph', 'export.mjs', [
+      (source) => source.replace('for (const task of tasks)', 'for (const task of [...tasks].sort((a, b) => a.name.localeCompare(b.name)))'),
     ]],
   ]) {
     const root = await mkdtemp(join(tmpdir(), 'workloom-probes-'));

@@ -15,7 +15,16 @@ function errorsOf(action) {
   return errors;
 }
 
-test('CSV round-trips all 676 ordered pairs of single-line typed cells at three anchors', () => {
+function csvField(value) {
+  if (value === null) return '';
+  if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
+  if (typeof value === 'number') return String(value);
+  const numeric = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value);
+  return value === '' || value !== value.trim() || /^[="]/.test(value) || /[",\r\n]/.test(value) ||
+    numeric || /^(true|false)$/i.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+}
+
+test('CSV canonically quotes and round-trips all 676 ordered pairs of single-line typed cells at three anchors', () => {
   const values = [null, '', 'text', '0', '007', 'TRUE', 'false', '1e3', '=A1+1', ' leading',
     'trailing ', ',', '"', 'a,"b"', 'a:b', '# heading', 0, -0, 1, -3, 0.125, 1000, true, false,
     'a,,b', '""'];
@@ -24,7 +33,9 @@ test('CSV round-trips all 676 ordered pairs of single-line typed cells at three 
       const sheet = { [a]: left, [b]: right };
       const expected = Object.fromEntries(Object.entries(sheet).filter(([, value]) => value !== null)
         .map(([key, value]) => [key, Object.is(value, -0) ? 0 : value]));
-      assert.deepEqual(importCsv(exportCsv(sheet, `${b}:${a}`), anchor), expected,
+      const csv = exportCsv(sheet, `${b}:${a}`);
+      assert.equal(csv, `${csvField(left)},${csvField(right)}\n`, 'written quoting contract');
+      assert.deepEqual(importCsv(csv, anchor), expected,
         JSON.stringify({ anchor, left, right }));
     }
   }
