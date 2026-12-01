@@ -50,7 +50,7 @@ only route that cuts elapsed time below a single session's.
 | Route | Use when | Shape |
 |---|---|---|
 | **delegate** (default) | The work needs source exploration or more than a few edits, and the worker model is cheaper than the session model. Includes small fixes and coupled migrations. | One synchronous worker owns the whole change in the task checkout. Coupled work keeps one owner. |
-| **fanout** (fast lane) | `priority: time` and a large change splits into 2-8 substantial units with disjoint files (for example separate modules) behind a contract you can state up front, and no single chain of behavior-dependent modules dominates the work. | Parallel owners in the same checkout, all launched in one response; the final gate and checks first, review only on a reported risk; per-unit repairs in parallel. See [Fast lane](#fast-lane). |
+| **fanout** (fast lane) | `priority: time` and a large change splits into 2-8 substantial units with disjoint files (for example separate modules) behind a contract you can state up front, and no single chain of behavior-dependent modules dominates the work. | Parallel owners, one independent quality review, one repair round when needed, then the final gate. See [Fast lane](#fast-lane). |
 | **split** | Independent units that need isolation or recovery: long-running work, conflicting tooling or checkouts that must not share a tree. | Ledger, isolated worktrees, every ready worker in one response, one batched settle. See [split](references/split.md). |
 | **direct** | A trivial change whose context you already hold, a worker model that is not cheaper (same or inherited), interactive work, swarm turned off, or a small or coupled change under `priority: time`. | The controller does it. |
 
@@ -84,8 +84,9 @@ the gate passes and no findings remain. For a failure, a verification finding or
 a specific risk visible in the stat (for example, a security-sensitive or
 unexpected file), write the findings to a file and use the repair ladder. Do
 not read source, load test-plan, rerun the worker's checks or edit delegated
-files yourself: Luna verification and repair cost a fraction of a controller
-review.
+files yourself: a bounded fresh-context reviewer avoids rebilling the controller's
+whole history. Acceptance passing is not evidence that tests, design or error
+handling match direct implementation quality.
 
 ## Delegate to one owner
 
@@ -127,11 +128,15 @@ review.
    functional checks, reviews its complete diff against those requirements, and
    does not commit, push, publish or start agents. The controller is idle
    meanwhile, so there is exactly one writer and no ledger is needed.
-4. Independent verification for a medium or large change: rerun the same
+4. Independent quality verification for a medium or large change: rerun the same
    command with `--verify` and send that prompt as one synchronous read-only
    task. The reviewer traces every requirement, including ones enforced by other
    components such as validators or catalogs, against the diff and returns only
-   gaps or "No findings". Skip it for small single-file changes.
+   gaps or "No findings". Review correctness beyond examples, compatibility,
+   simple design, meaningful behavior tests and scope/docs hygiene. Include
+   untracked files, the highest-risk error path and a cross-module boundary.
+   Reuse existing check receipts; reproduce a concrete concern, not the whole
+   suite. Skip it only for small obvious changes without risk-surface changes.
 5. Repair ladder: on a verification finding, a failed gate or a specific
    concern, rerun the command with `--repair <findings.txt>` (the first 40 lines
    are kept) and send that prompt as one more synchronous worker task. If that
@@ -155,7 +160,9 @@ integrate. When such a chain is most of the work, stay direct.
 1. Plan in few turns. In one response, run the config preflight, read the
    request and list the acceptance tests (names only). Cut units along module
    or file boundaries with disjoint `writePaths`; give every shared file
-   (manifests, README, registries) to exactly one unit. Balance units by
+   (manifests, README, registries) and each test file to exactly one unit. Each
+   behavior owner must be able to write its focused tests; do not leave all tests
+   or docs unowned for the controller to add later. Balance units by
    expected work, since the slowest unit sets elapsed time: split a heavy group
    of modules across units rather than bundling it, up to the concurrency
    limit. Write the shared contract that units rely on: signatures, data
@@ -168,16 +175,14 @@ integrate. When such a chain is most of the work, stay direct.
    ```
 
 3. Send every unit request in **one response** as parallel synchronous tasks.
-4. **Check first.** Run the owner skill's final gate and every plan check in
-   one quiet shell command. Accept when all pass and no unit reported a
-   cross-unit need, contract question or unresolved risk: skip the verify task.
-5. Send the returned verify task only when a unit reports such a need or risk,
-   or an acceptance criterion has no check command, in the same response as the
-   checks.
-6. Map each failure or finding to its owning unit, write `{"<unitId>": "<findings>"}`
+4. Run every plan check in one quiet command and send the returned independent
+   quality verify task in the same response, after all writers settle. Do not
+   skip it because acceptance passes or every unit reports no risk.
+5. Map each failure or finding to its owning unit, write `{"<unitId>": "<findings>"}`
    to a file, rerun `fanout ... --repair <file>` and send those repairs in one
-   response; then rerun the gate and checks. One repair round; fix remaining
-   cross-unit glue yourself with targeted reads.
+   response. Confirm each repair with focused checks, then run the owner's final
+   gate once on the stable tree. One repair round; fix remaining cross-unit glue
+   yourself with targeted reads.
 
 Units share the checkout: they never run installs, formatters or generators
 across the whole tree, never build copies or adapters for acceptance tests, and
@@ -185,9 +190,10 @@ report rather than fix another unit's failures.
 
 ## Models and limits
 
-Defaults resolve by role from the live catalog: `coordinator` requests `sol` /
-`high` (only for an optional native planning task, never the parent session);
-`implementation`, `research`, `review` and `proof` request `luna` / `high`. A
+Defaults resolve by role from the live catalog: `review` requests `sol` / `high`
+for independent quality judgment; `coordinator` also requests `sol` / `high`
+(only for an optional native planning task, never the parent session).
+`implementation`, `research` and `proof` request `luna` / `high`. A
 family selector picks the latest numeric full-family `gpt-*` entry in the
 catalog; it is version selection, not a capability ranking. Exact IDs can be
 configured. If the worker role resolves to the same model as the session,

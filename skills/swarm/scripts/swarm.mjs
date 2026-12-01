@@ -97,6 +97,15 @@ const ignoredPaths = 'Git status does not show git-ignored paths such as node_mo
   'dependency changes; edit manifest and lock files directly instead. ';
 const lines = (value, max) => value === undefined ? [] : Array.isArray(value) && value.length <= max &&
   value.every(text) ? value : null;
+const behaviorTests = 'Add focused tests for the behavior you introduce or fix, including meaningful failure ' +
+  'paths and preserved compatibility. Prefer a small table, round-trip or bounded invariant check when it ' +
+  'covers more than isolated examples. Supplied acceptance tests are not your regression tests; do not copy ' +
+  'them or test constants merely to increase the count. Reuse existing coverage when it already proves the behavior. ';
+const qualityReview = 'Passing acceptance is not quality approval. Review the complete product change, including ' +
+  'untracked files and changed tests: correctness beyond examples; requirement and compatibility fidelity; ' +
+  'simple, consistent design; meaningful behavior tests; and scope/docs hygiene. Trace at least the highest-risk ' +
+  'error path and one cross-module boundary where relevant. Report concrete file-backed defects and the smallest ' +
+  'reproducing input or missing assertion; do not request speculative refactors or more tests by count. ';
 
 export function briefTask(brief, config, catalog, { repair, verify = false } = {}) {
   if (object(brief)) {
@@ -146,7 +155,7 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
     list('Acceptance', fields.acceptance) +
     list('Constraints', fields.constraints) + list('Protected (do not modify)', fields.protected) +
     list('Focused checks', fields.checks, 'run the narrowest relevant existing tests') +
-    (writer ? requirements + contracts + 'Make them pass before returning. ' +
+    (writer ? requirements + contracts + 'Make them pass before returning. ' + behaviorTests +
       'Map the affected code, callers and existing tests, then make one coherent edit ' +
       'batch following repository conventions and instructions; finish the change, do not stop at a plan. ' +
       'Work in few turns: batch independent reads, searches and edits as parallel tool calls and combine ' +
@@ -154,8 +163,9 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
       'to confirm a fix. Before returning, review your complete diff against every requirement as a strict ' +
       'reviewer (correctness; security such as paths, links and malformed input; compatibility; docs; missed ' +
       'consumers), fix what you find, and confirm nothing changed under protected paths. '
-      : verify ? requirements + contracts + 'Report each failure with a short output excerpt. Check every ' +
-        'requirement against git status and git diff, reading code only where the diff leaves it unclear. '
+      : verify ? requirements + qualityReview +
+        'Read git status, the diff and relevant untracked files in one batch, then use targeted reads only for ' +
+        'a concrete uncertainty. Reuse the worker check receipts; run a focused reproduction only to settle a finding. '
         : 'Investigate only what the outcome needs. ') +
     'Constraints and protected paths are binding: never work around them (for example, with a tool that ' +
     'rewrites a protected directory as a side effect); if one blocks the outcome, report it instead. ' +
@@ -164,8 +174,8 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
     'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
     (writer ? 'Return at most 200 words: files changed; every requirement of the authoritative request with ' +
       'the test or command that evidences it; acceptance tests run with exit codes; unresolved risks. '
-      : verify ? 'Return at most 200 words: only unmet or partially met requirements and protected-path or ' +
-        'safety problems, each with file evidence, or exactly "No findings". '
+      : verify ? 'Return at most 250 words: only material quality gaps or protected-path problems, each with ' +
+        'file evidence and a reproducing input or missing assertion, or exactly "No findings". '
         : 'Return at most 250 words of findings with file references and confidence. ') +
     'Actual model/effort are unknown unless the host reports them.';
   const controller = writer
@@ -254,6 +264,8 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
       'file whole where you can, run your checks once after editing and rerun only what failed. Run the given ' +
       'commands as they are; never build copies, adapters or harnesses for acceptance tests, and report a ' +
       'command that cannot run. Before returning, review your own diff against your requirements. ' +
+      behaviorTests +
+      'Put new tests only in your writePaths; report a missing test owner rather than editing another unit. ' +
       'Constraints and protected paths are binding. ' +
       ignoredPaths +
       'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
@@ -268,20 +280,17 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
     ...(fields.protected.length ? { protected: fields.protected } : {}) }, config, catalog, { verify: true });
   return { route: 'fanout', units: requests,
     verify: verify && { taskId: verify.taskId, request: verify.request, prompt: verify.prompt,
-      when: 'Only when a unit reports a cross-unit need, contract question or unresolved risk, or an acceptance ' +
-        'criterion has no check command; send it in the same response as the checks.' },
+      when: 'Always after all units settle, even when acceptance passes; one independent quality review before the final gate.' },
     controller: repairs
       ? 'Send every repair request (prompt verbatim) in ONE response as parallel synchronous native tasks, then ' +
         'rerun the final gate and every plan check in one quiet shell command.'
       : 'Send every unit request (prompt verbatim, task named by its taskId) in ONE response as parallel synchronous ' +
         'native tasks; their ' +
-        'returns are final, do not poll. Check first: run the final gate and every plan check in ONE quiet shell ' +
-        'command. Accept ' +
-        'when all pass and no unit reported a cross-unit need, contract question or unresolved risk; do not ' +
-        'send the verify task then. Otherwise send the verify task only as its "when" says, map each failure ' +
+        'returns are final, do not poll. Run every plan check in one quiet command and send the verify task ' +
+        'in the same response. A green check never replaces quality review. Map each failure ' +
         'or finding to its owning unit by file or test name, write {unitId: findings} to a file and rerun ' +
-        'fanout with --repair <file> once. Fix cross-unit glue yourself only if no unit owns it. Do not read ' +
-        'source otherwise.' };
+        'fanout with --repair <file> once. Confirm repaired findings with focused checks, then run the final gate ' +
+        'once on the stable tree. Fix cross-unit glue yourself only if no unit owns it. Do not read source otherwise.' };
 }
 
 function ownerPath(root, branch) {
@@ -432,6 +441,7 @@ export function prepareTask(state, key) {
       `Write paths: ${task.writePaths.join(', ') || 'None; read-only'}\n` +
       `Checks: ${task.checks.join('; ') || 'Do not execute tests; controller owns validation'}\n` +
       'Use the prepared checkout; do not repeat the owner-skill pipeline, remote refresh or planning. ' +
+      (task.role === 'implementation' ? behaviorTests : task.role === 'review' ? qualityReview : '') +
       'No child agents, CLI sessions, full-suite runs, push, PR publication, approval or merge. ' +
       'Return one concise scoped result: commit/evidence, checks actually run and remaining limitations. ' +
       'Actual settings are unknown unless host-reported.' };

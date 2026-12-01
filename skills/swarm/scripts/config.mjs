@@ -33,7 +33,7 @@ export function validateConfig(config) {
 export function mergeConfig(...layers) {
   const result = { version: 1, enabled: 'auto', priority: 'cost', maxConcurrency: 4, maxTotalAgents: null,
     roles: Object.fromEntries(roles.map((role) => [role, {
-      model: role === 'coordinator' ? 'sol' : 'luna', effort: 'high', contextTier: 'inherit',
+      model: ['coordinator', 'review'].includes(role) ? 'sol' : 'luna', effort: 'high', contextTier: 'inherit',
     }])) };
   for (const layer of layers) {
     if (layer === undefined || layer === null) continue;

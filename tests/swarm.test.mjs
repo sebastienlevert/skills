@@ -54,6 +54,9 @@ test('Sol/high lead and Luna/high workers resolve from catalog versions, not gue
   const models = resolveModels(mergeConfig(), catalog);
   assert.deepEqual(models.coordinator.request, { model: 'gpt-6.2-sol', reasoning_effort: 'high' });
   assert.deepEqual(models.implementation.request, { model: 'gpt-6.1-luna', reasoning_effort: 'high' });
+  assert.deepEqual(models.review.request, { model: 'gpt-6.2-sol', reasoning_effort: 'high' });
+  assert.equal(resolveModels(mergeConfig({ roles: { review: { model: 'luna' } } }), catalog)
+    .review.request.model, 'gpt-6.1-luna');
   assert.equal(models.implementation.execution, 'requested_not_yet_reported');
   const numeric = resolveModels({}, [...catalog, { id: 'gpt-6.10-sol', efforts: ['high'] }]);
   assert.equal(numeric.coordinator.request.model, 'gpt-6.10-sol');
@@ -128,14 +131,18 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /git-ignored paths such as node_modules\/: never run package-manager installs/);
   assert.doesNotMatch(result.prompt, /Repair pass/);
   assert.match(result.controller, /do not poll[\s\S]*--verify[\s\S]*--repair[\s\S]*Do not read source or edit/);
-  assert.ok(result.prompt.length < 2400);
+  assert.match(result.prompt, /Add focused tests for the behavior you introduce or fix/);
+  assert.ok(result.prompt.length < 3400);
   const verify = briefTask(brief, mergeConfig(), catalog, { verify: true });
   assert.equal(verify.role, 'review');
   assert.equal(verify.taskId, 'whole-change-verify');
   assert.match(verify.prompt, /^Scoped native worker: whole-change-verify \(review\)\./);
   assert.match(verify.prompt, /Read-only verification[\s\S]*Do not modify files[\s\S]*every requirement/);
   assert.match(verify.prompt, /exactly "No findings"/);
-  assert.match(verify.prompt, /Run every acceptance test or contract named[\s\S]*Report each failure with a short output excerpt/);
+  assert.equal(verify.request.model, 'gpt-6.2-sol');
+  assert.match(verify.prompt, /Passing acceptance is not quality approval[\s\S]*untracked files and changed tests/);
+  assert.match(verify.prompt, /highest-risk error path[\s\S]*cross-module boundary/);
+  assert.match(verify.prompt, /smallest reproducing input or missing assertion/);
   assert.doesNotMatch(verify.prompt, /You own this whole change/);
   assert.match(verify.controller, /--repair/);
   assert.throws(() => briefTask(brief, mergeConfig(), catalog, { verify: true, repair: 'x' }), /--verify/);
@@ -203,9 +210,11 @@ test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-un
   assert.match(result.units[1].prompt, /never run package-manager installs, updates or lockfile refreshes/);
   assert.match(result.units[1].prompt, /never build copies, adapters or harnesses for acceptance tests/);
   assert.match(result.verify.prompt, /^Scoped native worker: fanout-verify \(review\)\./);
-  assert.match(result.verify.when, /^Only when a unit reports a cross-unit need/);
+  assert.match(result.units[0].prompt, /Add focused tests[\s\S]*new tests only in your writePaths/);
+  assert.equal(result.verify.request.model, 'gpt-6.2-sol');
+  assert.match(result.verify.when, /^Always after all units settle/);
   assert.match(result.controller,
-    /prompt verbatim, task named by its taskId\) in ONE response as parallel[\s\S]*Check first: run the final gate and every plan check in ONE[\s\S]*do not send the verify task then[\s\S]*--repair/);
+    /prompt verbatim, task named by its taskId\) in ONE response as parallel[\s\S]*green check never replaces quality review[\s\S]*--repair[\s\S]*final gate once/);
   const repairs = fanoutTasks(plan, mergeConfig(), catalog, { repairs: { cli: 'exit code 2 expected for invalid maps' } });
   assert.deepEqual(repairs.units.map((unit) => unit.taskId), ['cli']);
   assert.match(repairs.units[0].prompt, /Repair pass[\s\S]*exit code 2 expected/);

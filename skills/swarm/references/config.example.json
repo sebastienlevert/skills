@@ -20,7 +20,7 @@
       "contextTier": "inherit"
     },
     "review": {
-      "model": "luna",
+      "model": "sol",
       "effort": "high",
       "contextTier": "inherit"
     },
