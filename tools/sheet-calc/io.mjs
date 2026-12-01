@@ -109,7 +109,7 @@ function csvField(value) {
   if (isError(value)) return value.error;
   if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
   if (typeof value === 'number') return formatNumber(value);
-  return value === '' || /[",\r\n]/.test(value) || literal(value) !== value ? quote(value) : value;
+  return !bareSafe(value) || /[",\r\n]/.test(value) ? quote(value) : value;
 }
 
 export function exportCsv(values, range) {

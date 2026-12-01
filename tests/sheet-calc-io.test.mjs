@@ -139,3 +139,9 @@ test('exported CSV re-imports with the same types', () => {
   const values = { A1: '12', B1: 12, A2: 'TRUE', B2: false, A3: '', B3: 'a,b', A4: '"', B4: -3.5e-9 };
   assert.deepEqual(importCsv(exportCsv(values, 'A1:B4')), values);
 });
+
+test('CSV quotes padded and formula-looking text even when bare import would preserve the type', () => {
+  for (const text of [' lead', 'trail ', ' two ', '=A1+1', '=']) {
+    assert.equal(exportCsv({ A1: text }, 'A1'), `"${text}"\n`);
+  }
+});
