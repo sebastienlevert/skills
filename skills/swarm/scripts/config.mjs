@@ -11,9 +11,10 @@ const bounded = (value, max) => Number.isSafeInteger(value) && value >= 1 && val
 
 export function validateConfig(config) {
   if (!object(config) || Object.keys(config).some((key) =>
-    !['version', 'enabled', 'maxConcurrency', 'maxTotalAgents', 'roles'].includes(key)) ||
+    !['version', 'enabled', 'priority', 'maxConcurrency', 'maxTotalAgents', 'roles'].includes(key)) ||
     (config.version !== undefined && config.version !== 1) ||
     (config.enabled !== undefined && !['auto', 'off'].includes(config.enabled)) ||
+    (config.priority !== undefined && !['cost', 'time'].includes(config.priority)) ||
     (config.maxConcurrency !== undefined && !bounded(config.maxConcurrency, 64)) ||
     (config.maxTotalAgents !== undefined && config.maxTotalAgents !== null && !bounded(config.maxTotalAgents, 256)) ||
     (config.roles !== undefined && !object(config.roles))) throw new Error('Invalid swarm configuration');
@@ -30,14 +31,14 @@ export function validateConfig(config) {
 }
 
 export function mergeConfig(...layers) {
-  const result = { version: 1, enabled: 'auto', maxConcurrency: 4, maxTotalAgents: null,
+  const result = { version: 1, enabled: 'auto', priority: 'cost', maxConcurrency: 4, maxTotalAgents: null,
     roles: Object.fromEntries(roles.map((role) => [role, {
       model: role === 'coordinator' ? 'sol' : 'luna', effort: 'high', contextTier: 'inherit',
     }])) };
   for (const layer of layers) {
     if (layer === undefined || layer === null) continue;
     validateConfig(layer);
-    for (const key of ['enabled', 'maxConcurrency', 'maxTotalAgents']) {
+    for (const key of ['enabled', 'priority', 'maxConcurrency', 'maxTotalAgents']) {
       if (Object.hasOwn(layer, key)) result[key] = layer[key];
     }
     for (const [role, settings] of Object.entries(layer.roles ?? {})) {

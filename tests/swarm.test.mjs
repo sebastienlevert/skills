@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, mergeConfig, resolveModels } from '../skills/swarm/scripts/config.mjs';
-import { bindTask, briefTask, claimTask, dispatchReady, initLedger, integrateTask, prepareTask, reconcileIntegration,
+import { bindTask, briefTask, claimTask, dispatchReady, fanoutTasks, initLedger, integrateTask, prepareTask, reconcileIntegration,
   releaseReservation, returnTask, revisePlan, routePlan, settleTasks, statusOf, updateLedger, validatePlan } from '../skills/swarm/scripts/swarm.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), '../skills/swarm/scripts/swarm.mjs');
@@ -180,6 +180,47 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
     '--catalog', join(value.directory, 'catalog.json'), '--verify'], { encoding: 'utf8' });
   assert.equal(verifyCli.status, 0, verifyCli.stdout);
   assert.equal(JSON.parse(verifyCli.stdout).role, 'review');
+});
+
+test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-unit repairs', (t) => {
+  const value = fixture(t);
+  const plan = { checkout: value.root, outcome: 'Build the game CLI from REQUEST.md.',
+    contract: 'engine.mjs exports step(state, move) -> {state, events}.',
+    checks: ['node --test .benchmark/acceptance/tests'], protected: ['.benchmark/'],
+    units: [{ id: 'engine', outcome: 'Rules engine', writePaths: ['tools/game/engine.mjs'],
+      checks: ['node --test tests/engine.test.mjs'] },
+    { id: 'cli', outcome: 'CLI and docs', writePaths: ['tools/game/cli.mjs', 'README.md', 'package.json'] }] };
+  const result = fanoutTasks(plan, mergeConfig(), catalog);
+  assert.equal(result.route, 'fanout');
+  assert.deepEqual(result.units.map((unit) => unit.taskId), ['engine', 'cli']);
+  assert.deepEqual(result.units[0].request, { model: 'gpt-6.1-luna', reasoning_effort: 'high' });
+  assert.match(result.units[0].prompt, /^Scoped native worker: engine \(implementation\)\./);
+  assert.match(result.units[0].prompt,
+    /Write only these paths[\s\S]*- tools\/game\/engine\.mjs[\s\S]*Other units own:\n- cli: tools\/game\/cli\.mjs, README\.md, package\.json/);
+  assert.match(result.units[0].prompt, /Shared contract every unit relies on:\nengine\.mjs exports step/);
+  assert.match(result.units[1].prompt, /Never edit paths outside your list/);
+  assert.match(result.verify.prompt, /^Scoped native worker: fanout-verify \(review\)\./);
+  assert.match(result.controller, /ONE response as parallel[\s\S]*final gate and the verify task in parallel[\s\S]*--repair/);
+  const repairs = fanoutTasks(plan, mergeConfig(), catalog, { repairs: { cli: 'exit code 2 expected for invalid maps' } });
+  assert.deepEqual(repairs.units.map((unit) => unit.taskId), ['cli']);
+  assert.match(repairs.units[0].prompt, /Repair pass[\s\S]*exit code 2 expected/);
+  assert.equal(repairs.verify, null);
+  for (const [invalid, pattern] of [
+    [{ ...plan, units: [plan.units[0]] }, /2-4 independent owners/],
+    [{ ...plan, units: [plan.units[0], { ...plan.units[1], writePaths: ['tools/game/'] }] }, /overlap; give each path one owner/],
+    [{ ...plan, units: [plan.units[0], { ...plan.units[1], writePaths: ['.benchmark/x'] }] }, /writes a protected path/],
+    [{ ...plan, workers: 2 }, /unknown key\(s\) workers/],
+  ]) assert.throws(() => fanoutTasks(invalid, mergeConfig(), catalog), pattern);
+  assert.throws(() => fanoutTasks(plan, mergeConfig({ enabled: 'off' }), catalog), /disabled/);
+  assert.throws(() => fanoutTasks(plan, mergeConfig(), catalog, { repairs: { other: 'x' } }), /repairs must map unit ids/);
+  assert.throws(() => mergeConfig({ priority: 'speed' }), /Invalid swarm configuration/);
+  assert.equal(mergeConfig({ priority: 'time' }).priority, 'time');
+  writeFileSync(join(value.directory, 'fanout.json'), JSON.stringify(plan));
+  writeFileSync(join(value.directory, 'catalog.json'), JSON.stringify(catalog.map((entry) => entry.id)));
+  const cli = spawnSync(process.execPath, [script, 'fanout', join(value.directory, 'fanout.json'),
+    '--catalog', join(value.directory, 'catalog.json')], { encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.equal(JSON.parse(cli.stdout).units.length, 2);
 });
 
 test('one batched settle binds, returns and serially integrates parallel writers, then closes', (t) => {
