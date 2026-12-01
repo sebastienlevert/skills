@@ -120,6 +120,8 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /never the full suite/);
   assert.match(result.prompt, /every requirement of the authoritative request with the test or command/);
   assert.match(result.prompt, /ones enforced by other components \(validators, catalogs/);
+  assert.match(result.prompt, /Run every acceptance test or contract named[\s\S]*do not replace them\. Make them pass before returning/);
+  assert.match(result.prompt, /acceptance tests run with exit codes/);
   assert.match(result.prompt, /review your complete diff against every requirement as a strict reviewer/);
   assert.match(result.prompt, /parallel tool calls[\s\S]*browser checks after edits settle/);
   assert.match(result.prompt, /nothing under protected paths[\s\S]*binding: never work around them/);
@@ -132,6 +134,7 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(verify.prompt, /^Scoped native worker: whole-change-verify \(review\)\./);
   assert.match(verify.prompt, /Read-only verification[\s\S]*Do not modify files[\s\S]*every requirement/);
   assert.match(verify.prompt, /exactly "No findings"/);
+  assert.match(verify.prompt, /Run every acceptance test or contract named[\s\S]*Report each failure with a short output excerpt/);
   assert.doesNotMatch(verify.prompt, /You own this whole change/);
   assert.match(verify.controller, /--repair/);
   assert.throws(() => briefTask(brief, mergeConfig(), catalog, { verify: true, repair: 'x' }), /--verify/);

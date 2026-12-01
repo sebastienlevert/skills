@@ -128,6 +128,8 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
   const requirements = 'Read the authoritative request yourself and list every requirement it states, including ' +
     'ones enforced by other components (validators, catalogs, registries, docs, tests), not only the acceptance ' +
     'lines above. ';
+  const contracts = 'Run every acceptance test or contract named in the request or the checks above; ' +
+    'tests you write do not replace them. ';
   const list = (label, values, fallback) => values.length
     ? `${label}:\n${values.map((value) => `- ${value}`).join('\n')}\n` : fallback ? `${label}: ${fallback}\n` : '';
   const prompt = `Scoped native worker: ${taskId} (${taskRole}).\n` +
@@ -140,22 +142,23 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
     list('Acceptance', fields.acceptance) +
     list('Constraints', fields.constraints) + list('Protected (do not modify)', fields.protected) +
     list('Focused checks', fields.checks, 'run the narrowest relevant existing tests') +
-    (writer ? requirements + 'Map the affected code, callers and existing tests, then make one coherent edit ' +
+    (writer ? requirements + contracts + 'Make them pass before returning. ' +
+      'Map the affected code, callers and existing tests, then make one coherent edit ' +
       'batch following repository conventions and instructions; finish the change, do not stop at a plan. ' +
       'Work in few turns: batch independent reads, searches and edits as parallel tool calls and combine ' +
       'related checks in one command; run slow functional or browser checks after edits settle and again only ' +
       'to confirm a fix. Before returning, review your complete diff against every requirement as a strict ' +
       'reviewer (correctness; security such as paths, links and malformed input; compatibility; docs; missed ' +
       'consumers), fix what you find, and confirm git status shows nothing under protected paths. '
-      : verify ? requirements + 'Check each against git status and git diff, reading code only where the diff ' +
-        'leaves a requirement unclear. '
+      : verify ? requirements + contracts + 'Report each failure with a short output excerpt. Check every ' +
+        'requirement against git status and git diff, reading code only where the diff leaves it unclear. '
         : 'Investigate only what the outcome needs. ') +
     'Constraints and protected paths are binding: never work around them (for example, with a tool that ' +
     'rewrites a protected directory as a side effect); if one blocks the outcome, report it instead. ' +
     'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
     'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
     (writer ? 'Return at most 200 words: files changed; every requirement of the authoritative request with ' +
-      'the test or command that evidences it; checks run with exit codes; unresolved risks. '
+      'the test or command that evidences it; acceptance tests run with exit codes; unresolved risks. '
       : verify ? 'Return at most 200 words: only unmet or partially met requirements and protected-path or ' +
         'safety problems, each with file evidence, or exactly "No findings". '
         : 'Return at most 250 words of findings with file references and confidence. ') +

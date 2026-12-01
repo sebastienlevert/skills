@@ -48,8 +48,9 @@ owner is the safe form of delegation.
 
 - Read only the request and project instructions. Do not explore source or
   read acceptance tests, specs or fixtures "to understand" the task before
-  delegating: name them in the brief and the worker reads them. One listing or
-  targeted search is fine when the brief needs a path.
+  delegating: name them in the brief (acceptance tests as `checks` commands)
+  and the worker reads and runs them. One listing or targeted search is fine
+  when the brief needs a path.
 - Never poll or work alongside a worker. Call workers **synchronously**; launch
   independent split workers as parallel calls in one response.
 - Require compact returns that map each acceptance criterion to its evidence.
@@ -82,15 +83,18 @@ review.
      "outcome": "<what must be true; point to the authoritative request>",
      "acceptance": ["<observable criterion>"],
      "constraints": ["<compatibility, invariants, risks>"],
-     "checks": ["<focused existing command>"],
+     "checks": ["<exact command for each acceptance test or contract the request names>", "<focused existing command>"],
      "protected": ["<path the worker must not change>"]
    }
    ```
 
    Point to the request file or issue and to acceptance artifacts (tests, specs)
    instead of copying or reading them. Acceptance and risks come from your
-   reading of the request, not from exploring the code. List `protected` entries
-   as literal repo-relative paths (for example, `node_modules/`), not descriptions.
+   reading of the request, not from exploring the code. Put the exact command
+   for every acceptance test or contract the request names into `checks` (one
+   listing to find the files is fine) so workers execute it; workers' own tests
+   do not replace it. List `protected` entries as literal repo-relative paths (for
+   example, `node_modules/`), not descriptions.
 2. Generate the worker contract:
 
    ```text
