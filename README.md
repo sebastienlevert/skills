@@ -35,16 +35,19 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
 
-`/address`, `/resolve` and `/post` support `--watch`: run once immediately,
+`/address`, `/resolve` and `/review` support `--watch`: run once immediately,
 then repeat after **1h, 2h, 4h, 12h, then every 24h** while enabled. Newly detected
 GitHub activity requiring action within that skill's scope resets the next wait
 to **1h**; unchanged or irrelevant activity keeps backing off. Activity is
 detected at scheduled checks, not through a real-time subscription.
 Use `/<skill> status <PR>` or
 `/<skill> stop <PR>` to inspect or stop that session's operation-specific watch.
-Each watch retains the skill's original scope and permissions; `/post --watch`
-rechecks selected reviewed findings, not new reviews. Other skills' scheduling
-is unchanged. Daily execution requires the host session to remain available.
+Each watch retains the skill's original scope and permissions. `/review --post`
+reviews first, then invokes `/post` to publish the result; combine it with
+`--watch` for recurring review and publication. Without explicit posting authority,
+review stays advisory. `/post` itself is one-shot and has no watch.
+Other skills' scheduling is unchanged. Daily execution requires the host session
+to remain available.
 
 ## Install
 

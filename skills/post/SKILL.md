@@ -6,8 +6,8 @@ description: >
   review", "post the comments inline", or "send these findings to the PR".
   Verify the current revision, preserve finding IDs, deduplicate delivery and
   verify published threads. Posting is explicit; never approve, request changes,
-  resolve threads, edit source or merge without separate authorization. Optional
-  --watch rechecks selected reviewed findings after 1h, 2h, 4h, 12h, then daily.
+  resolve threads, edit source or merge without separate authorization. Publishes
+  one completed review or finding batch; never creates watch jobs.
 ---
 
 # Post
@@ -18,29 +18,14 @@ is not an inline review. Use GitHub CLI (`gh`), never a GitHub MCP server.
 
 This skill publishes an existing review; it doesn't manufacture findings or
 perform another full review. Reuse the current findings and their supporting
-evidence. If there are no reviewed findings, request them or use `review`
-when a review is authorized. A request to review alone doesn't authorize posting.
+evidence. If neither a completed review nor reviewed findings exist, request that
+input or use `review` when a review is authorized. A completed review with no
+actionable findings is valid input, not missing evidence. A request to review
+alone doesn't authorize posting.
 
-## Optional watch
-
-```text
-/post owner/repo#123 --watch
-/post status owner/repo#123
-/post stop owner/repo#123
-```
-
-Without `--watch`, publish one batch and stop. With it, follow the
-[shared backoff contract](../address/references/watch-contract.md): run once now,
-then wait **1h, 2h, 4h, 12h, then 24h repeatedly**. Retain the selected reviewed
-findings and evidence references. New GitHub activity requiring action on that
-selection resets the next wait to **1h**, not unrelated or duplicate activity.
-Revalidate affected findings/anchors when the
-revision changes, and publish only still-valid, undelivered findings. Reuse
-verified receipts; fully delivered or unchanged findings are a quiet no-op.
-This is not recurring review or permission to discover new findings, edit old
-comments or fix code. New findings require an explicitly updated selection.
-Preview/dry-run never starts a job. Caller-owned runs never create child jobs.
-`status` and `stop` operate only on this skill's matching owned run.
+Publish one batch and stop. This skill has no watch mode or scheduler lifecycle.
+For recurring review and publication, [review](../review/SKILL.md) owns
+`--watch --post` and calls this owner after reviewing; never create child jobs.
 
 ## 1. Resolve scope and authority
 
@@ -61,7 +46,6 @@ Preview/dry-run never starts a job. Caller-owned runs never create child jobs.
 
 Do not edit source, commit or push fixes, resolve threads, change draft state,
 enable auto-merge, schedule a sweep, or merge as a side effect of posting.
-Only explicit `--watch` enables the scoped recurrence above.
 
 ## 2. Refresh the review context
 
@@ -83,6 +67,9 @@ open and unmerged; a closed/merged PR requires an explicit follow-up request.
 If either revision moved, inspect the affected changes and revalidate each
 finding before publishing. Drop already-fixed findings and recompute anchors.
 Do not just change `commit_id` or shift line numbers to make a stale review fit.
+A clean verdict is valid only for its reviewed head/base, scope and evidence.
+If those inputs changed, return it to review for affected reassessment; zero
+findings cannot establish that an unreviewed revision is clean.
 If complete evidence is unavailable, stop the affected comments and report the
 gap instead of treating a missing/truncated patch as an absent change.
 
@@ -134,6 +121,11 @@ exact range; posting a suggestion doesn't authorize applying it.
    identify the reviewed revision, automated assistance and material limitations,
    but shouldn't repeat every finding. Follow an explicit summary-only request
    instead of imposing inline publication.
+   For a completed clean review, publish one concise `COMMENT` with its exact
+   reviewed head/base, "No actionable findings" and actual check limitations;
+   omit inline comments rather than inventing findings. Deduplicate that result
+   by candidate, scope and evidence just like a review with findings. An absent
+   or incomplete review is not a clean result.
 4. Pass bodies and JSON as data, not shell interpolation or executable code.
    Submit the exact reviewed head as `commit_id` and the authorized event.
 
@@ -208,3 +200,5 @@ Do not resolve threads after posting.
 - `COMMENT` remains the default; approval, request-changes and resolution aren't
   inferred from a request to post comments.
 - Delivery is read back and linked; partial or blocked publication stays visible.
+- A completed clean review publishes one revision-bound comment, not invented
+  findings, a new review pass or another copy of an equivalent clean result.

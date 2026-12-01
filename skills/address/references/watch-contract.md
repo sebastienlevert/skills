@@ -1,7 +1,7 @@
 # Opt-in PR-operation watch
 
 Shared by [address](../SKILL.md), [resolve](../../resolve/SKILL.md) and
-[post](../../post/SKILL.md). These are skill-request options, not executable CLI
+[review](../../review/SKILL.md). These are skill-request options, not executable CLI
 flags. Without explicit `--watch`, each skill still makes one bounded pass.
 Installation, an internal owner call, preview or plan/dry-run never starts jobs.
 This contract does not change ship's separate watch lifecycle.
@@ -35,20 +35,23 @@ subscription or extra polling job:
 |---|---|
 | Address | New/edited in-scope feedback or replies, or a revision/check change that makes a scoped concern newly actionable. |
 | Resolve | A target advance not yet incorporated, or new/edited integration/conflict feedback requiring assessment or a reply. |
-| Post | A GitHub revision/evidence change requiring revalidation or publication of a selected, still-undelivered reviewed finding. |
+| Review | A new head/authored delta, affected base/integration change, or feedback/check evidence that requires reassessing the recorded review scope. |
 
 Use native event/concern IDs plus meaningful input fingerprints to distinguish a
 new actionable change from reobserving one. An unrelated push, generic PR
-`updatedAt`, duplicate feedback, this run's own push/reply, an already-delivered
-finding, an unchanged pending check or stable blocker does not reset the timer.
+`updatedAt`, duplicate feedback, this run's own push/reply/review, an equivalent
+already-reviewed candidate, an unchanged pending check or stable blocker does not reset the timer.
 Continuing the same pending repair alone does not reset it either. An incomplete
 or failed read is unknown, not proof of actionable activity or an idle PR.
 Do not consume unobserved changes; a later complete read may identify them.
 
 Recurrence grants only repeated execution of the selected operation on one exact
-PR, under its original constraints. It does not add fixes to post, comments to
-conflict-only resolve/address, or approval, readying, merge or account-switching
-authority. A selected finding/comment scope does not become all PR feedback.
+PR, under its original constraints. It does not add fixes or publication to an
+advisory review, comments to conflict-only resolve/address, or approval, readying,
+merge or account-switching authority. Review publishes only with recorded
+`--post` or other explicit publication authority, through the
+[post](../../post/SKILL.md) owner after reviewing. Post itself has no watch.
+A selected finding/comment scope does not become all PR feedback.
 Keep ordinary native tool approvals; never enable unattended permissions.
 If another orchestrator already owns recurrence for this operation/PR, reuse its
 owner context and report that lifecycle; do not start an overlapping child watch.
@@ -62,7 +65,9 @@ session artifact directory, outside source worktrees. Retain:
 
 - Unique run ID, session binding, absolute state/contract paths and actual skill
   invocation; exact canonical PR URL/host, identity, head repository/ref, base
-  branch, task worktree and permitted effects/concern selection.
+  branch, task worktree and permitted effects/concern selection. Record review's
+  publication choice (off or explicit `COMMENT`/other authorized event), `--post`
+  and other non-scheduling owner options; do not infer them from recurrence.
 - Starting/active/rescheduling/stopped/blocked/closed/merged status, explicit
   lifetime if any, current stage (0 through 4), completed-pass timestamp and
   next-due timestamp. Stages select waits `[1h, 2h, 4h, 12h, 24h]`, capped at 4.
@@ -72,7 +77,8 @@ session artifact directory, outside source worktrees. Retain:
   dispositions, repair-attempt budget and verified commit/reply/thread receipts.
   Retain the last classified activity fingerprint, whether it requires a reset,
   and any pending reset event until its scheduler transition is verified.
-  Post retains references to its reviewed selection and delivery receipts.
+  Review retains reviewed head/base/scope, finding IDs, result/evidence references
+  and any post owner's verified publication receipts.
 
 Do not store secrets, full API pages, raw comments/logs or copies of source in
 this ledger. Persist intent before scheduler writes and receipts after readback.
@@ -98,7 +104,8 @@ to the absolute state path, run ID, generation and exact operation/PR:
 For PR-operation run <run-id> at <absolute-state-path>, generation <token>,
 follow <absolute-contract-path>. Preflight the recorded session, identity,
 authority, schedule and exact <host>/<owner>/<repo>#<number>. Run at most one
-due bounded <operation> pass without --watch, only for changed or pending scoped
+due bounded <operation> pass without --watch, preserving recorded non-scheduling
+options including review's --post, only for changed or pending scoped
 work. New actionable GitHub activity resets the next wait to 1h; otherwise
 advance the recorded backoff even on a no-op. Persist activity/effect receipts.
 Reconcile/replace only this run's scheduler job for the next interval.
@@ -139,6 +146,10 @@ not an active watch or a shell fallback.
 3. Read the smallest complete relevant delta. Unknown/truncated evidence is not
    unchanged. Run the owner without `--watch` for one bounded scoped pass only
    when work is new or still due; otherwise quietly advance the interval.
+   For review, preserve its recorded publication choice: review first, then invoke
+   post only when authorized; never start a second publication timer. Reconcile
+   pending/uncertain publication through post using current review evidence,
+   without rerunning an unchanged review just to retry its delivery.
    Persist the new activity fingerprint and reset decision so a repeated snapshot
    cannot reset the timer again; retain any pending reset through recovery.
    Reuse current checks and verified receipts, refresh guards before writes,
@@ -170,6 +181,9 @@ explicit request after state/receipts, authority and capabilities are recovered.
 | Quiet checks after kickoff | 1h, then 2h, 4h, 12h, 24h, 24h. |
 | New actionable feedback at the daily stage | One scoped pass, then 1h; the next quiet check uses 2h. |
 | Target advance during a resolve watch | Integrate once under existing authority, then 1h; its own push does not reset the following check. |
+| New candidate during `/review --watch` | One scoped re-review, then 1h; findings stay in chat without publication authority. |
+| New candidate during `/review --watch --post` | Review first, then post that completed result once through post; one shared timer and a 1h reset. |
+| Review inputs and publication receipts are unchanged | No review or post; advance the stage, capped at 24h. |
 | Duplicate feedback, unrelated push or unchanged pending/blocked work | Advance one stage, capped at 24h; no repeated reset or mutation. |
 | New activity is actionable but a material decision prevents repair | Record the new blocker and reset once to 1h, without resetting the repair budget. |
 | A stopped run observes actionable activity or a reset creation times out | No restart after stop; uncertain creation recovers only the recorded transition, not another owner pass/reset. |
