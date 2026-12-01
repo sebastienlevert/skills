@@ -27,6 +27,7 @@ instead of duplicating its procedures in this file.
 | Publish reviewed findings at specific diff lines | `post-pr-comments` |
 | Assess PR readiness without publishing | `pr`, assessment mode |
 | Research a question or write an outcome-driven HTML paper | `research-brief`, `paper` |
+| Run on a cheaper model with a stronger advisor for big decisions (`/advisor`) | `advisor` with the owner skill |
 
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing

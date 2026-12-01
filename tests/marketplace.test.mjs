@@ -46,7 +46,7 @@ test('all native catalogs resolve the same toolkit and discover bundled skills',
 test('ship and its independent PR owners are discoverable with complete local contracts', () => {
   const result = validateMarketplace(root);
   assert(!result.skills.includes('prepare-pr'), 'readiness must be owned by pr, not a duplicate skill');
-  for (const name of ['ship', 'pr', 'review', 'watch', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'factory']) {
+  for (const name of ['ship', 'pr', 'review', 'watch', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'factory', 'advisor']) {
     assert(result.skills.includes(name), `${name} must be discoverable`);
     const file = join(root, 'skills', name, 'SKILL.md');
     const text = readFileSync(file, 'utf8');
@@ -55,6 +55,15 @@ test('ship and its independent PR owners are discoverable with complete local co
       assert(readFileSync(resolve(dirname(file), target), 'utf8').trim(), `${name}: broken local contract ${target}`);
     }
   }
+});
+
+test('advisor mode is discoverable from implement and the toolkit routing table', () => {
+  const result = validateMarketplace(root);
+  assert(result.skills.includes('advisor'));
+  const implement = readFileSync(join(root, 'skills', 'implement', 'SKILL.md'), 'utf8');
+  assert.match(implement, /\[advisor\]\(\.\.\/advisor\/SKILL\.md\)[\s\S]*`plan`[\s\S]*`review`[\s\S]*`stuck`/);
+  const agents = readFileSync(join(root, 'skills', 'init-toolkit', 'assets', 'AGENTS.md'), 'utf8');
+  assert.match(agents, /`\/advisor`\) \| `advisor` with the owner skill/);
 });
 
 test('rejects compatibility-manifest version drift', (t) => {
