@@ -1,8 +1,9 @@
 // Seeded generator for solvable vault-run maps.
-import { formatMap, parseMap } from './map.mjs';
+import { SHADOW, formatMap, parseMap } from './map.mjs';
 import { solve } from './solver.mjs';
 
-const BOUNDS = { width: [5, 40], height: [5, 40], guards: [0, 4], coins: [0, 9], keys: [0, 5] };
+const BOUNDS = { width: [5, 40], height: [5, 40], guards: [0, 4], coins: [0, 9], keys: [0, 5], rules: [1, 2],
+  shadows: [0, 9] };
 const GUARDS = ['>', '<', '^', 'v'];
 
 export function mulberry32(seed) {
@@ -49,18 +50,20 @@ function carve(grid, random, pick) {
 }
 
 export function generate(options = {}) {
-  const { seed, width, height, guards = 0, coins = 1, keys = 0 } = options;
+  const { seed, width, height, guards = 0, coins = 1, keys = 0, rules = 1, shadows = 0 } = options;
   const valid = Number.isInteger(seed) && seed >= 0 && seed <= 0xFFFFFFFF &&
-    Object.entries({ width, height, guards, coins, keys }).every(([name, value]) =>
-      Number.isInteger(value) && value >= BOUNDS[name][0] && value <= BOUNDS[name][1]);
+    Object.entries({ width, height, guards, coins, keys, rules, shadows }).every(([name, value]) =>
+      Number.isInteger(value) && value >= BOUNDS[name][0] && value <= BOUNDS[name][1]) &&
+    (rules === 2 || shadows === 0);
   if (!valid) throw new RangeError('invalid generate options');
   const random = mulberry32(seed);
   const pick = (items) => items[Math.floor(random() * items.length)];
+  const header = rules === 2 ? `!limit ${width * height * 2}\n!rules 2\n` : `!limit ${width * height * 2}\n`;
   for (let attempt = 0; attempt < 200; attempt++) {
     const grid = Array.from({ length: height }, () => Array(width).fill('#'));
     carve(grid, random, pick);
     const floor = grid.flatMap((row, r) => row.flatMap((tile, c) => tile === '.' ? [[r, c]] : []));
-    if (floor.length < 2 + coins + keys * 2 + guards) continue;
+    if (floor.length < 2 + coins + keys * 2 + guards + shadows) continue;
     for (let index = floor.length - 1; index > 0; index--) {
       const swap = Math.floor(random() * (index + 1));
       [floor[index], floor[swap]] = [floor[swap], floor[index]];
@@ -77,8 +80,9 @@ export function generate(options = {}) {
       place('D');
     }
     for (let index = 0; index < guards; index++) place(pick(GUARDS));
-    const map = parseMap(`!limit ${width * height * 2}\n${grid.map((row) => row.join('')).join('\n')}\n`);
-    if (solve(map, { allCoins: true })) return formatMap(map);
+    for (let index = 0; index < shadows; index++) place(SHADOW);
+    const map = parseMap(`${header}${grid.map((row) => row.join('')).join('\n')}\n`);
+    if (solve(map, { allCoins: true, ghost: rules === 2 })) return formatMap(map);
   }
   throw new Error('could not generate a solvable map');
 }

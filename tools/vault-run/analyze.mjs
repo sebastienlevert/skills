@@ -1,5 +1,5 @@
 // Static analysis that ignores guards, keys and the turn limit.
-import { isTeleporter } from './map.mjs';
+import { SHADOW, isTeleporter } from './map.mjs';
 
 const DIRECTIONS = { N: [-1, 0], E: [0, 1], S: [1, 0], W: [0, -1] };
 const OPPOSITE = { N: 'S', S: 'N', E: 'W', W: 'E' };
@@ -37,7 +37,7 @@ export function analyze(map) {
     ['#', 'D'].includes(tiles[row][col]);
   const exits = positions('E').filter((position) => distance.has(key(...position)))
     .map((position) => distance.get(key(...position)));
-  return {
+  const report = {
     reachable: reachable.size,
     unreachableCoins: unreachable('$'),
     unreachableKeys: unreachable('K'),
@@ -50,4 +50,15 @@ export function analyze(map) {
     }),
     shortestExit: exits.length ? Math.min(...exits) : null,
   };
+  if (map.rules !== 2) return report;
+  const sight = new Set();
+  for (const guard of guards) {
+    const [dr, dc] = DIRECTIONS[guard.dir];
+    for (let row = guard.row + dr, col = guard.col + dc; !blocked(row, col); row += dr, col += dc) {
+      sight.add(key(row, col));
+    }
+  }
+  const watched = tiles.flatMap((row, r) => [...row].flatMap((tile, c) =>
+    tile !== SHADOW && sight.has(key(r, c)) && reachable.has(key(r, c)) ? [[r, c]] : []));
+  return { ...report, watched, shadows: reachableCount(SHADOW) };
 }

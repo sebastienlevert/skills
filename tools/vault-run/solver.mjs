@@ -2,10 +2,10 @@
 import { countTiles } from './map.mjs';
 import { MOVE_ORDER, createGame, step } from './engine.mjs';
 
-const stateKey = (state) => JSON.stringify([state.player, state.keys, state.tiles.map((row) => row.join('')),
-  state.guards.map((guard) => [guard.row, guard.col, guard.dir])]);
+const stateKey = (state) => JSON.stringify([state.player, state.keys, state.alarm,
+  state.tiles.map((row) => row.join('')), state.guards.map((guard) => [guard.row, guard.col, guard.dir])]);
 
-export function solve(map, { allCoins = false } = {}) {
+export function solve(map, { allCoins = false, ghost = false } = {}) {
   const total = countTiles(map, '$');
   const start = createGame(map);
   const seen = new Set([stateKey(start)]);
@@ -19,7 +19,7 @@ export function solve(map, { allCoins = false } = {}) {
           if (!allCoins || after.coins === total) return path + move;
           continue;
         }
-        if (after.status !== 'playing') continue;
+        if (after.status !== 'playing' || (ghost && after.alarm > 0)) continue;
         const key = stateKey(after);
         if (seen.has(key)) continue;
         seen.add(key);

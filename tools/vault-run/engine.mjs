@@ -1,5 +1,5 @@
 // Deterministic turn rules for vault-run.
-import { GUARD_GLYPHS, isTeleporter } from './map.mjs';
+import { GUARD_GLYPHS, SHADOW, isTeleporter } from './map.mjs';
 
 export const MOVES = { N: [-1, 0], E: [0, 1], S: [1, 0], W: [0, -1], '.': [0, 0] };
 export const MOVE_ORDER = ['N', 'E', 'S', 'W', '.'];
@@ -26,8 +26,10 @@ export function parseMoves(moves = '') {
 }
 
 export function createGame(map) {
+  const rules = map.rules === 2 ? 2 : 1;
   return { tiles: map.tiles.map((row) => [...row]), player: [...map.player],
     guards: map.guards.map((guard) => ({ ...guard })), teleporters: map.teleporters, limit: map.limit,
+    rules, alarmLimit: rules === 2 ? map.alarmLimit : null, alarm: 0,
     keys: 0, coins: 0, score: 0, turns: 0, status: 'playing', reason: null };
 }
 
@@ -97,6 +99,18 @@ function moveGuards(state, events) {
   }
 }
 
+// Rules 2: a guard sees straight ahead until the edge, a wall or a locked door; shadows hide the player.
+function seesPlayer(state, guard) {
+  const [playerRow, playerCol] = state.player;
+  if (state.tiles[playerRow][playerCol] === SHADOW) return false;
+  const [dr, dc] = MOVES[guard.dir];
+  for (let row = guard.row + dr, col = guard.col + dc;
+    inside(state, row, col) && !['#', 'D'].includes(state.tiles[row][col]); row += dr, col += dc) {
+    if (row === playerRow && col === playerCol) return true;
+  }
+  return false;
+}
+
 export function step(state, move) {
   const value = normalizeMove(move);
   if (!value) throw new MoveError(`invalid move '${move}' at 1`);
@@ -110,7 +124,7 @@ export function step(state, move) {
     return { state: finish(next, 'lost', 'caught'), events };
   }
   if (next.tiles[next.player[0]][next.player[1]] === 'E') {
-    next.score += next.limit - next.turns;
+    next.score += next.rules === 2 ? Math.max(0, next.limit - next.turns - 10 * next.alarm) : next.limit - next.turns;
     events.push('won');
     return { state: finish(next, 'won', null), events };
   }
@@ -118,6 +132,17 @@ export function step(state, move) {
   if (guardAt(next, ...next.player)) {
     events.push(`caught at ${at(next.player)}`);
     return { state: finish(next, 'lost', 'caught'), events };
+  }
+  if (next.rules === 2) {
+    next.guards.forEach((guard, index) => {
+      if (!seesPlayer(next, guard)) return;
+      next.alarm += 1;
+      events.push(`guard ${index + 1} spotted player`);
+    });
+    if (next.alarm >= next.alarmLimit) {
+      events.push('alarm tripped');
+      return { state: finish(next, 'lost', 'spotted'), events };
+    }
   }
   if (next.turns >= next.limit) {
     events.push('limit reached');
@@ -144,8 +169,11 @@ export function run(map, moves = '') {
   return state;
 }
 
-export const summarize = (state) => ({ status: state.status, reason: state.reason, turns: state.turns,
-  score: state.score, keys: state.keys, coins: state.coins, position: [...state.player] });
+export function summarize(state) {
+  const summary = { status: state.status, reason: state.reason, turns: state.turns, score: state.score,
+    keys: state.keys, coins: state.coins, position: [...state.player] };
+  return state.rules === 2 ? { ...summary, alarm: state.alarm } : summary;
+}
 
 export const play = (map, moves = '') => summarize(run(map, moves));
 
@@ -153,7 +181,8 @@ export function render(state) {
   const grid = state.tiles.map((row) => [...row]);
   for (const guard of state.guards) grid[guard.row][guard.col] = GUARD_GLYPHS[guard.dir];
   grid[state.player[0]][state.player[1]] = state.reason === 'caught' ? 'X' : '@';
+  const alarm = state.rules === 2 ? ` alarm=${state.alarm}/${state.alarmLimit}` : '';
   const status = `status=${state.status} turns=${state.turns} score=${state.score} keys=${state.keys} ` +
-    `coins=${state.coins}${state.reason ? ` reason=${state.reason}` : ''}`;
+    `coins=${state.coins}${alarm}${state.reason ? ` reason=${state.reason}` : ''}`;
   return [...grid.map((row) => row.join('')), status].join('\n');
 }

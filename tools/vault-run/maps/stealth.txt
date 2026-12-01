@@ -1,0 +1,12 @@
+; Slip past both watchmen: hug the shadows and wait out the patrols to take the coin unseen.
+!limit 60
+!rules 2
+!alarm 2
+###########
+#@..~~~..$#
+#.#######.#
+#.#>....#.#
+#.~.....~.#
+###.###.###
+#E..~...<.#
+###########
