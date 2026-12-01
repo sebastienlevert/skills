@@ -1,0 +1,10 @@
+# Error handling: a cycle and its dependents, parse errors and IFERROR recovery.
+A1: =B1 + 1
+B1: =A1 * 2
+C1: =A1 + 10
+D1: =IFERROR(C1, 0)
+A2: =10 / 0
+B2: =IFERROR(A2, "no divisor")
+A3: =SUM(1, 2
+B3: =UNKNOWN(1)
+C3: =A10000

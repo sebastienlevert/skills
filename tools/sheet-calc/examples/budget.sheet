@@ -1,0 +1,23 @@
+# Monthly budget: ranges, percentages, rounding and a status message.
+A1: Item
+B1: Amount
+A2: Rent
+B2: 1200
+A3: Groceries
+B3: 412.35
+A4: Transit
+B4: 96.5
+A5: Total
+B5: =SUM(B2:B4)
+A6: Average
+B6: =ROUND(AVERAGE(B2:B4), 2)
+A7: Savings rate
+B7: =15%
+A8: Income
+B8: 2400
+A9: Savings
+B9: =ROUND(B8 * B7, 2)
+A10: Left over
+B10: =B8 - B5 - B9
+A11: Status
+B11: =IF(B10 >= 0, "on track", "over budget")

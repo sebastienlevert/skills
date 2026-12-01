@@ -1,0 +1,23 @@
+# Class grades: text functions, counting, comparisons and CONCAT.
+A1: Student
+B1: Score
+C1: Result
+A2: ada
+B2: 91
+C2: =IF(B2 >= 60, "pass", "fail")
+A3: grace
+B3: 58
+C3: =IF(B3 >= 60, "pass", "fail")
+A4: linus
+B4: absent
+C4: =IF(COUNT(B4) = 1, IF(B4 >= 60, "pass", "fail"), "n/a")
+A6: Graded
+B6: =COUNT(B2:B4)
+A7: Entries
+B7: =COUNTA(A2:A4)
+A8: Best
+B8: =MAX(B2:B4)
+A9: Top student
+B9: =UPPER(LEFT(A2, 1)) & RIGHT(A2, LEN(A2) - 1)
+A10: Summary
+B10: =CONCAT(B6, " of ", B7, " graded; all passed: ", AND(B2 >= 60, B3 >= 60))
