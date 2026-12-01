@@ -1,15 +1,16 @@
 ---
-name: post-pr-comments
+name: post
 description: >
   Publish reviewed findings as inline GitHub pull-request comments at the exact
-  relevant diff lines using the gh CLI. Use for "post PR comments", "post this
+  relevant diff lines using the gh CLI. Use for "/post", "post PR comments", "post this
   review", "post the comments inline", or "send these findings to the PR".
   Verify the current revision, preserve finding IDs, deduplicate delivery and
   verify published threads. Posting is explicit; never approve, request changes,
-  resolve threads, edit source or merge without separate authorization.
+  resolve threads, edit source or merge without separate authorization. Publishes
+  one completed review or finding batch; never creates watch jobs.
 ---
 
-# Post PR comments
+# Post
 
 Put each actionable finding where the author can act on it: the specific file
 and smallest relevant line range in the PR diff. A summary containing file links
@@ -17,8 +18,14 @@ is not an inline review. Use GitHub CLI (`gh`), never a GitHub MCP server.
 
 This skill publishes an existing review; it doesn't manufacture findings or
 perform another full review. Reuse the current findings and their supporting
-evidence. If there are no reviewed findings, request them or use `review`
-when a review is authorized. A request to review alone doesn't authorize posting.
+evidence. If neither a completed review nor reviewed findings exist, request that
+input or use `review` when a review is authorized. A completed review with no
+actionable findings is valid input, not missing evidence. A request to review
+alone doesn't authorize posting.
+
+Publish one batch and stop. This skill has no watch mode or scheduler lifecycle.
+For recurring review and publication, [review](../review/SKILL.md) owns
+`--watch --post` and calls this owner after reviewing; never create child jobs.
 
 ## 1. Resolve scope and authority
 
@@ -60,6 +67,9 @@ open and unmerged; a closed/merged PR requires an explicit follow-up request.
 If either revision moved, inspect the affected changes and revalidate each
 finding before publishing. Drop already-fixed findings and recompute anchors.
 Do not just change `commit_id` or shift line numbers to make a stale review fit.
+A clean verdict is valid only for its reviewed head/base, scope and evidence.
+If those inputs changed, return it to review for affected reassessment; zero
+findings cannot establish that an unreviewed revision is clean.
 If complete evidence is unavailable, stop the affected comments and report the
 gap instead of treating a missing/truncated patch as an absent change.
 
@@ -111,6 +121,11 @@ exact range; posting a suggestion doesn't authorize applying it.
    identify the reviewed revision, automated assistance and material limitations,
    but shouldn't repeat every finding. Follow an explicit summary-only request
    instead of imposing inline publication.
+   For a completed clean review, publish one concise `COMMENT` with its exact
+   reviewed head/base, "No actionable findings" and actual check limitations;
+   omit inline comments rather than inventing findings. Deduplicate that result
+   by candidate, scope and evidence just like a review with findings. An absent
+   or incomplete review is not a clean result.
 4. Pass bodies and JSON as data, not shell interpolation or executable code.
    Submit the exact reviewed head as `commit_id` and the authorized event.
 
@@ -185,3 +200,5 @@ Do not resolve threads after posting.
 - `COMMENT` remains the default; approval, request-changes and resolution aren't
   inferred from a request to post comments.
 - Delivery is read back and linked; partial or blocked publication stays visible.
+- A completed clean review publishes one revision-bound comment, not invented
+  findings, a new review pass or another copy of an equivalent clean result.

@@ -36,7 +36,7 @@ rules:
       - "skills/pr/**"
       - "skills/implement/**"
       - "skills/factory/**"
-      - "skills/address-pr-feedback/**"
+      - "skills/address/**"
       - "skills/setup-repo/**"
       - "skills/init-toolkit/**"
       - "skills/queue/**"

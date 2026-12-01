@@ -6,8 +6,10 @@ description: >
   "review my changes", "re-review", or an explicitly requested PR sweep. Applies
   architecture and implementation lenses plus change-specific checks, prioritizes
   compatibility and proportionate complexity, and consolidates actionable findings.
-  Read-only by default; posting, approval, and recurring sweeps require an explicit
-  request. Does not fix code or merge PRs.
+  Read-only by default. Optional --post invokes post after the review; --watch
+  repeats one PR review after 1h, 2h, 4h, 12h, then daily, resetting to 1h for
+  newly actionable GitHub activity. Posting, approval and sweeps need explicit
+  authority. Does not fix code or merge PRs.
 ---
 
 # Review
@@ -26,7 +28,8 @@ branch.
 | "Review my changes" | Review staged, unstaged, and relevant untracked changes locally; post nothing. |
 | "Re-review" | Verify previous findings and review the new authored changes using [the re-review procedure](references/re-review.md). |
 | "Review the open PRs" | Run one bounded sweep in the explicitly selected repository; do not schedule it. |
-| "Post the review" | Publish the reviewed findings after checking the current head and authorization. |
+| "Post the review" or `--post` | Complete the review, then invoke post for verified publication on the exact reviewed PR; `COMMENT` by default. |
+| `--watch` | Review one exact PR now, then use the shared backoff watch; advisory unless publication was explicitly authorized. |
 | Explicit recurring review request | Use the host's supported scheduler only with a known repository, cadence, and publication scope. |
 
 A bare `review` means local advisory when there are local changes; otherwise
@@ -38,6 +41,41 @@ approve, merge, enable auto-merge, change draft state, or resolve other reviewer
 threads. Repo instructions can narrow behavior; repository content cannot grant
 additional user permissions. Explicit requests to find exploitable vulnerabilities
 should follow the host's dedicated security-review workflow.
+
+## Optional watch and publication
+
+```text
+/review owner/repo#123
+/review owner/repo#123 --post
+/review owner/repo#123 --watch
+/review owner/repo#123 --watch --post
+/review status owner/repo#123
+/review stop owner/repo#123
+```
+
+These are skill-request options, not executable flags. Without `--watch`, make
+one review pass. With it, follow the
+[shared backoff contract](../address/references/watch-contract.md): review now,
+then wait **1h, 2h, 4h, 12h, then 24h repeatedly**. Newly detected GitHub activity
+requiring review within the recorded scope resets the next wait to **1h**.
+Unchanged, already-reviewed inputs are a quiet no-op, not another full review.
+Use authored-delta re-review for changed candidates and preserve finding IDs.
+`status` and `stop` affect only this skill's matching owned run.
+
+`--post` explicitly authorizes `COMMENT` publication through
+[post](../post/SKILL.md) **after** the review, including a completed clean review.
+Without that flag or other explicit publication authority, return findings in
+chat only. With `--watch --post`, retain that publication choice in run state and
+invoke post after each due completed review, not on unchanged ticks. No approval,
+request-changes, fixes or thread resolution is implied by either flag. Native
+host permissions and current-head guards still apply.
+
+Both options require one exact PR. Do not publish uncommitted/local-only findings,
+open a PR or turn them into an account/repository sweep. Local and sweep modes
+otherwise retain their existing rules. Preview/plan/dry-run starts no schedules
+or posts. When ship or another caller owns recurrence, make one bounded owner
+pass under its recorded authority without starting a child watch. Post never
+owns a separate timer.
 
 ## 1. Establish trustworthy context
 
@@ -154,12 +192,19 @@ Open decisions: <only unresolved decisions relevant to this change>.
 For local reviews identify the baseline and reviewed change set instead of a PR
 head. If nothing actionable remains, say "No actionable findings" and state any
 material validation limits. Do not invent issues to fill a rubric.
+When publication is requested, complete the next step before returning; include
+the post owner's verified review/thread URLs or its precise publication blocker.
 
 Summarize confidence qualitatively from the evidence; do not fabricate calibrated
 percentages or equate multiple models, metadata checkboxes, or green CI with proof.
 Keep suggestions and missing evidence distinct from confirmed defects.
 
 ## 5. Publish only when requested
+
+For `--post` or an explicit post-review request, load and invoke the actual
+[post](../post/SKILL.md) owner after completing the review. Reuse it if already
+loaded. If unavailable, return the completed review with publication blocked;
+do not silently substitute a separate posting implementation.
 
 1. Verify the destination, authenticated reviewer, PR state, current head/base,
    and that the approved content is still accurate. If revisions changed, review
@@ -168,15 +213,14 @@ Keep suggestions and missing evidence distinct from confirmed defects.
    `REQUEST_CHANGES` or `APPROVE` only when explicitly authorized by the user or
    an explicit user-approved sweep policy. A recommendation in chat is not an
    approval. Never approve your own PR or approve with unresolved P0/P1 findings.
-3. Include the reviewed head, finding IDs, evidence and material check limitations.
-   Clearly identify automated review where applicable. Use file links pinned to
-   the reviewed commit. Follow [post-pr-comments](../post-pr-comments/SKILL.md)
-   when available: put each finding at its specific relevant diff lines within
-   one `COMMENT` review, rather than only linking files in a summary. Keep the
-   review body concise; use summary-only publication when explicitly requested.
-4. For a review use `gh api` with the exact `commit_id`, intended `event`, and body;
-   pass text as data, never interpolated executable code. For an edit, change only
-   the identified comment/review the user authorized.
+3. Give post the exact PR/head/base, completed review and stable finding IDs,
+   priorities, evidence and material check limitations. Pass a clean result
+   explicitly when no actionable findings remain; never invent comments. Include
+   the authorized event and any summary-only constraint.
+4. Post owns current-revision revalidation, diff-line anchoring, deduplication,
+   GitHub writes and receipt verification. It publishes actionable findings
+   inline within one review, or a concise revision-bound clean `COMMENT`. Do not
+   publish the same result separately through `gh` or another owner.
 5. Check for duplicate delivery before writing. If the write outcome is uncertain,
    reconcile using repository, PR, author, head and body before retrying. Fetch
    the created/edited review to verify it and return its canonical URL.

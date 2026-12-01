@@ -25,8 +25,8 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
 | [skill-eval](skills/skill-eval/SKILL.md) | Compare an explicitly selected workflow with a baseline using outcomes and effort. |
 | [triage](skills/triage/SKILL.md) | Prioritize work and assess review feedback. |
-| [post-pr-comments](skills/post-pr-comments/SKILL.md) | Publish reviewed findings at their PR diff lines. |
-| [address-pr-feedback](skills/address-pr-feedback/SKILL.md) | Fix feedback and conflicts, then reply with evidence. |
+| [post](skills/post/SKILL.md) | Publish reviewed findings at their PR diff lines. |
+| [address](skills/address/SKILL.md) | Fix feedback and conflicts, then reply with evidence. |
 | [resolve](skills/resolve/SKILL.md) | Merge target advances into the PR branch, reconcile conflicts, and reply with evidence. |
 | [watch](skills/watch/SKILL.md) | Keep a PR's feedback, conflicts, and CI moving. |
 | [approve](skills/approve/SKILL.md) | Approve eligible PRs under repository policy. |
@@ -34,6 +34,20 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [ship](skills/ship/SKILL.md) | Coordinate publication, review, fixes, proof, and approval. |
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
+
+`/address`, `/resolve` and `/review` support `--watch`: run once immediately,
+then repeat after **1h, 2h, 4h, 12h, then every 24h** while enabled. Newly detected
+GitHub activity requiring action within that skill's scope resets the next wait
+to **1h**; unchanged or irrelevant activity keeps backing off. Activity is
+detected at scheduled checks, not through a real-time subscription.
+Use `/<skill> status <PR>` or
+`/<skill> stop <PR>` to inspect or stop that session's operation-specific watch.
+Each watch retains the skill's original scope and permissions. `/review --post`
+reviews first, then invokes `/post` to publish the result; combine it with
+`--watch` for recurring review and publication. Without explicit posting authority,
+review stays advisory. `/post` itself is one-shot and has no watch.
+Other skills' scheduling is unchanged. Daily execution requires the host session
+to remain available.
 
 ## Install
 

@@ -57,7 +57,7 @@ affected phase; do not silently replace it with a duplicate workflow.
 | Authoring and first draft | [implement](../implement/SKILL.md) | Selected issue/plan -> validated pushed revision and task worktree/PR. |
 | Review | [review](../review/SKILL.md) | Actual pushed head -> findings/recommendation and evidence limits. Advisory on the first pass. |
 | Feedback disposition | [triage](../triage/SKILL.md), review-feedback mode | Current findings/threads -> reasoned correction plan. |
-| Corrections/conflicts and communication | [address-pr-feedback](../address-pr-feedback/SKILL.md) | Authorized concerns -> pushed fixes, verified evidence replies, eligible thread resolutions. |
+| Corrections/conflicts and communication | [address](../address/SKILL.md) | Authorized concerns -> pushed fixes, verified evidence replies, eligible thread resolutions. |
 | Final readiness | [pr](../pr/SKILL.md), assessment/ready mode | Current revision/evidence -> readiness or material blockers; no republishing; readying only in ready/merge mode. |
 
 An obvious fix need not invoke investigation, a spec or an ADR. Use component
@@ -69,7 +69,7 @@ model cast, extra review pipeline, committed plan or repeated tests.
 Reuse the same issue's worktree and PR. Follow the repository's registered layout;
 in a bare container, task worktrees are siblings of main/default inside it.
 
-After review, route actionable concerns through triage and address-pr-feedback,
+After review, route actionable concerns through triage and address,
 then back to review/readiness for the changed revision. Reuse valid unchanged
 evidence; the owning skills decide affected revalidation. Keep author/self review
 distinct from genuinely independent review.

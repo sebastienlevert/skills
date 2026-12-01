@@ -1,15 +1,16 @@
 ---
-name: address-pr-feedback
+name: address
 description: >
   Address review feedback and merge conflicts on an existing PR end to end in
-  any project. Use for "address PR feedback", "fix review comments", or "resolve
+  any project. Use for "/address", "address PR feedback", "fix review comments", or "resolve
   PR conflicts". For authorized feedback fixes, assess the concern, ship validated
   code to the same PR branch, reply with commit/test evidence, then resolve only
   fully addressed review threads. Preserve unrelated work and PR state; never
-  merge the PR. Plan-only and conflict-only requests remain scoped to that intent.
+  merge the PR. Optional --watch repeats the scoped operation after 1h, 2h, 4h,
+  12h, then daily until stopped. Plan-only and conflict-only requests remain scoped.
 ---
 
-# Address PR feedback
+# Address
 
 Finish the correction loop, not just its code change:
 
@@ -18,6 +19,25 @@ verified thread resolution**
 
 Here, "ship" means push the corrected code to the existing PR branch. It does not
 mean merge, release, deploy, or prove that a reviewer has approved the change.
+
+## Optional watch
+
+```text
+/address owner/repo#123
+/address owner/repo#123 --watch
+/address status owner/repo#123
+/address stop owner/repo#123
+```
+
+Without `--watch`, finish one correction pass and stop. With it, follow the
+[shared backoff contract](references/watch-contract.md): run once now, then wait
+**1h, 2h, 4h, 12h, then 24h repeatedly**. Preserve the requested concern scope:
+newly detected actionable GitHub activity resets the next wait to **1h**;
+unchanged or irrelevant activity does not. In particular,
+an exact-PR feedback request can discover new feedback, but a selected comment,
+conflict-only or CI-only request does not become general PR repair. Plan/dry-run
+never starts a job. A caller-owned watch passes no `--watch`; never create child
+schedules. `status` and `stop` operate only on this skill's matching owned run.
 
 ## 1. Resolve the target and authorized effects
 
@@ -34,7 +54,8 @@ mean merge, release, deploy, or prove that a reviewer has approved the change.
   the same correction/validation/push path for its diagnosed failure. A CI concern
   need not have a reviewer comment or native thread; return commit/check evidence
   without fabricating a reply/resolution surface. The watch owner handles CI
-  observation, justified reruns and watch lifecycle; this skill creates no jobs.
+  observation, justified reruns and its watch lifecycle; this skill creates no
+  jobs when called as a repair owner.
 - Verify canonical host/repository, authenticated user, PR state, head repository,
   head/base branches and SHAs, write permissions, and any supplied comment's
   association with that PR. Use `gh`, never GitHub MCP or account switching.

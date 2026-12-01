@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -41,18 +41,39 @@ test('all native catalogs resolve the same toolkit and discover bundled skills',
   assert(result.skills.includes('resolve'));
   assert(result.skills.includes('prototype'));
   assert(result.skills.includes('skill-eval'));
+  assert(result.skills.includes('address'));
+  assert(result.skills.includes('post'));
+  assert(!result.skills.includes('address-pr-feedback'));
+  assert(!result.skills.includes('post-pr-comments'));
 });
 
 test('ship and its independent PR owners are discoverable with complete local contracts', () => {
   const result = validateMarketplace(root);
   assert(!result.skills.includes('prepare-pr'), 'readiness must be owned by pr, not a duplicate skill');
-  for (const name of ['ship', 'pr', 'review', 'watch', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'factory']) {
+  for (const name of ['ship', 'pr', 'review', 'watch', 'address', 'post', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'factory']) {
     assert(result.skills.includes(name), `${name} must be discoverable`);
     const file = join(root, 'skills', name, 'SKILL.md');
     const text = readFileSync(file, 'utf8');
     for (const [, target] of text.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
       if (/^[a-z]+:/i.test(target)) continue;
       assert(readFileSync(resolve(dirname(file), target), 'utf8').trim(), `${name}: broken local contract ${target}`);
+    }
+  }
+});
+
+test('renamed PR skills leave no stale routing, policy or bundled contract references', () => {
+  const skills = join(root, 'skills');
+  const files = ['README.md', 'APPROVALS.yml'].map((path) => join(root, path));
+  files.push(...readdirSync(skills, { recursive: true })
+    .filter((path) => path.endsWith('.md'))
+    .map((path) => join(skills, path)));
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    assert.doesNotMatch(text, /address-pr-feedback|post-pr-comments/, `${file}: stale skill reference`);
+    if (!file.startsWith(skills)) continue;
+    for (const [, target] of text.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
+      if (/^[a-z]+:/i.test(target)) continue;
+      assert(readFileSync(resolve(dirname(file), target), 'utf8').trim(), `${file}: broken local contract ${target}`);
     }
   }
 });
