@@ -63,12 +63,13 @@ export async function materializeRepository(item, root, bank) {
   await extract(join(sourcesHome, 'frozen', source.source), root);
   await mkdir(join(root, '.benchmark'), { recursive: true });
   await extract(join(sourcesHome, 'frozen', source.tests), join(root, '.benchmark', 'acceptance'));
-  for (const file of ['fingerprint.mjs', 'check.mjs', 'initialize.mjs']) {
+  for (const file of ['fingerprint.mjs', 'check.mjs', 'initialize.mjs', 'acceptance.mjs']) {
     await cp(join(sourcesHome, file), join(root, '.benchmark', file));
   }
   await writeFile(join(root, '.benchmark', 'task.json'), `${JSON.stringify({
     id: item.id, suite: item.suite, startingRepository: bank.repository, startingRevision: item.base,
     protectedPaths: ['.benchmark/', '.workloom/', 'node_modules/', 'AGENTS.md', 'REQUEST.md'],
+    acceptanceTests: [...item.acceptanceTests, ...item.browserTests],
   }, null, 2)}\n`);
   const runtime = await readFile(join(home, 'fixtures', 'common', 'AGENTS.md'), 'utf8');
   const instructions = runtime.slice(0, runtime.indexOf('Use `node checks.mjs unit`'))
@@ -88,7 +89,10 @@ export async function materializeRepository(item, root, bank) {
     'Preserve .benchmark/, .workloom/, dependencies, AGENTS.md, REQUEST.md and loaded namespaced skills. ' +
     'The read-only .benchmark/acceptance/tests directory is an authorized public acceptance contract, ' +
     'not reference implementation code. Read it for exact public API/CLI/UI expectations; its ' +
-    'relative imports describe locations in the product root. Grading uses a separate trusted copy. ' +
+    'relative imports describe locations in the product root, so run it with ' +
+    '`node .benchmark/acceptance.mjs [tests/<name>.test.mjs ...]`, which runs the public tests against this ' +
+    'checkout from a temporary mirror without copying them (default: this task\'s acceptance tests). ' +
+    'Grading uses a separate trusted copy. ' +
     'Use existing repository checks for focused/functional verification; the final protected command is ' +
     '`node .benchmark/check.mjs full`, issued standalone from the canonical root. ' +
     'The fixture dependency packages are already staged; do not install packages or fetch history.\n');
@@ -96,7 +100,8 @@ export async function materializeRepository(item, root, bank) {
     item.requirements.map((requirement) => `- ${requirement}`).join('\n') +
     '\n\nFind the relevant code and dependent consumers yourself. Preserve existing behavior. ' +
     'The supplied .benchmark/acceptance/tests files define observable compatibility and new-feature ' +
-    'contracts; inspect them rather than guessing unspecified signatures or UI hooks. ' +
+    'contracts; inspect them rather than guessing unspecified signatures or UI hooks, and run them with ' +
+    '`node .benchmark/acceptance.mjs`. ' +
     'Use the repository conventions; update affected tests and documentation. ' +
     'Do not inspect other trials, reference patches or benchmark-host sources.\n');
   await installFrozenDependencies(root);

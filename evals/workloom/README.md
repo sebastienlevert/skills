@@ -56,6 +56,11 @@ copy of the acceptance tests is supplied under `.benchmark/acceptance/tests`,
 so exact new public APIs, CLI shapes and UI automation hooks are an explicit
 contract, not unprovided requirements hidden in a grader. These tests are
 visible: this is not a hidden-test generalization claim.
+Agents run them with `node .benchmark/acceptance.mjs [tests/<name>.test.mjs ...]`,
+which mirrors the grader: it overlays the public tests as `tests/` in a temporary
+copy of the checkout, so their `../` imports resolve to the product root, and it
+never modifies the checkout. With no arguments it runs the task's
+`acceptanceTests` from `.benchmark/task.json`; `--all` runs every public test.
 Acceptance runs a separate trusted test overlay in a disposable copy, leaving
 the candidate and its check fingerprint untouched. Reference cases must pass,
 and unchanged starters must fail; neither synthetic oracle results nor missing

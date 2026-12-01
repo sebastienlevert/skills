@@ -71,6 +71,26 @@ test('the authored greenfield builds fail on the starter and pass with their mul
   }
 });
 
+test('the public acceptance runner resolves tests against the checkout without modifying it', async (t) => {
+  const { root, bank, item } = await fixture(t, 'repo-vault-run-cli');
+  const run = (...files) => spawnSync(process.execPath, ['.benchmark/acceptance.mjs', ...files],
+    { cwd: root, encoding: 'utf8', timeout: 120000 });
+  assert.notEqual(run('tests/vault-run-map.test.mjs').status, 0);
+  await applyRepositoryReference(item, root, bank);
+  const before = await repositoryFingerprint(root);
+  const dependencies = (await readdir(join(root, 'node_modules'))).sort();
+  const one = run('tests/vault-run-map.test.mjs');
+  assert.equal(one.status, 0, one.stdout + one.stderr);
+  assert.match(one.stdout, /# public acceptance: tests\/vault-run-map\.test\.mjs\n[\s\S]*# fail 0/);
+  const all = run();
+  assert.equal(all.status, 0, all.stdout + all.stderr);
+  assert.match(all.stdout, /# public acceptance: [\s\S]*tests\/vault-run-cli\.test\.mjs[\s\S]*# pass 26\n/);
+  assert.equal(run('tests/missing.test.mjs').status, 2);
+  assert.equal(await repositoryFingerprint(root), before);
+  assert.deepEqual((await readdir(join(root, 'node_modules'))).sort(), dependencies);
+  assert.match(await readFile(join(root, 'AGENTS.md'), 'utf8'), /node \.benchmark\/acceptance\.mjs/);
+});
+
 test('frozen patch canonicalization tolerates checkout CRLF without dropping meaningful changes', () => {
   const patch = 'diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-old\n+new\n';
   assert.equal(canonicalPatch(patch.replace(/\n/g, '\r\n')), patch);
