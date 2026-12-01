@@ -10,8 +10,12 @@ const bank = JSON.parse(await readFile(join(home, 'bank.json'), 'utf8'));
 const git = (args, encoding = 'utf8') => execFileSync('git', ['-c', 'core.autocrlf=false', ...args],
   { cwd: root, encoding, maxBuffer: 32 * 1024 * 1024, timeout: 30000 });
 await mkdir(join(home, 'frozen'), { recursive: true });
+// Optional case IDs capture only those cases and merge them into sources.json, leaving other frozen bytes untouched.
+const only = process.argv.slice(2);
+const unknown = only.filter((id) => !bank.cases.some((item) => item.id === id));
+if (unknown.length) throw new Error(`Unknown case(s): ${unknown.join(', ')}`);
 const captured = [];
-for (const item of bank.cases) {
+for (const item of bank.cases.filter((entry) => !only.length || only.includes(entry.id))) {
   const modes = git(['ls-tree', '-r', item.base]);
   if (modes.split('\n').some((line) => /^(120000|160000) /.test(line))) {
     throw new Error('Repository snapshots must contain ordinary files, not links/submodules');
@@ -30,7 +34,11 @@ for (const item of bank.cases) {
     source, tests, patch, sha256: files,
     sourceFiles: modes.split('\n').filter(Boolean).length });
 }
+const previous = only.length
+  ? JSON.parse(await readFile(join(home, 'sources.json'), 'utf8')).tasks.filter((task) => !only.includes(task.id)) : [];
+const tasks = bank.cases.map((item) => [...previous, ...captured].find((task) => task.id === item.id))
+  .filter(Boolean);
 await writeFile(join(home, 'sources.json'), `${JSON.stringify({ version: 1,
-  repository: bank.repository, tasks: captured }, null, 2)}\n`);
+  repository: bank.repository, tasks }, null, 2)}\n`);
 console.log(JSON.stringify({ cases: captured.length, networkRequests: 0,
   note: 'Generated from pinned public Git objects; source archives contain no Git history or reference patch.' }));

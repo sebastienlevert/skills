@@ -97,6 +97,22 @@
         "repo-portable-paper.patch": "34ba37f1fc0323592cd3497407cadb510c64933653c37dbc1041cdc426b86ae5"
       },
       "sourceFiles": 58
+    },
+    {
+      "id": "repo-vault-run-cli",
+      "base": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
+      "reference": "f6bc4cdefb3711ee0383f0caf98102afa81ff04b",
+      "baseTree": "2e1c012bd8cdc4a2373b0abc16f17f8970dad639",
+      "referenceTree": "e59691d014ada2f466fdd385b33ec5f238a8f4f3",
+      "source": "repo-vault-run-cli.zip",
+      "tests": "repo-vault-run-cli.tests.zip",
+      "patch": "repo-vault-run-cli.patch",
+      "sha256": {
+        "repo-vault-run-cli.zip": "cce850e89a32ad5ad9ea20bcabe6343d99bbb51371a62016db5008020c11e61a",
+        "repo-vault-run-cli.tests.zip": "859a6ffa59c9c954ea537fa16bf06b7fe220e318840c993b1d2d738b5d7a90c7",
+        "repo-vault-run-cli.patch": "d821a301169f851face5c228209b74d565949a060830dbfe764d4ed32e703836"
+      },
+      "sourceFiles": 83
     }
   ]
 }

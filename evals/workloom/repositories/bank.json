@@ -126,6 +126,29 @@
       "selection": "A real Python authoring tool, HTML/CSS/reader runtime, data-driven content types, generated templates and marketplace migration. Generated line count is not a difficulty claim.",
       "acceptanceTests": ["tests/paper-reader.test.mjs", "tests/marketplace.test.mjs"],
       "browserTests": ["tests/paper-browser.test.mjs", "tests/paper-themes.test.mjs"]
+    },
+    {
+      "id": "repo-vault-run-cli",
+      "size": "large",
+      "family": "greenfield-build",
+      "routing": "adaptive",
+      "units": 6,
+      "base": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
+      "reference": "f6bc4cdefb3711ee0383f0caf98102afa81ff04b",
+      "goal": "Build vault-run: a deterministic grid heist game with a rules engine, solver, static analyzer, seeded map generator, replay verification and a CLI under tools/vault-run, following the predefined rules below exactly.",
+      "requirements": [
+        "Modules and exports: map.mjs (parseMap, formatMap, MapError), engine.mjs (createGame, step, run, play, render, trace, MoveError), solver.mjs (solve), analyze.mjs (analyze), generate.mjs (generate), replay.mjs (digest, record, verify) and cli.mjs.",
+        "Maps: UTF-8 text (LF or CRLF, optional BOM); ignore blank and ; lines; !limit <positive integer> is the only directive (default 200); other lines are equal-width rows of # wall, . floor, @ start (exactly one), E exit (at least one), K key, D locked door, $ coin, guards > < ^ v on floor, and teleporters 1-9 (each used digit exactly twice). parseMap returns {width, height, limit, tiles, player:[r,c], guards:[{row,col,dir}], teleporters:{digit:[[r,c],[r,c]]}} or throws MapError listing every problem with 1-based line/column; formatMap writes the canonical !limit line plus rows with @ and guards restored, LF and a final newline.",
+        "Turns: N, E, S, W and . (wait), case-insensitive; every move is a turn. The player cannot enter walls, the outside or a locked door without a key; a door spends a key and opens; keys and coins are collected on entry (coin = 10 points); entering a teleporter moves the player to its partner unless a guard stands there. Walking into a guard loses (caught); reaching an exit then wins before guards move, adding limit minus turns. Guards (numbered in parse reading order) then move one cell in reading order of current positions, reversing in place when blocked by the edge, a wall, a locked door or another guard, walking over items and teleporters. A guard on the player loses (caught); otherwise the limit loses (limit). Later moves are ignored.",
+        "step(state, move) returns {state, events}; trace(map, moves) returns 'turn T: event; event' lines using the exact event texts in the public contract. play returns {status, reason, turns, score, keys, coins, position}; render draws the board (guard glyphs, @ or X when caught) and a status=... line.",
+        "solve(map, {allCoins}) returns the shortest winning move string, breaking ties in N, E, S, W, . order, counting a win under allCoins only after every coin is collected; otherwise null. analyze(map) ignores guards, keys and the limit (doors passable, teleporters followed) and reports reachable, unreachableCoins, unreachableKeys, unreachableExits, keyDeficit, idleGuards and shortestExit.",
+        "generate({seed, width, height, guards, coins, keys}) is deterministic for the same options without Math.random, validates bounds (RangeError 'invalid generate options'), and returns a canonical bordered map with !limit width*height*2, the exact item counts, one exit and doors equal to keys, solvable with allCoins. record/verify bind normalized moves and play results to sha256(formatMap) and report each mismatch exactly.",
+        "cli.mjs commands: validate, play, render, trace, solve [--all-coins], analyze, generate --seed --size WxH [--guards --coins --keys], record --moves and verify <map> <replay>. Exit 1 for usage, unreadable files, invalid moves or generate options; 2 for invalid maps; 3 for unsolvable; 4 for failed replays.",
+        "Add at least three sample maps in tools/vault-run/maps (including guards and a teleporter pair, each winnable with every coin), a README documenting the rules, modules and commands, and an npm script vault-run. The per-module public contract tests define exact outputs; the modules have explicit seams, so determine useful ownership from the contract rather than a prescribed worker count."
+      ],
+      "selection": "An authored greenfield build of seven modules from a predefined rule set: map, engine, solver, analyzer, generator, replay and CLI are separable units behind explicit contracts, each with its own contract test file.",
+      "acceptanceTests": ["tests/vault-run-map.test.mjs", "tests/vault-run-engine.test.mjs", "tests/vault-run-solver.test.mjs", "tests/vault-run-analyze.test.mjs", "tests/vault-run-generate.test.mjs", "tests/vault-run-replay.test.mjs", "tests/vault-run-cli.test.mjs"],
+      "browserTests": []
     }
   ]
 }

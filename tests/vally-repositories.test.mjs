@@ -25,8 +25,8 @@ async function fixture(t, id) {
 
 test('real workload inputs are pinned full repositories without future history or prescribed edit paths', async (t) => {
   const { root, bank, item } = await fixture(t, 'repo-workspace-initialization');
-  assert.equal(bank.cases.length, 6);
-  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 2);
+  assert.equal(bank.cases.length, 7);
+  assert.equal(bank.cases.filter((entry) => entry.size === 'large').length, 3);
   assert.ok((await readdir(root)).includes('README.md'));
   assert.ok(!(await readdir(root)).includes('.git'));
   const task = JSON.parse(await readFile(join(root, '.benchmark', 'task.json'), 'utf8'));
@@ -53,6 +53,21 @@ test('trusted repository grading rejects the starter and accepts the actual hist
   assert.equal(result.passed, true, JSON.stringify(result));
   assert.ok(result.counts.passed > 0);
   assert.equal(await repositoryFingerprint(root), changed);
+});
+
+test('the authored vault-run build fails on the starter and passes with its multi-module reference', async (t) => {
+  const { root, bank, item } = await fixture(t, 'repo-vault-run-cli');
+  assert.equal(item.family, 'greenfield-build');
+  assert.equal(item.acceptanceTests.length, 7);
+  const request = await readFile(join(root, 'REQUEST.md'), 'utf8');
+  assert.match(request, /teleporters 1-9/);
+  assert.ok(!(await readdir(root)).includes('tools'));
+  const starter = await gradeRepository(item, root, bank);
+  assert.equal(starter.passed, false);
+  await applyRepositoryReference(item, root, bank);
+  const result = await gradeRepository(item, root, bank);
+  assert.equal(result.passed, true, JSON.stringify(result));
+  assert.ok(result.counts.passed >= 26);
 });
 
 test('frozen patch canonicalization tolerates checkout CRLF without dropping meaningful changes', () => {

@@ -3,14 +3,15 @@
 This is an opt-in development harness built on
 [Microsoft Vally](https://github.com/microsoft/vally), pinned to `0.21.0`.
 It evaluates complete workflows, not persuasive completion summaries.
-The default bank replays **six real historical changes in full pinned repository
-snapshots**. The original 12 synthetic cases remain a separate smoke suite.
+The default bank replays **six real historical changes and one authored
+greenfield build in full pinned repository snapshots**. The original 12
+synthetic cases remain a separate smoke suite.
 No paid trials,
 LLM judges, dashboard server or scheduled benchmark start automatically.
 
 ## Representative repository bank
 
-| Scope | Real task | Routing |
+| Scope | Task | Routing |
 |---|---|---|
 | Small | Fix non-rendered media incorrectly satisfying proof publication | Direct control |
 | Small | Fix CRLF regeneration without a Git-attributes workaround | Direct control |
@@ -18,9 +19,15 @@ LLM judges, dashboard server or scheduled benchmark start automatically.
 | Medium | Rename Workloom across manifests, callers and legacy markers | Coupled direct control |
 | Large | Build the deterministic approval-policy engine and lifecycle integration | Adaptive |
 | Large | Deliver the portable HTML paper tool, reader, templates and review | Adaptive |
+| Large | Build the `vault-run` game from a predefined rule set: map, engine, solver, analyzer, generator, replay and CLI modules | Adaptive |
 
-These are actual changes from this repository's history, with 35–83 tracked
-starting files, not function stubs with a prescribed edit list. The requests
+The first six are actual changes from this repository's history, with 35–83
+tracked starting files, not function stubs with a prescribed edit list.
+`repo-vault-run-cli` is an authored greenfield build (family
+`greenfield-build`) on the same full repository: seven modules behind explicit
+contracts, each with its own public contract test file, so it tests whether
+subagents pay off on separable work. Its reference lives on the public
+`benchmark/vault-run-reference` branch, not in `main`. The requests
 describe outcomes and public contracts; the agent discovers relevant files,
 existing tests, conventions and dependent consumers. "Large" is relative to
 this repository, not a calibrated duration or a cross-project difficulty claim.
@@ -31,8 +38,9 @@ The versioned request bank is `repositories/bank.json`. `repositories/sources.js
 pins public base/reference commit and tree IDs plus SHA-256 checksums of the
 captured archives and patches. Fixtures are committed so shallow CI checkouts
 need no network or access to old Git objects. `repositories/capture.mjs`
-regenerates them only from the declared historical revisions, with Git
-line-ending conversion disabled. Agent workspaces contain the full starting
+regenerates them only from the declared revisions, with Git line-ending
+conversion disabled; `node capture.mjs <case-id>` recaptures only the named
+cases and leaves other frozen bytes untouched. Agent workspaces contain the full starting
 tree but **no Git history or reference implementation patch**.
 The host stages its already-installed lockfile-pinned dependencies; no per-task
 package installation or download is performed.
@@ -106,7 +114,7 @@ npm.cmd run eval:plan
 npm.cmd run eval:oracle
 ```
 
-These commands default to the six real repository tasks. To explicitly run
+These commands default to the seven repository tasks. To explicitly run
 the original tiny smoke suite, use:
 
 ```powershell

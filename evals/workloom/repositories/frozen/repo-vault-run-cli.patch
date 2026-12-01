@@ -1,0 +1,1191 @@
+diff --git a/package.json b/package.json
+index 18b5129dc074a1b5f85f9a83ca5cf6aabd127d62..2dfeb7830a07ecb331f5cdcbbafaef3b944f0df4 100644
+--- a/package.json
++++ b/package.json
+@@ -5,6 +5,7 @@
+   "scripts": {
+     "test": "node --test",
+     "validate": "node scripts/validate-marketplace.mjs",
++    "vault-run": "node tools/vault-run/cli.mjs",
+     "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs"
+   },
+   "engines": { "node": ">=22" },
+diff --git a/tests/vault-run-analyze.test.mjs b/tests/vault-run-analyze.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5828aa412feb8a0f0d3c16c4b10e789463261949
+--- /dev/null
++++ b/tests/vault-run-analyze.test.mjs
+@@ -0,0 +1,16 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { analyze } from '../tools/vault-run/analyze.mjs';
++
++test('analysis follows doors and teleporters to report reachability and the shortest exit', () => {
++  const map = parseMap('!limit 50\n#########\n#@.K#.$E#\n#.#.D.#.#\n#^#.#$#1#\n#1..#...#\n#########\n');
++  assert.deepEqual(analyze(map), { reachable: 21, unreachableCoins: [], unreachableKeys: [], unreachableExits: [],
++    keyDeficit: 0, idleGuards: [], shortestExit: 5 });
++});
++
++test('analysis reports unreachable items, key deficits and idle guards', () => {
++  const map = parseMap('#######\n#@.D.$#\n###.###\n#K#>#E#\n#######\n');
++  assert.deepEqual(analyze(map), { reachable: 7, unreachableCoins: [], unreachableKeys: [[3, 1]],
++    unreachableExits: [[3, 5]], keyDeficit: 1, idleGuards: [1], shortestExit: null });
++});
+diff --git a/tests/vault-run-cli.test.mjs b/tests/vault-run-cli.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0aeafd28d519d53838f5f14dbc1183f98cc20d26
+--- /dev/null
++++ b/tests/vault-run-cli.test.mjs
+@@ -0,0 +1,134 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { spawnSync } from 'node:child_process';
++import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const root = fileURLToPath(new URL('..', import.meta.url));
++const cli = join(root, 'tools', 'vault-run', 'cli.mjs');
++const corridor = '!limit 20\n#######\n#@KD$E#\n#######\n';
++const vault = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
++
++function workspace(t) {
++  const directory = mkdtempSync(join(tmpdir(), 'vault-run-cli-'));
++  t.after(() => rmSync(directory, { recursive: true, force: true }));
++  return (name, text) => {
++    const file = join(directory, name);
++    writeFileSync(file, text);
++    return file;
++  };
++}
++
++test('validate, play, render and trace print exact results', (t) => {
++  const file = workspace(t)('corridor.txt', corridor);
++  assert.equal(vault('validate', file).stdout.trim(), 'ok 7x3 guards=0 coins=1 keys=1 doors=1 teleporters=0');
++  const played = vault('play', file, '--moves', 'WEEEE');
++  assert.equal(played.status, 0);
++  assert.equal(played.stdout.trim(),
++    '{"status":"won","reason":null,"turns":5,"score":25,"keys":0,"coins":1,"position":[1,5]}');
++  assert.equal(vault('render', file, '--moves', 'WEEEE').stdout.trim(),
++    '#######\n#....@#\n#######\nstatus=won turns=5 score=25 keys=0 coins=1');
++  assert.equal(vault('render', file).stdout.trim(),
++    '#######\n#@KD$E#\n#######\nstatus=playing turns=0 score=0 keys=0 coins=0');
++  const traced = vault('trace', file, '--moves', 'WE');
++  assert.equal(traced.status, 0);
++  assert.equal(traced.stdout.trim(), 'turn 1: player blocked\nturn 2: player moved to 1,2; key collected at 1,2');
++});
++
++test('invalid maps exit 2 with every error', (t) => {
++  const result = vault('validate', workspace(t)('bad.txt', '!limit zero\n#####\n#@x.#\n####\n'));
++  assert.equal(result.status, 2);
++  for (const message of ['error: line 1: limit must be a positive integer', "error: line 3 col 3: unknown tile 'x'",
++    'error: line 4: row width 4 differs from 5', 'error: map needs at least one E']) {
++    assert.ok(result.stderr.includes(message), `${message}\n${result.stderr}`);
++  }
++});
++
++test('solve, analyze and generate expose their modules with stable exit codes', (t) => {
++  const write = workspace(t);
++  const detour = write('detour.txt', '#######\n#$.@.E#\n#######\n');
++  assert.equal(vault('solve', detour).stdout.trim(), 'EE');
++  assert.equal(vault('solve', detour, '--all-coins').stdout.trim(), 'WWEEEE');
++  const sealed = vault('solve', write('sealed.txt', '#####\n#@#E#\n#####\n'));
++  assert.equal(sealed.status, 3);
++  assert.equal(sealed.stdout.trim(), 'unsolvable');
++  const analysis = vault('analyze', write('idle.txt', '#######\n#@.D.$#\n###.###\n#K#>#E#\n#######\n'));
++  assert.equal(analysis.status, 0);
++  assert.deepEqual(JSON.parse(analysis.stdout), { reachable: 7, unreachableCoins: [], unreachableKeys: [[3, 1]],
++    unreachableExits: [[3, 5]], keyDeficit: 1, idleGuards: [1], shortestExit: null });
++  const generated = vault('generate', '--seed', '3', '--size', '9x7', '--coins', '1');
++  assert.equal(generated.status, 0, generated.stderr);
++  assert.match(generated.stdout, /^!limit 126\n#########\n/);
++  assert.equal(vault('generate', '--seed', '3', '--size', '9x7', '--coins', '1').stdout, generated.stdout);
++  const solvedGenerated = vault('solve', write('generated.txt', generated.stdout), '--all-coins');
++  assert.equal(solvedGenerated.status, 0);
++  const invalid = vault('generate', '--seed', '3', '--size', '3x3');
++  assert.equal(invalid.status, 1);
++  assert.equal(invalid.stderr.trim(), 'error: invalid generate options');
++});
++
++test('record and verify replays, failing with exit 4 on tampering', (t) => {
++  const write = workspace(t);
++  const file = write('corridor.txt', corridor);
++  const recorded = vault('record', file, '--moves', 'weeee');
++  assert.equal(recorded.status, 0);
++  const replay = JSON.parse(recorded.stdout);
++  assert.equal(replay.moves, 'WEEEE');
++  assert.equal(vault('verify', file, write('ok.json', recorded.stdout)).stdout.trim(), 'verified');
++  const tampered = vault('verify', file, write('bad.json', JSON.stringify({ ...replay,
++    result: { ...replay.result, score: 99 } })));
++  assert.equal(tampered.status, 4);
++  assert.equal(tampered.stderr.trim(), 'error: result.score expected 25 but replay says 99');
++  const unreadable = vault('verify', file, write('broken.json', '{'));
++  assert.equal(unreadable.status, 1);
++  assert.match(unreadable.stderr, /^error: cannot read replay /);
++});
++
++test('usage, unreadable maps and invalid moves exit 1', (t) => {
++  const file = workspace(t)('corridor.txt', corridor);
++  for (const args of [[], ['fly', file], ['play'], ['trace', file], ['record', file], ['verify', file],
++    ['solve', file, '--moves', 'E'], ['play', file, '--moves'], ['generate', '--size', '9x7']]) {
++    const result = vault(...args);
++    assert.equal(result.status, 1, args.join(' '));
++    assert.match(result.stderr, /^usage: vault-run <command> \[options\]; commands: validate, play, render, trace, solve, analyze, generate, record, verify/);
++  }
++  const missing = vault('play', join(tmpdir(), 'vault-run-missing-map.txt'));
++  assert.equal(missing.status, 1);
++  assert.match(missing.stderr, /^error: cannot read /);
++  const invalid = vault('play', file, '--moves', 'NXS');
++  assert.equal(invalid.status, 1);
++  assert.equal(invalid.stderr.trim(), "error: invalid move 'X' at 2");
++});
++
++test('bundled sample maps validate, include guards and a teleporter, and win with every coin', () => {
++  const directory = join(root, 'tools', 'vault-run', 'maps');
++  const maps = readdirSync(directory).filter((name) => name.endsWith('.txt'));
++  assert.ok(maps.length >= 3);
++  const summaries = maps.map((name) => {
++    const file = join(directory, name);
++    const validated = vault('validate', file);
++    assert.equal(validated.status, 0, name);
++    const solved = vault('solve', file, '--all-coins');
++    assert.equal(solved.status, 0, name);
++    const result = JSON.parse(vault('play', file, '--moves', solved.stdout.trim()).stdout);
++    assert.equal(result.status, 'won', name);
++    assert.equal(result.coins, Number(validated.stdout.match(/coins=(\d+)/)[1]), name);
++    return validated.stdout;
++  });
++  assert.ok(summaries.some((line) => /guards=[1-9]/.test(line)));
++  assert.ok(summaries.some((line) => /teleporters=[1-9]/.test(line)));
++});
++
++test('the CLI is documented and exposed as an npm script', () => {
++  const readme = join(root, 'tools', 'vault-run', 'README.md');
++  assert.ok(existsSync(readme));
++  const text = readFileSync(readme, 'utf8');
++  for (const term of ['validate', 'play', 'render', 'trace', 'solve', 'analyze', 'generate', 'record', 'verify',
++    '!limit', 'teleporter']) {
++    assert.ok(text.includes(term), term);
++  }
++  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
++  assert.equal(scripts['vault-run'], 'node tools/vault-run/cli.mjs');
++});
+diff --git a/tests/vault-run-engine.test.mjs b/tests/vault-run-engine.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f01df5fcad86619bbc60603afc0ee919a297fc72
+--- /dev/null
++++ b/tests/vault-run-engine.test.mjs
+@@ -0,0 +1,84 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { MoveError, createGame, play, render, run, step, trace } from '../tools/vault-run/engine.mjs';
++
++const corridor = parseMap('!limit 20\n#######\n#@KD$E#\n#######\n');
++
++test('walls and locked doors block but consume turns; keys open doors; coins and the win bonus score', () => {
++  assert.deepEqual(play(corridor, 'WEEEE'), { status: 'won', reason: null, turns: 5, score: 25, keys: 0, coins: 1,
++    position: [1, 5] });
++  assert.deepEqual(play(corridor, 'weeee'), play(corridor, 'WEEEE'));
++  assert.deepEqual(play(corridor, 'WEEEEWWW'), play(corridor, 'WEEEE'));
++  assert.deepEqual(play(parseMap('######\n#@D.E#\n######\n'), 'EEE'),
++    { status: 'playing', reason: null, turns: 3, score: 0, keys: 0, coins: 0, position: [1, 1] });
++  assert.throws(() => play(corridor, 'EXE'), (error) => error instanceof MoveError && /invalid move 'X' at 2/.test(error.message));
++  const first = step(createGame(corridor), 'E');
++  assert.deepEqual(first.events, ['player moved to 1,2', 'key collected at 1,2']);
++  assert.equal(first.state.keys, 1);
++});
++
++test('turn limits end the game unless the exit is reached on the final turn', () => {
++  assert.deepEqual(play(parseMap('!limit 3\n#######\n#@...E#\n#######\n'), 'WWW'),
++    { status: 'lost', reason: 'limit', turns: 3, score: 0, keys: 0, coins: 0, position: [1, 1] });
++  assert.deepEqual(play(parseMap('!limit 4\n#######\n#@...E#\n#######\n'), 'EEEE'),
++    { status: 'won', reason: null, turns: 4, score: 0, keys: 0, coins: 0, position: [1, 5] });
++});
++
++test('guards move in reading order of current positions, reverse when blocked and walk over items', () => {
++  const meeting = parseMap('!limit 50\n#######\n#>...<#\n#.###.#\n#@###E#\n#######\n');
++  assert.equal(render(run(meeting, '....')),
++    '#######\n#.<..<#\n#.###.#\n#@###E#\n#######\nstatus=playing turns=4 score=0 keys=0 coins=0');
++  const items = parseMap('#######\n#>K$D.#\n#@...E#\n#######\n');
++  assert.equal(render(run(items, '.....')),
++    '#######\n#<K$D.#\n#@...E#\n#######\nstatus=playing turns=5 score=0 keys=0 coins=0');
++  const crossing = parseMap('######\n#..v.#\n#>...#\n#@..E#\n######\n');
++  assert.deepEqual(trace(crossing, '..'), [
++    'turn 1: player waited; guard 1 moved to 2,3; guard 2 moved to 2,2',
++    'turn 2: player waited; guard 2 reversed to W; guard 1 moved to 3,3',
++  ]);
++  assert.equal(render(run(crossing, '..')),
++    '######\n#....#\n#.<..#\n#@.vE#\n######\nstatus=playing turns=2 score=0 keys=0 coins=0');
++});
++
++test('players are caught by walking into a guard or by a guard moving onto them', () => {
++  assert.deepEqual(play(parseMap('######\n#@>.E#\n######\n'), 'E'),
++    { status: 'lost', reason: 'caught', turns: 1, score: 0, keys: 0, coins: 0, position: [1, 2] });
++  assert.deepEqual(trace(parseMap('######\n#@>.E#\n######\n'), 'E'), ['turn 1: player moved to 1,2; caught at 1,2']);
++  const chased = parseMap('######\n#@.<E#\n######\n');
++  assert.equal(render(run(chased, '..')), '######\n#X..E#\n######\nstatus=lost turns=2 score=0 keys=0 coins=0 reason=caught');
++  assert.deepEqual(trace(chased, '..'), ['turn 1: player waited; guard 1 moved to 1,2',
++    'turn 2: player waited; guard 1 moved to 1,1; caught at 1,1']);
++});
++
++test('teleporters move the player to their partner unless a guard stands there', () => {
++  const portal = parseMap('!limit 20\n#########\n#@1.#.1E#\n#########\n');
++  assert.equal(render(run(portal, '')), '#########\n#@1.#.1E#\n#########\nstatus=playing turns=0 score=0 keys=0 coins=0');
++  assert.deepEqual(play(portal, 'EE'), { status: 'won', reason: null, turns: 2, score: 18, keys: 0, coins: 0,
++    position: [1, 7] });
++  assert.deepEqual(trace(portal, 'EE'), ['turn 1: player moved to 1,2; teleported to 1,6',
++    'turn 2: player moved to 1,7; won']);
++  const guarded = parseMap('!limit 20\n##########\n#@1.#.1<E#\n##########\n');
++  assert.deepEqual(trace(guarded, '.E.'), [
++    'turn 1: player waited; guard 1 moved to 1,6',
++    'turn 2: player moved to 1,2; teleport blocked at 1,6; guard 1 moved to 1,5',
++    'turn 3: player waited; guard 1 reversed to E',
++  ]);
++  assert.deepEqual(play(guarded, '.E.').position, [1, 2]);
++});
++
++test('traces report door, key, coin, limit and end-of-game events exactly', () => {
++  assert.deepEqual(trace(corridor, 'WEEEEW'), [
++    'turn 1: player blocked',
++    'turn 2: player moved to 1,2; key collected at 1,2',
++    'turn 3: door opened at 1,3; player moved to 1,3',
++    'turn 4: player moved to 1,4; coin collected at 1,4',
++    'turn 5: player moved to 1,5; won',
++  ]);
++  assert.deepEqual(trace(parseMap('!limit 2\n#####\n#@.E#\n#####\n'), 'WWW'),
++    ['turn 1: player blocked', 'turn 2: player blocked; limit reached']);
++  assert.deepEqual(trace(parseMap('!limit 50\n#######\n#>...<#\n#.###.#\n#@###E#\n#######\n'), '..'), [
++    'turn 1: player waited; guard 1 moved to 1,2; guard 2 moved to 1,4',
++    'turn 2: player waited; guard 1 moved to 1,3; guard 2 reversed to E',
++  ]);
++});
+diff --git a/tests/vault-run-generate.test.mjs b/tests/vault-run-generate.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..88820ea57bfe60362c78765abcbe8b399a3a6ec8
+--- /dev/null
++++ b/tests/vault-run-generate.test.mjs
+@@ -0,0 +1,50 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { formatMap, parseMap } from '../tools/vault-run/map.mjs';
++import { generate } from '../tools/vault-run/generate.mjs';
++import { solve } from '../tools/vault-run/solver.mjs';
++
++const options = { seed: 7, width: 11, height: 9, guards: 1, coins: 2, keys: 1 };
++const count = (map, tile) => map.tiles.join('').split(tile).length - 1;
++
++test('generated maps are canonical, bordered, counted and solvable with every coin', () => {
++  const original = Math.random;
++  Math.random = () => {
++    throw new Error('generation must use its seeded generator');
++  };
++  let text;
++  try {
++    text = generate(options);
++  } finally {
++    Math.random = original;
++  }
++  const map = parseMap(text);
++  assert.equal(formatMap(map), text);
++  assert.equal(map.width, 11);
++  assert.equal(map.height, 9);
++  assert.equal(map.limit, 198);
++  assert.ok(map.tiles[0].split('').every((tile) => tile === '#'));
++  assert.ok(map.tiles.at(-1).split('').every((tile) => tile === '#'));
++  assert.ok(map.tiles.every((row) => row[0] === '#' && row.at(-1) === '#'));
++  assert.equal(count(map, '$'), 2);
++  assert.equal(count(map, 'K'), 1);
++  assert.equal(count(map, 'D'), 1);
++  assert.equal(count(map, 'E'), 1);
++  assert.equal(map.guards.length, 1);
++  assert.notEqual(solve(map, { allCoins: true }), null);
++});
++
++test('generation is deterministic per seed and varies across seeds', () => {
++  assert.equal(generate(options), generate(options));
++  const maps = new Set([1, 2, 3, 4, 5, 6, 7, 8].map((seed) => generate({ ...options, seed })));
++  assert.ok(maps.size >= 4, `${maps.size} distinct maps`);
++});
++
++test('generation rejects out-of-range options', () => {
++  for (const invalid of [{ ...options, width: 4 }, { ...options, height: 41 }, { ...options, guards: 5 },
++    { ...options, coins: 10 }, { ...options, keys: 6 }, { ...options, seed: -1 }, { ...options, seed: 1.5 },
++    { width: 11, height: 9 }]) {
++    assert.throws(() => generate(invalid), (error) => error instanceof RangeError &&
++      error.message === 'invalid generate options', JSON.stringify(invalid));
++  }
++});
+diff --git a/tests/vault-run-map.test.mjs b/tests/vault-run-map.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d56f142e0c4fb49640fc3b8728d261f6a3b21ae4
+--- /dev/null
++++ b/tests/vault-run-map.test.mjs
+@@ -0,0 +1,38 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { MapError, formatMap, parseMap } from '../tools/vault-run/map.mjs';
++
++test('maps parse comments, directives, BOM, CRLF, guards and teleporter pairs', () => {
++  const map = parseMap('\uFEFF; title\r\n!limit 12\r\n\r\n########\r\n#@>1#1E#\r\n########\r\n');
++  assert.equal(map.width, 8);
++  assert.equal(map.height, 3);
++  assert.equal(map.limit, 12);
++  assert.deepEqual(map.player, [1, 1]);
++  assert.deepEqual(map.guards, [{ row: 1, col: 2, dir: 'E' }]);
++  assert.deepEqual(map.teleporters, { 1: [[1, 3], [1, 5]] });
++  assert.deepEqual(map.tiles, ['########', '#..1#1E#', '########']);
++  assert.equal(parseMap('###\n#@E\n').limit, 200);
++});
++
++test('invalid maps report every problem with line and column', () => {
++  const text = '!limit zero\n!speed 3\n######\n#@x@3#\n####\n';
++  let errors;
++  assert.throws(() => parseMap(text), (error) => {
++    errors = error.errors;
++    return error instanceof MapError;
++  });
++  assert.deepEqual([...errors].sort(), [
++    "line 2: unknown directive 'speed'", 'line 1: limit must be a positive integer',
++    "line 4 col 3: unknown tile 'x'", 'line 5: row width 4 differs from 6',
++    'map needs at least one E', 'map needs exactly one @ (found 2)',
++    'teleporter 3 must appear exactly twice (found 1)',
++  ].sort());
++  assert.throws(() => parseMap('; only a comment\n'), /map has no grid rows/);
++});
++
++test('formatMap writes a canonical map that round-trips', () => {
++  const map = parseMap('\uFEFF; title\r\n!limit 12\r\n\r\n########\r\n#@>1#1E#\r\n########\r\n');
++  assert.equal(formatMap(map), '!limit 12\n########\n#@>1#1E#\n########\n');
++  assert.deepEqual(parseMap(formatMap(map)), map);
++  assert.equal(formatMap(parseMap('###\n#@E\n')), '!limit 200\n###\n#@E\n');
++});
+diff --git a/tests/vault-run-replay.test.mjs b/tests/vault-run-replay.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..30039690ef79e725f5a11fb2c20487091e79d556
+--- /dev/null
++++ b/tests/vault-run-replay.test.mjs
+@@ -0,0 +1,28 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { createHash } from 'node:crypto';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { digest, record, verify } from '../tools/vault-run/replay.mjs';
++
++const canonical = '!limit 20\n#######\n#@KD$E#\n#######\n';
++const map = parseMap(canonical);
++
++test('replays bind normalized moves and results to the canonical map digest', () => {
++  const sha = createHash('sha256').update(canonical).digest('hex');
++  assert.equal(digest(map), sha);
++  assert.equal(digest(parseMap('; same map\r\n!limit 20\r\n#######\r\n#@KD$E#\r\n#######\r\n')), sha);
++  const replay = record(map, 'weeee');
++  assert.deepEqual(replay, { version: 1, map: sha, moves: 'WEEEE', result: { status: 'won', reason: null, turns: 5,
++    score: 25, keys: 0, coins: 1, position: [1, 5] } });
++  assert.deepEqual(verify(map, replay), { ok: true, problems: [] });
++});
++
++test('verification reports each mismatch exactly', () => {
++  const replay = record(map, 'WEEEE');
++  assert.deepEqual(verify(map, { ...replay, result: { ...replay.result, score: 99 } }),
++    { ok: false, problems: ['result.score expected 25 but replay says 99'] });
++  assert.deepEqual(verify(parseMap('!limit 30\n#######\n#@KD$E#\n#######\n'), replay),
++    { ok: false, problems: ['map digest mismatch', 'result.score expected 35 but replay says 25'] });
++  assert.deepEqual(verify(map, { ...replay, version: 2 }), { ok: false, problems: ['unsupported replay version'] });
++  assert.deepEqual(verify(map, { ...replay, moves: 'WXE' }), { ok: false, problems: ['invalid moves'] });
++});
+diff --git a/tests/vault-run-solver.test.mjs b/tests/vault-run-solver.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..58d65fb630c1dfda32fc571ee0a0afd7a2dfebe1
+--- /dev/null
++++ b/tests/vault-run-solver.test.mjs
+@@ -0,0 +1,30 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { parseMap } from '../tools/vault-run/map.mjs';
++import { play } from '../tools/vault-run/engine.mjs';
++import { solve } from '../tools/vault-run/solver.mjs';
++
++test('solve returns the shortest winning sequence with N, E, S, W, wait tie-breaking', () => {
++  assert.equal(solve(parseMap('!limit 20\n#######\n#@KD$E#\n#######\n')), 'EEEE');
++  assert.equal(solve(parseMap('####\n#@.#\n#.E#\n####\n')), 'ES');
++  assert.equal(solve(parseMap('!limit 20\n#########\n#@1.#.1E#\n#########\n')), 'EE');
++  assert.equal(solve(parseMap('#####\n#@#E#\n#####\n')), null);
++});
++
++test('solve waits out patrols, using a blocked move as the earliest wait', () => {
++  const crossing = parseMap('!limit 30\n#######\n###^###\n#@...E#\n###.###\n#######\n');
++  assert.deepEqual(play(crossing, 'EEEE'), { status: 'lost', reason: 'caught', turns: 2, score: 0, keys: 0, coins: 0,
++    position: [2, 3] });
++  assert.equal(solve(crossing), 'NNEEEE');
++  assert.equal(play(crossing, 'NNEEEE').status, 'won');
++});
++
++test('allCoins wins only after collecting every coin', () => {
++  const detour = parseMap('#######\n#$.@.E#\n#######\n');
++  assert.equal(solve(detour), 'EE');
++  assert.equal(solve(detour, { allCoins: true }), 'WWEEEE');
++  assert.equal(play(detour, 'WWEEEE').coins, 1);
++  const sealed = parseMap('######\n#$#@E#\n######\n');
++  assert.equal(solve(sealed), 'E');
++  assert.equal(solve(sealed, { allCoins: true }), null);
++});
+diff --git a/tools/vault-run/README.md b/tools/vault-run/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..7386b34be0167ed52debcb8c3beccd15ffe948e0
+--- /dev/null
++++ b/tools/vault-run/README.md
+@@ -0,0 +1,98 @@
++# vault-run
++
++A deterministic grid heist game: a rules engine, solver, static analyzer, seeded
++map generator, replay verification and a local CLI. Every rule below is part of
++the contract; nothing is random except the seeded generator.
++
++```text
++npm run vault-run -- <command> [options]
++```
++
++## Modules
++
++| Module | Exports |
++|---|---|
++| `map.mjs` | `parseMap`, `formatMap`, `MapError` |
++| `engine.mjs` | `createGame`, `step`, `run`, `play`, `render`, `trace`, `MoveError` |
++| `solver.mjs` | `solve` |
++| `analyze.mjs` | `analyze` |
++| `generate.mjs` | `generate` |
++| `replay.mjs` | `digest`, `record`, `verify` |
++
++## Maps
++
++Maps are UTF-8 text (LF or CRLF, optional BOM). Blank lines and lines starting
++with `;` are ignored. Lines starting with `!` are directives; the only directive
++is `!limit <positive integer>` (default 200 turns). Every other line is a grid
++row; rows must have equal width.
++
++| Tile | Meaning |
++|---|---|
++| `#` | Wall |
++| `.` | Floor |
++| `@` | Player start (exactly one) |
++| `E` | Exit (at least one) |
++| `K` | Key |
++| `D` | Locked door |
++| `$` | Coin |
++| `>` `<` `^` `v` | Guard on floor, initially facing east, west, north or south |
++| `1`-`9` | Teleporter; each digit used must appear exactly twice |
++
++`formatMap` writes the canonical form: `!limit N`, then the rows with `@` and
++guard glyphs restored, LF line endings and a final newline.
++
++## Turn rules
++
++Moves are `N`, `E`, `S`, `W` and `.` (wait), case-insensitive. Each move is one
++turn, even when blocked:
++
++1. The player steps into the target cell unless it is outside the grid, a wall,
++   or a locked door while holding no key. Entering a door spends one key and
++   opens it to floor. Entering a key or coin collects it (coins score 10).
++   Entering a teleporter moves the player to its partner, unless a guard stands
++   there; waiting on a teleporter does nothing.
++2. Walking into a guard loses immediately (`caught`).
++3. Reaching an exit wins before guards move; the bonus is `limit - turns`.
++4. Guards then move one cell in reading order of their current positions. A
++   guard blocked by the edge, a wall, a locked door or another guard reverses
++   and stays put. Guards walk over keys, coins, teleporters and exits without
++   using them. Guards are numbered from 1 in the map's reading order.
++5. A guard ending on the player loses (`caught`); reaching the limit loses
++   (`limit`). Moves after the game ends are ignored.
++
++`trace` reports one line per turn, `turn T: event; event`, using the events
++`player moved to r,c`, `player blocked`, `player waited`, `door opened at r,c`,
++`key collected at r,c`, `coin collected at r,c`, `teleported to r,c`,
++`teleport blocked at r,c`, `guard G moved to r,c`, `guard G reversed to DIR`,
++`caught at r,c`, `won` and `limit reached`.
++
++## Solving, analysis, generation and replays
++
++- `solve(map, { allCoins })` returns the shortest winning move string, breaking
++  ties in `N`, `E`, `S`, `W`, `.` order; with `allCoins` a win counts only after
++  every coin is collected. It returns `null` when no such win exists.
++- `analyze(map)` ignores guards, keys and the limit (doors are passable) and
++  reports `reachable`, `unreachableCoins`, `unreachableKeys`,
++  `unreachableExits`, `keyDeficit`, `idleGuards` and `shortestExit`.
++- `generate({ seed, width, height, guards, coins, keys })` returns a canonical,
++  deterministic map whose every coin can be collected before winning.
++- `record(map, moves)` and `verify(map, replay)` bind moves and results to the
++  canonical map digest and report each mismatch.
++
++## Commands
++
++| Command | Output | Exit codes |
++|---|---|---|
++| `validate <map>` | `ok WxH guards=G coins=C keys=K doors=D teleporters=T` | 0, 2 |
++| `play <map> [--moves S]` | JSON summary | 0, 1, 2 |
++| `render <map> [--moves S]` | board and `status=...` line (`X` marks a capture) | 0, 1, 2 |
++| `trace <map> --moves S` | one line per turn | 0, 1, 2 |
++| `solve <map> [--all-coins]` | moves or `unsolvable` | 0, 2, 3 |
++| `analyze <map>` | JSON report | 0, 2 |
++| `generate --seed N --size WxH [--guards G] [--coins C] [--keys K]` | map text | 0, 1 |
++| `record <map> --moves S` | JSON replay | 0, 1, 2 |
++| `verify <map> <replay>` | `verified` | 0, 1, 2, 4 |
++
++Exit code 1 covers usage, unreadable files, invalid moves and invalid generate
++options; 2 is an invalid map; 3 is an unsolvable map; 4 is a failed replay.
++Sample maps live in `maps/`.
+diff --git a/tools/vault-run/analyze.mjs b/tools/vault-run/analyze.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0a608a54ee4a1a59787776db9069094da981ba9
+--- /dev/null
++++ b/tools/vault-run/analyze.mjs
+@@ -0,0 +1,53 @@
++// Static analysis that ignores guards, keys and the turn limit.
++import { isTeleporter } from './map.mjs';
++
++const DIRECTIONS = { N: [-1, 0], E: [0, 1], S: [1, 0], W: [0, -1] };
++const OPPOSITE = { N: 'S', S: 'N', E: 'W', W: 'E' };
++
++export function analyze(map) {
++  const { tiles, width, height, player, guards, teleporters } = map;
++  const key = (row, col) => `${row},${col}`;
++  const open = (row, col) => row >= 0 && col >= 0 && row < height && col < width && tiles[row][col] !== '#';
++  const reachable = new Set([key(...player)]);
++  const distance = new Map([[key(...player), 0]]);
++  const queue = [player];
++  while (queue.length) {
++    const [row, col] = queue.shift();
++    const steps = distance.get(key(row, col));
++    for (const [dr, dc] of Object.values(DIRECTIONS)) {
++      const target = [row + dr, col + dc];
++      if (!open(...target)) continue;
++      let arrival = target;
++      const tile = tiles[target[0]][target[1]];
++      if (isTeleporter(tile)) {
++        reachable.add(key(...target));
++        const [first, second] = teleporters[tile];
++        arrival = first[0] === target[0] && first[1] === target[1] ? second : first;
++      }
++      if (distance.has(key(...arrival))) continue;
++      distance.set(key(...arrival), steps + 1);
++      reachable.add(key(...arrival));
++      queue.push(arrival);
++    }
++  }
++  const positions = (tile) => tiles.flatMap((row, r) => [...row].flatMap((value, c) => value === tile ? [[r, c]] : []));
++  const unreachable = (tile) => positions(tile).filter((position) => !reachable.has(key(...position)));
++  const reachableCount = (tile) => positions(tile).length - unreachable(tile).length;
++  const blocked = (row, col) => !(row >= 0 && col >= 0 && row < height && col < width) ||
++    ['#', 'D'].includes(tiles[row][col]);
++  const exits = positions('E').filter((position) => distance.has(key(...position)))
++    .map((position) => distance.get(key(...position)));
++  return {
++    reachable: reachable.size,
++    unreachableCoins: unreachable('$'),
++    unreachableKeys: unreachable('K'),
++    unreachableExits: unreachable('E'),
++    keyDeficit: Math.max(0, reachableCount('D') - reachableCount('K')),
++    idleGuards: guards.flatMap((guard, index) => {
++      const [fr, fc] = DIRECTIONS[guard.dir];
++      const [br, bc] = DIRECTIONS[OPPOSITE[guard.dir]];
++      return blocked(guard.row + fr, guard.col + fc) && blocked(guard.row + br, guard.col + bc) ? [index + 1] : [];
++    }),
++    shortestExit: exits.length ? Math.min(...exits) : null,
++  };
++}
+diff --git a/tools/vault-run/cli.mjs b/tools/vault-run/cli.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2e69c6947d76d9ba8ef473f23397557a84690fae
+--- /dev/null
++++ b/tools/vault-run/cli.mjs
+@@ -0,0 +1,124 @@
++#!/usr/bin/env node
++import { readFileSync } from 'node:fs';
++import { parseArgs } from 'node:util';
++import { MapError, describe, parseMap } from './map.mjs';
++import { MoveError, parseMoves, render, run, summarize, trace } from './engine.mjs';
++import { solve } from './solver.mjs';
++import { analyze } from './analyze.mjs';
++import { generate } from './generate.mjs';
++import { record, verify } from './replay.mjs';
++
++const usage = 'usage: vault-run <command> [options]; commands: validate, play, render, trace, solve, analyze, ' +
++  'generate, record, verify';
++const moves = { moves: { type: 'string' } };
++const COMMANDS = {
++  validate: { maps: 1 },
++  play: { maps: 1, options: moves },
++  render: { maps: 1, options: moves },
++  trace: { maps: 1, options: moves, required: ['moves'] },
++  solve: { maps: 1, options: { 'all-coins': { type: 'boolean' } } },
++  analyze: { maps: 1 },
++  generate: { maps: 0, options: { seed: { type: 'string' }, size: { type: 'string' }, guards: { type: 'string' },
++    coins: { type: 'string' }, keys: { type: 'string' } }, required: ['seed', 'size'] },
++  record: { maps: 1, options: moves, required: ['moves'] },
++  verify: { maps: 2 },
++};
++
++const fail = (message, code) => {
++  console.error(message);
++  return code;
++};
++
++function generateCommand(values) {
++  const size = values.size.match(/^(\d+)x(\d+)$/);
++  const number = (value, fallback) => value === undefined ? fallback : /^\d+$/.test(value) ? Number(value) : NaN;
++  try {
++    process.stdout.write(generate({ seed: number(values.seed), width: size ? Number(size[1]) : NaN,
++      height: size ? Number(size[2]) : NaN, guards: number(values.guards, 0), coins: number(values.coins, 1),
++      keys: number(values.keys, 0) }));
++    return 0;
++  } catch (error) {
++    return fail(`error: ${error.message}`, 1);
++  }
++}
++
++function main(argv) {
++  const [command, ...rest] = argv;
++  const spec = COMMANDS[command];
++  if (!spec) return fail(usage, 1);
++  let parsed;
++  try {
++    parsed = parseArgs({ args: rest, options: spec.options ?? {}, allowPositionals: true, strict: true });
++  } catch {
++    return fail(usage, 1);
++  }
++  const { values, positionals } = parsed;
++  if (positionals.length !== spec.maps || (spec.required ?? []).some((name) => values[name] === undefined)) {
++    return fail(usage, 1);
++  }
++  if (command === 'generate') return generateCommand(values);
++  let text;
++  try {
++    text = readFileSync(positionals[0], 'utf8');
++  } catch {
++    return fail(`error: cannot read ${positionals[0]}`, 1);
++  }
++  let map;
++  try {
++    map = parseMap(text);
++  } catch (error) {
++    if (!(error instanceof MapError)) throw error;
++    for (const message of error.errors) console.error(`error: ${message}`);
++    return 2;
++  }
++  if (values.moves !== undefined) {
++    try {
++      parseMoves(values.moves);
++    } catch (error) {
++      if (!(error instanceof MoveError)) throw error;
++      return fail(`error: ${error.message}`, 1);
++    }
++  }
++  switch (command) {
++    case 'validate':
++      console.log(describe(map));
++      return 0;
++    case 'play':
++      console.log(JSON.stringify(summarize(run(map, values.moves ?? ''))));
++      return 0;
++    case 'render':
++      console.log(render(run(map, values.moves ?? '')));
++      return 0;
++    case 'trace':
++      for (const line of trace(map, values.moves)) console.log(line);
++      return 0;
++    case 'solve': {
++      const path = solve(map, { allCoins: Boolean(values['all-coins']) });
++      console.log(path ?? 'unsolvable');
++      return path ? 0 : 3;
++    }
++    case 'analyze':
++      console.log(JSON.stringify(analyze(map)));
++      return 0;
++    case 'record':
++      console.log(JSON.stringify(record(map, values.moves)));
++      return 0;
++    default: {
++      let replay;
++      try {
++        replay = JSON.parse(readFileSync(positionals[1], 'utf8'));
++      } catch {
++        return fail(`error: cannot read replay ${positionals[1]}`, 1);
++      }
++      const result = verify(map, replay);
++      if (result.ok) {
++        console.log('verified');
++        return 0;
++      }
++      for (const problem of result.problems) console.error(`error: ${problem}`);
++      return 4;
++    }
++  }
++}
++
++process.exitCode = main(process.argv.slice(2));
+diff --git a/tools/vault-run/engine.mjs b/tools/vault-run/engine.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf79fb45bd12d335b9d8204f89992daffa9a778d
+--- /dev/null
++++ b/tools/vault-run/engine.mjs
+@@ -0,0 +1,159 @@
++// Deterministic turn rules for vault-run.
++import { GUARD_GLYPHS, isTeleporter } from './map.mjs';
++
++export const MOVES = { N: [-1, 0], E: [0, 1], S: [1, 0], W: [0, -1], '.': [0, 0] };
++export const MOVE_ORDER = ['N', 'E', 'S', 'W', '.'];
++const REVERSE = { N: 'S', S: 'N', E: 'W', W: 'E' };
++
++export class MoveError extends Error {
++  constructor(message) {
++    super(message);
++    this.name = 'MoveError';
++  }
++}
++
++function normalizeMove(move) {
++  const value = typeof move === 'string' ? move.toUpperCase() : '';
++  return Object.hasOwn(MOVES, value) ? value : null;
++}
++
++export function parseMoves(moves = '') {
++  return [...String(moves)].map((move, index) => {
++    const value = normalizeMove(move);
++    if (!value) throw new MoveError(`invalid move '${move}' at ${index + 1}`);
++    return value;
++  });
++}
++
++export function createGame(map) {
++  return { tiles: map.tiles.map((row) => [...row]), player: [...map.player],
++    guards: map.guards.map((guard) => ({ ...guard })), teleporters: map.teleporters, limit: map.limit,
++    keys: 0, coins: 0, score: 0, turns: 0, status: 'playing', reason: null };
++}
++
++const clone = (state) => ({ ...state, tiles: state.tiles.map((row) => [...row]), player: [...state.player],
++  guards: state.guards.map((guard) => ({ ...guard })) });
++const inside = (state, row, col) => row >= 0 && col >= 0 && row < state.tiles.length && col < state.tiles[0].length;
++const guardAt = (state, row, col) => state.guards.some((guard) => guard.row === row && guard.col === col);
++const finish = (state, status, reason) => Object.assign(state, { status, reason });
++const at = ([row, col]) => `${row},${col}`;
++
++function movePlayer(next, value, events) {
++  if (value === '.') {
++    events.push('player waited');
++    return;
++  }
++  const [dr, dc] = MOVES[value];
++  const target = [next.player[0] + dr, next.player[1] + dc];
++  const [row, col] = target;
++  if (!inside(next, row, col) || next.tiles[row][col] === '#' ||
++      (next.tiles[row][col] === 'D' && next.keys === 0)) {
++    events.push('player blocked');
++    return;
++  }
++  if (next.tiles[row][col] === 'D') {
++    next.keys -= 1;
++    next.tiles[row][col] = '.';
++    events.push(`door opened at ${at(target)}`);
++  }
++  next.player = target;
++  events.push(`player moved to ${at(target)}`);
++  const tile = next.tiles[row][col];
++  if (tile === 'K') {
++    next.keys += 1;
++    next.tiles[row][col] = '.';
++    events.push(`key collected at ${at(target)}`);
++  } else if (tile === '$') {
++    next.coins += 1;
++    next.score += 10;
++    next.tiles[row][col] = '.';
++    events.push(`coin collected at ${at(target)}`);
++  } else if (isTeleporter(tile)) {
++    const [first, second] = next.teleporters[tile];
++    const partner = first[0] === row && first[1] === col ? second : first;
++    if (guardAt(next, ...partner)) events.push(`teleport blocked at ${at(partner)}`);
++    else {
++      next.player = [...partner];
++      events.push(`teleported to ${at(partner)}`);
++    }
++  }
++}
++
++function moveGuards(state, events) {
++  const order = state.guards.map((guard, index) => ({ guard, index }))
++    .sort((a, b) => a.guard.row - b.guard.row || a.guard.col - b.guard.col);
++  for (const { guard, index } of order) {
++    const [dr, dc] = MOVES[guard.dir];
++    const row = guard.row + dr;
++    const col = guard.col + dc;
++    if (!inside(state, row, col) || ['#', 'D'].includes(state.tiles[row][col]) || guardAt(state, row, col)) {
++      guard.dir = REVERSE[guard.dir];
++      events.push(`guard ${index + 1} reversed to ${guard.dir}`);
++    } else {
++      guard.row = row;
++      guard.col = col;
++      events.push(`guard ${index + 1} moved to ${row},${col}`);
++    }
++  }
++}
++
++export function step(state, move) {
++  const value = normalizeMove(move);
++  if (!value) throw new MoveError(`invalid move '${move}' at 1`);
++  if (state.status !== 'playing') return { state, events: [] };
++  const next = clone(state);
++  const events = [];
++  next.turns += 1;
++  movePlayer(next, value, events);
++  if (guardAt(next, ...next.player)) {
++    events.push(`caught at ${at(next.player)}`);
++    return { state: finish(next, 'lost', 'caught'), events };
++  }
++  if (next.tiles[next.player[0]][next.player[1]] === 'E') {
++    next.score += next.limit - next.turns;
++    events.push('won');
++    return { state: finish(next, 'won', null), events };
++  }
++  moveGuards(next, events);
++  if (guardAt(next, ...next.player)) {
++    events.push(`caught at ${at(next.player)}`);
++    return { state: finish(next, 'lost', 'caught'), events };
++  }
++  if (next.turns >= next.limit) {
++    events.push('limit reached');
++    return { state: finish(next, 'lost', 'limit'), events };
++  }
++  return { state: next, events };
++}
++
++export function trace(map, moves = '') {
++  let state = createGame(map);
++  const lines = [];
++  for (const move of parseMoves(moves)) {
++    if (state.status !== 'playing') break;
++    const result = step(state, move);
++    state = result.state;
++    lines.push(`turn ${state.turns}: ${result.events.join('; ')}`);
++  }
++  return lines;
++}
++
++export function run(map, moves = '') {
++  let state = createGame(map);
++  for (const move of parseMoves(moves)) state = step(state, move).state;
++  return state;
++}
++
++export const summarize = (state) => ({ status: state.status, reason: state.reason, turns: state.turns,
++  score: state.score, keys: state.keys, coins: state.coins, position: [...state.player] });
++
++export const play = (map, moves = '') => summarize(run(map, moves));
++
++export function render(state) {
++  const grid = state.tiles.map((row) => [...row]);
++  for (const guard of state.guards) grid[guard.row][guard.col] = GUARD_GLYPHS[guard.dir];
++  grid[state.player[0]][state.player[1]] = state.reason === 'caught' ? 'X' : '@';
++  const status = `status=${state.status} turns=${state.turns} score=${state.score} keys=${state.keys} ` +
++    `coins=${state.coins}${state.reason ? ` reason=${state.reason}` : ''}`;
++  return [...grid.map((row) => row.join('')), status].join('\n');
++}
+diff --git a/tools/vault-run/generate.mjs b/tools/vault-run/generate.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..755ea2b2c6b3f9b2f2de72e23c56d03605798c8c
+--- /dev/null
++++ b/tools/vault-run/generate.mjs
+@@ -0,0 +1,84 @@
++// Seeded generator for solvable vault-run maps.
++import { formatMap, parseMap } from './map.mjs';
++import { solve } from './solver.mjs';
++
++const BOUNDS = { width: [5, 40], height: [5, 40], guards: [0, 4], coins: [0, 9], keys: [0, 5] };
++const GUARDS = ['>', '<', '^', 'v'];
++
++export function mulberry32(seed) {
++  let state = seed >>> 0;
++  return () => {
++    state = (state + 0x6D2B79F5) >>> 0;
++    let value = state;
++    value = Math.imul(value ^ (value >>> 15), value | 1);
++    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
++    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
++  };
++}
++
++function carve(grid, random, pick) {
++  const height = grid.length;
++  const width = grid[0].length;
++  const cells = [];
++  for (let row = 1; row < height - 1; row += 2) for (let col = 1; col < width - 1; col += 2) cells.push([row, col]);
++  const start = pick(cells);
++  grid[start[0]][start[1]] = '.';
++  const stack = [start];
++  while (stack.length) {
++    const [row, col] = stack.at(-1);
++    const options = [[-2, 0], [0, 2], [2, 0], [0, -2]]
++      .map(([dr, dc]) => [row + dr, col + dc, row + dr / 2, col + dc / 2])
++      .filter(([r, c]) => r >= 1 && c >= 1 && r <= height - 2 && c <= width - 2 && grid[r][c] === '#');
++    if (!options.length) {
++      stack.pop();
++      continue;
++    }
++    const [r, c, wallRow, wallCol] = pick(options);
++    grid[wallRow][wallCol] = '.';
++    grid[r][c] = '.';
++    stack.push([r, c]);
++  }
++  for (let row = 1; row < height - 1; row++) {
++    for (let col = 1; col < width - 1; col++) {
++      if (grid[row][col] !== '#') continue;
++      const joins = (grid[row][col - 1] === '.' && grid[row][col + 1] === '.') ||
++        (grid[row - 1][col] === '.' && grid[row + 1][col] === '.');
++      if (joins && random() < 0.15) grid[row][col] = '.';
++    }
++  }
++}
++
++export function generate(options = {}) {
++  const { seed, width, height, guards = 0, coins = 1, keys = 0 } = options;
++  const valid = Number.isInteger(seed) && seed >= 0 && seed <= 0xFFFFFFFF &&
++    Object.entries({ width, height, guards, coins, keys }).every(([name, value]) =>
++      Number.isInteger(value) && value >= BOUNDS[name][0] && value <= BOUNDS[name][1]);
++  if (!valid) throw new RangeError('invalid generate options');
++  const random = mulberry32(seed);
++  const pick = (items) => items[Math.floor(random() * items.length)];
++  for (let attempt = 0; attempt < 200; attempt++) {
++    const grid = Array.from({ length: height }, () => Array(width).fill('#'));
++    carve(grid, random, pick);
++    const floor = grid.flatMap((row, r) => row.flatMap((tile, c) => tile === '.' ? [[r, c]] : []));
++    if (floor.length < 2 + coins + keys * 2 + guards) continue;
++    for (let index = floor.length - 1; index > 0; index--) {
++      const swap = Math.floor(random() * (index + 1));
++      [floor[index], floor[swap]] = [floor[swap], floor[index]];
++    }
++    const place = (tile) => {
++      const [row, col] = floor.pop();
++      grid[row][col] = tile;
++    };
++    place('@');
++    place('E');
++    for (let index = 0; index < coins; index++) place('$');
++    for (let index = 0; index < keys; index++) {
++      place('K');
++      place('D');
++    }
++    for (let index = 0; index < guards; index++) place(pick(GUARDS));
++    const map = parseMap(`!limit ${width * height * 2}\n${grid.map((row) => row.join('')).join('\n')}\n`);
++    if (solve(map, { allCoins: true })) return formatMap(map);
++  }
++  throw new Error('could not generate a solvable map');
++}
+diff --git a/tools/vault-run/map.mjs b/tools/vault-run/map.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..98ef67069e22b90aefbb7140595c517a0d0c8358
+--- /dev/null
++++ b/tools/vault-run/map.mjs
+@@ -0,0 +1,85 @@
++// Map format: parsing, validation and canonical formatting.
++export const GUARD_DIRECTIONS = { '>': 'E', '<': 'W', '^': 'N', v: 'S' };
++export const GUARD_GLYPHS = { E: '>', W: '<', N: '^', S: 'v' };
++export const DEFAULT_LIMIT = 200;
++const TELEPORTERS = '123456789';
++const TILES = new Set(['#', '.', '@', 'E', 'K', 'D', '$', ...Object.keys(GUARD_DIRECTIONS), ...TELEPORTERS]);
++
++export class MapError extends Error {
++  constructor(errors) {
++    super(errors.join('\n'));
++    this.name = 'MapError';
++    this.errors = errors;
++  }
++}
++
++export const isTeleporter = (tile) => TELEPORTERS.includes(tile);
++
++export function parseMap(text) {
++  const errors = [];
++  const rows = [];
++  const rowLines = [];
++  let limit = DEFAULT_LIMIT;
++  String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
++    const line = raw.replace(/\s+$/, '');
++    const number = index + 1;
++    if (!line || line.startsWith(';')) return;
++    if (line.startsWith('!')) {
++      const [name, ...values] = line.slice(1).split(/\s+/);
++      if (name !== 'limit') errors.push(`line ${number}: unknown directive '${name}'`);
++      else if (values.length !== 1 || !/^[1-9]\d*$/.test(values[0])) {
++        errors.push(`line ${number}: limit must be a positive integer`);
++      } else limit = Number(values[0]);
++      return;
++    }
++    rows.push(line);
++    rowLines.push(number);
++  });
++  if (!rows.length) errors.push('map has no grid rows');
++  const width = rows[0]?.length ?? 0;
++  rows.forEach((row, r) => {
++    if (row.length !== width) errors.push(`line ${rowLines[r]}: row width ${row.length} differs from ${width}`);
++    [...row].forEach((tile, c) => {
++      if (!TILES.has(tile)) errors.push(`line ${rowLines[r]} col ${c + 1}: unknown tile '${tile}'`);
++    });
++  });
++  const count = (tile) => rows.reduce((total, row) => total + [...row].filter((value) => value === tile).length, 0);
++  if (rows.length) {
++    if (count('@') !== 1) errors.push(`map needs exactly one @ (found ${count('@')})`);
++    if (!count('E')) errors.push('map needs at least one E');
++    for (const digit of TELEPORTERS) {
++      const found = count(digit);
++      if (found && found !== 2) errors.push(`teleporter ${digit} must appear exactly twice (found ${found})`);
++    }
++  }
++  if (errors.length) throw new MapError(errors);
++  const tiles = rows.map((row) => [...row]);
++  let player;
++  const guards = [];
++  const teleporters = {};
++  tiles.forEach((row, r) => row.forEach((tile, c) => {
++    if (tile === '@') {
++      player = [r, c];
++      row[c] = '.';
++    } else if (GUARD_DIRECTIONS[tile]) {
++      guards.push({ row: r, col: c, dir: GUARD_DIRECTIONS[tile] });
++      row[c] = '.';
++    } else if (isTeleporter(tile)) (teleporters[tile] ??= []).push([r, c]);
++  }));
++  return { width, height: rows.length, limit, tiles: tiles.map((row) => row.join('')), player, guards, teleporters };
++}
++
++export function formatMap(map) {
++  const grid = map.tiles.map((row) => [...row]);
++  for (const guard of map.guards) grid[guard.row][guard.col] = GUARD_GLYPHS[guard.dir];
++  grid[map.player[0]][map.player[1]] = '@';
++  return `!limit ${map.limit}\n${grid.map((row) => row.join('')).join('\n')}\n`;
++}
++
++export const countTiles = (map, tile) =>
++  map.tiles.reduce((total, row) => total + [...row].filter((value) => value === tile).length, 0);
++
++export function describe(map) {
++  return `ok ${map.width}x${map.height} guards=${map.guards.length} coins=${countTiles(map, '$')} ` +
++    `keys=${countTiles(map, 'K')} doors=${countTiles(map, 'D')} teleporters=${Object.keys(map.teleporters).length}`;
++}
+diff --git a/tools/vault-run/maps/heist.txt b/tools/vault-run/maps/heist.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..a00dac6672f4d0b3a5471423d74cd4374426ab2f
+--- /dev/null
++++ b/tools/vault-run/maps/heist.txt
+@@ -0,0 +1,7 @@
++; Grab the key, open the door to the exit and pick up the coin on the way.
++!limit 40
++#########
++#@..#$..#
++#.#.#.#.#
++#K#...#D#
++#######E#
+diff --git a/tools/vault-run/maps/patrol.txt b/tools/vault-run/maps/patrol.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca583823b74abc6e34130c09aaf14e6560d309f6
+--- /dev/null
++++ b/tools/vault-run/maps/patrol.txt
+@@ -0,0 +1,9 @@
++; Time the run past two patrolling guards.
++!limit 60
++###########
++#@....$...#
++#.###.###.#
++#>.......<#
++#.###v###.#
++#...K.D..E#
++###########
+diff --git a/tools/vault-run/maps/portal.txt b/tools/vault-run/maps/portal.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..0eed7b6ec1f700de8a9fd3a7395316bdf619fd40
+--- /dev/null
++++ b/tools/vault-run/maps/portal.txt
+@@ -0,0 +1,7 @@
++; Use the teleporter pair to reach the sealed exit room after taking the coin.
++!limit 50
++#########
++#@.$#..E#
++#.###.###
++#1..#..1#
++#########
+diff --git a/tools/vault-run/replay.mjs b/tools/vault-run/replay.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..83a57db7b44c47a7dc06356c1325e940678c18a7
+--- /dev/null
++++ b/tools/vault-run/replay.mjs
+@@ -0,0 +1,33 @@
++// Replay files bind a move sequence and its result to a canonical map digest.
++import { createHash } from 'node:crypto';
++import { formatMap } from './map.mjs';
++import { parseMoves, play } from './engine.mjs';
++
++const FIELDS = ['status', 'reason', 'turns', 'score', 'keys', 'coins', 'position'];
++
++export const digest = (map) => createHash('sha256').update(formatMap(map)).digest('hex');
++
++export function record(map, moves = '') {
++  const normalized = parseMoves(moves).join('');
++  return { version: 1, map: digest(map), moves: normalized, result: play(map, normalized) };
++}
++
++export function verify(map, replay) {
++  if (replay?.version !== 1) return { ok: false, problems: ['unsupported replay version'] };
++  const problems = [];
++  if (replay.map !== digest(map)) problems.push('map digest mismatch');
++  let result;
++  try {
++    if (typeof replay.moves !== 'string') throw new TypeError('moves');
++    result = play(map, replay.moves);
++  } catch {
++    problems.push('invalid moves');
++    return { ok: false, problems };
++  }
++  for (const field of FIELDS) {
++    const expected = JSON.stringify(result[field]);
++    const actual = JSON.stringify(replay.result?.[field]);
++    if (expected !== actual) problems.push(`result.${field} expected ${expected} but replay says ${actual}`);
++  }
++  return { ok: problems.length === 0, problems };
++}
+diff --git a/tools/vault-run/solver.mjs b/tools/vault-run/solver.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fcd3ada5f39e9e741dc57e5f85cd27750a1070a5
+--- /dev/null
++++ b/tools/vault-run/solver.mjs
+@@ -0,0 +1,32 @@
++// Breadth-first solver over full game states.
++import { countTiles } from './map.mjs';
++import { MOVE_ORDER, createGame, step } from './engine.mjs';
++
++const stateKey = (state) => JSON.stringify([state.player, state.keys, state.tiles.map((row) => row.join('')),
++  state.guards.map((guard) => [guard.row, guard.col, guard.dir])]);
++
++export function solve(map, { allCoins = false } = {}) {
++  const total = countTiles(map, '$');
++  const start = createGame(map);
++  const seen = new Set([stateKey(start)]);
++  let frontier = [{ state: start, path: '' }];
++  while (frontier.length) {
++    const next = [];
++    for (const { state, path } of frontier) {
++      for (const move of MOVE_ORDER) {
++        const after = step(state, move).state;
++        if (after.status === 'won') {
++          if (!allCoins || after.coins === total) return path + move;
++          continue;
++        }
++        if (after.status !== 'playing') continue;
++        const key = stateKey(after);
++        if (seen.has(key)) continue;
++        seen.add(key);
++        next.push({ state: after, path: path + move });
++      }
++    }
++    frontier = next;
++  }
++  return null;
++}
