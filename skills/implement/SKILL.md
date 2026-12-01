@@ -25,10 +25,12 @@ draft, enable auto-merge, or merge.
 
 **Advisor mode:** when the user invokes [advisor](../advisor/SKILL.md) (for example
 `/advisor`), you are its executor: do all scoping, edits, checks and delivery
-yourself and consult the advisor only at its checkpoints: `plan` after section 3
-scoping and before the section 4 edit batch, `review` after stages 1-2 of section 5
-and before the final gate, and `stuck` after two failed attempts. Advice never
-overrides the request, project rules or acceptance tests.
+yourself and consult the advisor only at its evidence-gated checkpoints: `plan`
+after section 3 scoping and before the section 4 edit batch when the design is
+open or risky, `review` after stages 1-2 of section 5 and before the final gate
+when a requirement lacks a passing check or a risk surface changed, and `stuck`
+after two failed attempts. Advice never overrides the request, project rules or
+acceptance tests.
 
 ## 1. Resolve the authorized task
 
