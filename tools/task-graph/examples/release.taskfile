@@ -1,0 +1,54 @@
+# Release pipeline: tags, priorities, tag targets and a literal dollar sign ($$).
+[vars]
+version = 2.4.0
+tag = v${version}
+artifact = release-${version}.tgz
+
+[task changelog]
+cmd = git log --format=%s ${tag}..HEAD > CHANGELOG.md
+outputs = CHANGELOG.md
+duration = 1
+tags = docs
+
+[task build]
+cmd = make VERSION=${version}
+inputs = src/**/*.{c,h}, Makefile
+outputs = out/app
+duration = 6
+priority = 2
+
+[task unit]
+deps = build
+cmd = make test
+inputs = tests/unit/*.c
+duration = 3
+tags = check
+
+[task integration]
+deps = build
+cmd = ./it.sh --budget=$$5
+inputs = tests/it/**
+duration = 5
+tags = check
+
+[task docs]
+deps = changelog
+cmd = mkdocs build
+inputs = docs/**/*.md, CHANGELOG.md
+outputs = site/index.html
+duration = 2
+tags = docs
+
+[task archive]
+deps = build, docs
+cmd = tar czf ${artifact} out site
+inputs = out/app, site/**
+outputs = ${artifact}
+duration = 2
+
+[task publish]
+deps = archive, unit, integration
+cmd = gh release create ${tag} ${artifact}
+duration = 1
+priority = -1
+tags = release

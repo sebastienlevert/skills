@@ -1,0 +1,13 @@
+# sha256sum-style manifest: <hash> <path>
+11aa20f0 src/main.c
+22bb21f1 src/util.h
+33cc22f2 Makefile
+44dd23f3 out/app
+55ee24f4 tests/unit/main_test.c
+66ff25f5 tests/it/run.sh
+77a026f6 tests/it/fixtures/data.json
+88b127f7 CHANGELOG.md
+99c228f8 docs/index.md
+aad329f9 docs/guide/install.md
+bbe42afa site/index.html
+ccf52bfb release-2.4.0.tgz

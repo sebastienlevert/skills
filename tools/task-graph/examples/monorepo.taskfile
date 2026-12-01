@@ -1,0 +1,65 @@
+; Monorepo with shared packages: a wide graph that contends for workers.
+[vars]
+pkgs = packages
+build = node scripts/build.mjs
+
+[task core]
+cmd = ${build} core
+inputs = ${pkgs}/core/**
+outputs = ${pkgs}/core/dist/index.js
+duration = 4
+
+[task util]
+cmd = ${build} util
+inputs = ${pkgs}/util/**, !${pkgs}/util/dist/**
+outputs = ${pkgs}/util/dist/index.js
+duration = 2
+
+[task api]
+deps = core, util
+cmd = ${build} api
+inputs = ${pkgs}/api/src/**
+outputs = ${pkgs}/api/dist/index.js
+duration = 3
+
+[task ui]
+deps = core
+cmd = ${build} ui
+inputs = ${pkgs}/ui/src/**/*.{ts,tsx,css}
+outputs = ${pkgs}/ui/dist/index.js
+duration = 5
+priority = 1
+
+[task cli]
+deps = api
+cmd = ${build} cli
+inputs = ${pkgs}/cli/src/**
+outputs = ${pkgs}/cli/dist/cli.js
+duration = 2
+
+[task e2e]
+deps = api, ui
+cmd = playwright test
+inputs = e2e/**/*.spec.ts
+duration = 6
+tags = ci
+
+[task docs]
+deps = util
+cmd = typedoc
+inputs = ${pkgs}/*/README.md
+outputs = site/index.html
+duration = 1
+tags = docs
+
+[task bundle]
+deps = ui, cli
+cmd = ${build} --bundle
+outputs = bundle/app.js
+duration = 2
+
+[task release]
+deps = bundle, e2e, docs
+cmd = ${build} --release
+duration = 1
+tags = release

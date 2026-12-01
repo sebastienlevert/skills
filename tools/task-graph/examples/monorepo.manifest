@@ -1,0 +1,17 @@
+# sha256sum-style manifest: <hash> <path>
+c0a1 packages/core/src/index.ts
+c0a2 packages/core/README.md
+c0a3 packages/core/dist/index.js
+d0b1 packages/util/src/index.ts
+d0b2 packages/util/README.md
+d0b3 packages/util/dist/index.js
+e0c1 packages/api/src/server.ts
+e0c2 packages/api/dist/index.js
+f0d1 packages/ui/src/App.tsx
+f0d2 packages/ui/src/theme.css
+f0d3 packages/ui/dist/index.js
+a0e1 packages/cli/src/main.ts
+a0e2 packages/cli/dist/cli.js
+b0f1 e2e/login.spec.ts
+b0f2 site/index.html
+b0f3 bundle/app.js

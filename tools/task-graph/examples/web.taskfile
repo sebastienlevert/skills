@@ -1,0 +1,55 @@
+# Web application build: install, generate, compile, check, bundle and package.
+[vars]
+src = src
+out = dist
+node = node
+
+[task install]
+cmd = npm ci
+inputs = package.json, package-lock.json
+outputs = node_modules/.package-lock.json
+duration = 4
+priority = 1
+
+[task codegen]
+deps = install
+cmd = ${node} scripts/codegen.mjs
+inputs = schema/*.graphql
+outputs = ${src}/generated/*.ts
+duration = 2
+
+[task compile]
+deps = install, codegen
+cmd = tsc -p .
+inputs = ${src}/**/*.ts, !${src}/**/*.test.ts, tsconfig.json
+outputs = build/**/*.js
+duration = 5
+
+[task lint]
+deps = install
+cmd = eslint ${src}
+inputs = ${src}/**/*.ts, .eslintrc.json
+duration = 3
+tags = ci
+
+[task test]
+deps = compile
+cmd = ${node} --test build
+inputs = build/**/*.js, ${src}/**/*.test.ts
+duration = 4
+tags = ci
+
+[task bundle]
+deps = compile
+cmd = esbuild build/main.js --bundle --outfile=${out}/app.js
+inputs = build/**/*.js
+outputs = ${out}/app.js
+duration = 2
+
+[task package]
+deps = bundle, test, lint
+cmd = zip -r app.zip ${out}
+inputs = ${out}/**
+outputs = app.zip
+duration = 1
+tags = release

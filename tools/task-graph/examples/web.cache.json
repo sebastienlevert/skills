@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "tasks": {
+    "bundle": {
+      "inputs": "15c881ffcd8881ea84cec1ea20d6f09d860973d9b6649ea30e6607994196565e",
+      "outputs": "6324a4f4bf65f40f74fe590f53500b974e7449a1ea0dca4eed640b02c31f0d18"
+    },
+    "codegen": {
+      "inputs": "ef17384df78b174fbd25a4c7728b2e055b28fea9ef4b8e60e4843c98b1f7cb75",
+      "outputs": "db1d7c3a747bdb1261f57c45cf6faae270df69381c34ca40dec39bcf54d40a28"
+    },
+    "compile": {
+      "inputs": "fa494305f08804188eb0902a485e2dfe518ad255fed6f3ca1219bf0712f3efa2",
+      "outputs": "0ac2dffaf5c826049edeab078db1544e433b6005d0b74df2d89cca04f0d0bf4b"
+    },
+    "install": {
+      "inputs": "588cf7a0797e0d82909c093044afa262ecdabc7a0ac8deaf63319bfd3587443e",
+      "outputs": "4b21c5e5290d75b93fd9d8e7f0ad478d82f94b49c1a90cc37f7d1ccaf756999b"
+    },
+    "lint": {
+      "inputs": "0c2f1ccf519b8c35058f1e034efd6ba50855f163cf35b1b89d6425eb8e5c9136",
+      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "package": {
+      "inputs": "0bc051d5831084591ebfb070dc44c4eac5f3b8ad1d26f0b3a44eb38f4702fd2c",
+      "outputs": "73e2682a3fe50daccfc2125857dc3aa17858507d49484aa11edb5eb95a0aed59"
+    },
+    "test": {
+      "inputs": "da4a9a3f8274028efc6b7695eb584a6fd0b8d75e68c84ab12aa51e2cf9464f13",
+      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

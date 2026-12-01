@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "tasks": {
+    "archive": {
+      "inputs": "6318f9272d03ab6a6255b92df767e1e6645ee990c5e6cbaeb0bbea0b0c4b70ff",
+      "outputs": "c37255f40f299d29f2f6bfb6b91570213b2e4cb50c33f865c31435c29b6e8384"
+    },
+    "build": {
+      "inputs": "fccf93a16ffba5ec2f0a7e6386c6853a2ba7c9a94032e92040cde2af960d9b01",
+      "outputs": "95d0450491738762d663b397a5b6d4774bf7bdb5ec10fedfe1309af76f227dc9"
+    },
+    "changelog": {
+      "inputs": "2c27862bdf0a7d70781a5516d0cb6affee8ea74dc65e1664bcb0be6db46055ed",
+      "outputs": "16173ed8a1e7e60e7ea71444d86f56bb6e1282f5d96b65b592ceac115b239fd2"
+    },
+    "docs": {
+      "inputs": "a65fa029e0902f1ab041582124add8250cf7f4c2c0550f52a077e3fccf6086a4",
+      "outputs": "4851ae3758c3dd29eae3ba81da04cb1566ad7c5db4886fb6f786d356dc482668"
+    },
+    "integration": {
+      "inputs": "c348dbd5a8180736834531788c026b22f5c9ed63868588d07421c390685465d8",
+      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "unit": {
+      "inputs": "a807658540eb50417d84258a7d2925652a7c723f316f929db6be434562e6ddf2",
+      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

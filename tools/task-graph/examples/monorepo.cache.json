@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "tasks": {
+    "api": {
+      "inputs": "abac785a0c6d6a239fd90028a74dad66eb420c54a5ef953d9d4f97db0a0282c2",
+      "outputs": "cd35d862c7bacd1c783f579e81673933e8c6a0137d70c601209667599cb850f0"
+    },
+    "bundle": {
+      "inputs": "af323498863d2c91f75f09f6a1bdf00def52bb5472e8a90d07f44cb93c13c229",
+      "outputs": "a5504e1c19d3b34bf4356b86434c9df92835dc3fe746f4e47cd71cddc3975d16"
+    },
+    "cli": {
+      "inputs": "d7fb298dfdedd15597a27bd02c8ea762f4b3713826f2ee542423aec3f1ef93ca",
+      "outputs": "4fb57b079122d565956f9ba1c2b93861f61d8ab601d7b310c5a6640866e96ff9"
+    },
+    "core": {
+      "inputs": "5aefac336b00074e8ab36dc664c43948daa59adae63c8948cd6c8a43cac7d547",
+      "outputs": "d52b43e3dbfbbf00bd2e3abf1639bab7a532f5a424b7b25806142235bbd007c6"
+    },
+    "docs": {
+      "inputs": "0f0ce24914ffe9a8cb32757751f0b9168ba970c163ec588cdd98ddf56d7c0b6d",
+      "outputs": "979fdcfc201a49bd3b6c83e5561600c47d8401a103b8735cb70e42efce7b6dff"
+    },
+    "e2e": {
+      "inputs": "69f4417b7dce4ec19281763bc0589e75fd1a784079efd4811f834a3e9b8d7d1d",
+      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "release": {
+      "inputs": "944a8c15c3a9f04c18be86292213eb58e6d5a50399b34cdc45c3bb3a1e0ee119",
+      "outputs": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "ui": {
+      "inputs": "b3811cf5f5abe515e14f013c58bc952c9190220d2cafb5ba2e63a097324e6a24",
+      "outputs": "609e9bd3ecf3189d550a0286cc33c59947e58a6b437c0b2f6c49ae4038890630"
+    },
+    "util": {
+      "inputs": "18b73b367283e04db91f5e7278794e7e664b86562dc5b1706c60419c35c957f5",
+      "outputs": "da700eb1cce2210e7e584344388075eaf8c5392fe0d1223562d787be761bd056"
+    }
+  }
+}

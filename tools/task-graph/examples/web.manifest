@@ -1,0 +1,16 @@
+# sha256sum-style manifest: <hash> <path>
+a1f3c0de package.json
+b2e4c1df package-lock.json
+c3d5c2e0 node_modules/.package-lock.json
+d4c6c3e1 schema/user.graphql
+e5b7c4e2 schema/order.graphql
+f6a8c5e3 src/main.ts
+0719c6e4 src/generated/user.ts
+182ac7e5 src/generated/order.ts
+293bc8e6 src/main.test.ts
+3a4cc9e7 tsconfig.json
+4b5dcae8 .eslintrc.json
+5c6ecbe9 build/main.js
+6d7fccea build/generated/user.js
+7e80cdeb dist/app.js
+8f91ceec app.zip

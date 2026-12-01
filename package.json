@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test",
     "validate": "node scripts/validate-marketplace.mjs",
+    "task-graph": "node tools/task-graph/cli.mjs",
     "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs"
   },
   "engines": { "node": ">=22" },
