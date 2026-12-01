@@ -33,11 +33,17 @@ change elapsed time, and each split adds coordination turns.
 
 ## Choose the route
 
+The `priority` setting (default `cost`) sets the objective; a user who asks for
+speed means `time`. Under `cost`, delegate by default. Under `time`, keep small or
+coupled changes direct (a worker only adds latency), delegate large single-trace
+work (it avoids a long, slow controller session) and fan out large separable work.
+
 | Route | Use when | Shape |
 |---|---|---|
 | **delegate** (default) | The work needs source exploration or more than a few edits, and the worker model is cheaper than the session model. Includes small fixes and coupled migrations. | One synchronous worker owns the whole change in the task checkout. Coupled work keeps one owner. |
-| **split** | Two or more substantial independent units, each several minutes of work, with clear seams, and elapsed time matters. | Ledger, isolated worktrees, every ready worker in one response, one batched settle. See [split](references/split.md). |
-| **direct** | A trivial change whose context you already hold, a worker model that is not cheaper (same or inherited), interactive work, or swarm turned off. | The controller does it. |
+| **fanout** (fast lane) | `priority: time` and a large change splits into 2-8 substantial units with disjoint files (for example separate modules) behind a contract you can state up front. | Parallel owners in the same checkout, all launched in one response; final gate and review in parallel; per-unit repairs in parallel. See [Fast lane](#fast-lane). |
+| **split** | Independent units that need isolation or recovery: long-running work, conflicting tooling or checkouts that must not share a tree. | Ledger, isolated worktrees, every ready worker in one response, one batched settle. See [split](references/split.md). |
+| **direct** | A trivial change whose context you already hold, a worker model that is not cheaper (same or inherited), interactive work, swarm turned off, or a small or coupled change under `priority: time`. | The controller does it. |
 
 Give one user-visible preflight line: the route, its reason and the requested
 worker model/effort; report actual settings only when the host reports them.
@@ -125,6 +131,33 @@ review.
 Read-only roles (`research`, `review`, `proof`) use the same brief without write
 access and return findings with file references. Isolate their mutable test
 data, browser contexts, ports and artifact directories when work runs in parallel.
+
+## Fast lane
+
+Fan-out trades some coordination for wall-clock time: elapsed time becomes the
+plan, plus the slowest unit, plus one verification round.
+
+1. Plan from the request and the acceptance test names (one listing is fine).
+   Cut units along module or file boundaries with disjoint `writePaths`; give
+   every shared file (manifests, README, registries) to exactly one unit. Write
+   the shared contract that units rely on: signatures, data shapes, file layout
+   and exact messages. The contract is the controller's main contribution.
+2. Generate the units:
+
+   ```text
+   node <skill>\scripts\swarm.mjs fanout <plan.json> --catalog <models.json>
+   ```
+
+3. Send every unit request in **one response** as parallel synchronous tasks.
+4. In **one response**, run the owner skill's final gate and the returned verify
+   task in parallel.
+5. Map each failure or finding to its owning unit, write `{"<unitId>": "<findings>"}`
+   to a file, rerun `fanout ... --repair <file>` and send those repairs in one
+   response; then rerun the gate. One repair round; fix remaining cross-unit glue
+   yourself with targeted reads.
+
+Units share the checkout: they never run installs, formatters or generators
+across the whole tree, and they report rather than fix another unit's failures.
 
 ## Models and limits
 
