@@ -10,6 +10,7 @@
     "eval:oracle": "node evals/workloom/cli.mjs oracle",
     "eval:plan": "node evals/workloom/cli.mjs plan",
     "eval:report": "node evals/workloom/cli.mjs report",
+    "eval:campaign": "node evals/workloom/campaign/cli.mjs",
     "eval:smoke:lint": "node evals/workloom/cli.mjs lint --suite smoke",
     "eval:smoke:plan": "node evals/workloom/cli.mjs plan --suite smoke",
     "eval:smoke:oracle": "node evals/workloom/cli.mjs oracle --suite smoke"

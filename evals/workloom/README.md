@@ -144,7 +144,9 @@ Vally scratch directories for these commands are placed under `.generated/runtim
 The CLI deliberately supports only prepare/lint/oracle/plan/report. It does not
 expose a paid `eval`, experiment execution or LLM `compare` entry point. Direct
 use of Vally's authenticated executor still requires a separately approved
-task set, models, repeat count, concurrency and spend ceiling.
+task set, models, repeat count, concurrency and spend ceiling. The separate
+[campaign runner](#campaign-runner) is the only paid path, and it starts only
+from an explicit spec that records that approval.
 
 ## Controlled comparisons
 
@@ -330,6 +332,54 @@ improvement is withheld when any case is unqualified or regresses.
 Vally's built-in `compare` uses a paid LLM judge. It is intentionally not called
 here; objective acceptance and measured deltas are the default evidence. An
 independent/blinded UX review can be separately authorized.
+
+## Campaign runner
+
+`evals/workloom/campaign/` reruns an **approved** matched multi-arm comparison
+after a product update. Dedicate a clean checkout to the campaign. Trials use
+its pinned HEAD, runner and `.generated` inputs, so do not run `eval:*`
+preparation in it while a campaign is open.
+
+```powershell
+npm.cmd run eval:campaign -- prepare spec.json --out <campaign-dir>
+npm.cmd run eval:campaign -- run <campaign-dir>
+npm.cmd run eval:campaign -- status <campaign-dir>
+npm.cmd run eval:campaign -- reconcile <campaign-dir> --sequence 12 --as excluded --reserve 25 --note "..."
+npm.cmd run eval:campaign -- report <campaign-dir>
+```
+
+The spec is `{ cases, arms, replicates, timeout, sessionAiCredits,
+ceilingAiCredits, reservedAiCredits, authorization, notes }`, plus optional
+`stallMinutes` (default 15) and `minimumRemainingAiCredits` (default 30).
+`reservedAiCredits` is earlier spend and reservations under the same ceiling.
+
+- **prepare** records the clean HEAD and lists the live model catalog through
+  this checkout's SDK and the current identity's existing `gh` credential. It
+  creates no session and sends no model request. It writes per-case YAML and
+  `run-manifest.json`: replicate-major trials, a Vally run ID and workspace
+  root per replicate, arm order rotated per replicate and case, and each arm's
+  live root model. Workspaces must be fresh and outside the checkout.
+- **run** executes trials one at a time through the Vally CLI and the
+  `workloom-campaign` executor. It re-checks the pinned clean HEAD before each
+  trial. Create `.pause-campaign` in the campaign directory to stop before the
+  next trial; delete it and run again to resume. Any failure halts the
+  campaign. Nothing is retried automatically.
+- The executor admits only the exact next trial, arm and frozen binding while
+  the ceiling minus reservations minus known spend stays above the minimum.
+  Each session is capped at `min(sessionAiCredits, remaining)`. A controller
+  root model other than the arm's halts the campaign. `heartbeat.json` tracks
+  session events. A turn without any event for `stallMinutes` is aborted and
+  recorded as `infrastructure-stall` with its partial credits.
+- **reconcile** clears a halt and appends an audit record. `failed` counts
+  trial N as its arm's failure and continues at N+1, for example after a Vally
+  timeout. `excluded` keeps its credits charged, moves its results to
+  `excluded-runs/`, renames its log and deletes its workspace slot so it reruns.
+  `--reserve` adds uncertain spend to the reservations.
+- **report** pairs this campaign's results against `direct` for each other arm
+  or `--treatment`. **costs** writes `cost-breakdown.json` by tool category.
+
+Campaign state holds private trajectories. Keep it outside the repository or
+under the ignored `.generated` tree.
 
 ## Integrity and limits
 
