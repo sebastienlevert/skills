@@ -95,6 +95,19 @@ export async function loadWorkflowInputs(home) {
 export const isTaskCall = (event) => event.type === 'tool_call' &&
   /^(?:functions\.)?task$/.test(event.data?.toolName ?? '');
 
+// Task calls the native tool rejected (for example invalid input) before any worker started: not delegation.
+export function rejectedTaskCalls(events = []) {
+  const calls = new Set(events.filter(isTaskCall).map((event) => event.data?.toolCallId));
+  const started = new Set(events.filter((event) => event.type === 'system' &&
+    event.data?.eventType === 'subagent_started').map((event) => event.data?.details?.toolCallId));
+  return new Set(events.filter((event) => event.type === 'tool_result' && event.data?.success === false &&
+    calls.has(event.data?.toolCallId) && !started.has(event.data.toolCallId)).map((event) => event.data.toolCallId));
+}
+export const admittedTaskCalls = (events = []) => {
+  const rejected = rejectedTaskCalls(events);
+  return events.filter((event) => isTaskCall(event) && !rejected.has(event.data?.toolCallId));
+};
+
 // Direct-routing (no-split) controls may still be owned by one delegated worker when the bank allows it.
 export const workerLimit = (item) => Number.isInteger(item?.maxWorkers) ? item.maxWorkers
   : item?.routing === 'adaptive' ? 8 : 0;
@@ -120,7 +133,7 @@ export const violatesAdvisorContract = (delegation, maxConsults) => delegation.t
 
 export function delegationEvidence(trajectory) {
   const events = trajectory.events ?? [];
-  const calls = events.filter(isTaskCall);
+  const calls = admittedTaskCalls(events);
   const controllerCalls = calls.filter((event) => event.agentId == null && !event.data.simulated);
   const contracts = calls.map(scopedContract);
   const implementationOwners = new Set(contracts.filter((match) => match?.[2] === 'implementation')
@@ -138,7 +151,8 @@ export function delegationEvidence(trajectory) {
     .map((event) => event.agentId));
   const failures = events.some((event) => event.type === 'system' &&
     (event.data?.eventType === 'subagent_failed' || event.data?.details?.cancelled));
-  return { taskInvocations: calls.length, implementationOwners, successfulControllerTasks: successful.length,
+  return { taskInvocations: calls.length, rejectedTaskCalls: rejectedTaskCalls(events).size,
+    implementationOwners, successfulControllerTasks: successful.length,
     advisorConsults: calls.filter((call) => ADVISOR_CONTRACT.test(taskPrompt(call))).length,
     subagentEdits: events.filter((event) => event.type === 'tool_call' && typeof event.agentId === 'string' &&
       EDIT_TOOLS.test(event.data?.toolName ?? '')).length,

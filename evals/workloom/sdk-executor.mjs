@@ -98,8 +98,9 @@ export function guardSession(session, admission, capture) {
   const originalSend = session.sendAndWait.bind(session);
   const nativeAbort = session.abort.bind(session);
   const nativeDisconnect = session.disconnect.bind(session);
-  const workers = new Map(), tasks = new Map(), seen = new Set();
+  const workers = new Map(), tasks = new Map(), seen = new Set(), startedCalls = new Set();
   capture.workerRequests = {};
+  capture.rejectedTasks = [];
   let failure, rejectFailure;
   const failed = new Promise((_, reject) => { rejectFailure = reject; });
   void failed.catch(() => {});
@@ -121,7 +122,13 @@ export function guardSession(session, admission, capture) {
     }
     if (event.type === 'tool.execution_complete' && !event.agentId &&
         tasks.has(event.data?.toolCallId) && event.data.success !== true) {
-      fail('Native task admission failed; no automatic replay');
+      // A call the native tool rejected before any worker started (for example invalid input) is a
+      // recoverable tool error the controller can correct; only a launched task's failure is terminal.
+      if (startedCalls.has(event.data.toolCallId)) fail('Native task admission failed; no automatic replay');
+      else {
+        tasks.delete(event.data.toolCallId);
+        capture.rejectedTasks.push(event.data.toolCallId);
+      }
     }
     if (event.type === 'assistant.usage' && event.agentId) {
       const request = workers.get(event.agentId.trim())?.request;
@@ -136,6 +143,7 @@ export function guardSession(session, admission, capture) {
     if (event.type === 'subagent.started') {
       const request = tasks.get(data.toolCallId);
       if (!request || workers.has(id)) return fail('Unbound or duplicate native worker startup');
+      startedCalls.add(data.toolCallId);
       workers.set(id, { request, status: 'running' });
       capture.workerRequests[id] = request;
     }
@@ -268,6 +276,7 @@ export class WorkloomCopilotExecutor {
       trajectory.metadata.nativeAgentMode = capture.nativeAgentMode;
       trajectory.metadata.modelCatalogSha256 = capture.catalogSha256;
       trajectory.metadata.workerRequests = capture.workerRequests;
+      trajectory.metadata.rejectedTaskCalls = capture.rejectedTasks;
       trajectory.metadata.workflowArm = capture.arm;
       this.captures.delete(trajectory.metadata.sessionID);
       return trajectory;

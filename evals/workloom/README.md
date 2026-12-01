@@ -214,6 +214,11 @@ Autopilot send mode. It does not treat an interactive controller's waiting
 turn as completion, introduce a polling loop, or spawn another coordinator.
 Native background workers must settle before the controller result is returned.
 Failures, cancellation and reported model mismatches abort rather than replay.
+A task call the native tool rejects before any worker starts (for example a
+missing required argument) is a recoverable tool error: it is recorded in
+`metadata.rejectedTaskCalls`, excluded from delegation counts and telemetry
+coverage, and the controller may correct the call; a launched task's failure
+stays terminal.
 The original deadline and any caller-supplied session credit limits remain in force.
 The session mode is explicitly configured and read back before the first send;
 message metadata alone is not proof. An unexpected controller model switch or

@@ -1,5 +1,5 @@
 import { computeMetrics, fromAtif, validateAtifTrajectory } from '@microsoft/vally';
-import { assessWorkflowIntegrity, isTaskCall } from './workflow-inputs.mjs';
+import { admittedTaskCalls, assessWorkflowIntegrity } from './workflow-inputs.mjs';
 
 const count = (value) => Number.isSafeInteger(value) && value >= 0;
 const key = (event) => event.agentId == null ? 'controller' : `subagent:${event.agentId}`;
@@ -97,7 +97,7 @@ export function summarizeTrajectory(trajectory, checks = checkReceipts(trajector
     .flatMap((event) => event.data?.launchedAgentIds ?? []));
   for (const event of events) if (event.agentId != null) launched.add(event.agentId);
   const covered = new Set(usage.filter((event) => event.agentId != null).map((event) => event.agentId));
-  const taskCalls = events.filter(isTaskCall);
+  const taskCalls = admittedTaskCalls(events);
   const subagentCoverage = [...launched].every((id) => covered.has(id)) &&
     covered.size >= new Set(taskCalls.map((event) => `${key(event)}\0${event.data.toolCallId}`)).size;
   const pending = new Map();

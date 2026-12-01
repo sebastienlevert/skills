@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
+import { delegationEvidence, rejectedTaskCalls } from '../evals/workloom/workflow-inputs.mjs';
 import { advisorTaskRequest, configureNativeMode, guardSession, lifecycleEvent, nativeAdvisorSelection,
   nativeRoleSelections, normalizeModelCatalog, scopedTaskRequest } from '../evals/workloom/sdk-executor.mjs';
 
@@ -142,6 +143,35 @@ test('admitted tasks without native startup cannot be mistaken for completed wor
   finish({ data: { content: 'Waiting for queued worker' } });
   await assert.rejects(result, /preceded native worker settlement/);
 });
+test('a task call the native tool rejects before startup is recoverable and not counted as delegation', async () => {
+  const { session, capture, finish } = sessionFixture();
+  const result = session.sendAndWait({ prompt: 'Request' }, 1000);
+  session.emit(event('tool.execution_start', { toolName: 'task', toolCallId: 'bad', arguments: args }));
+  session.emit(event('tool.execution_complete', { toolCallId: 'bad', success: false,
+    error: { message: '"description": Required', code: 'failure' } }));
+  startWorker(session);
+  session.emit(event('subagent.completed', { toolCallId: 'call', model: 'gpt-6-luna' }, 'worker'));
+  finish({ data: { content: 'Retried with a valid call' } });
+  assert.equal((await result).data.content, 'Retried with a valid call');
+  assert.equal(session.aborted, 0);
+  assert.deepEqual(capture.rejectedTasks, ['bad']);
+  const events = [
+    { type: 'tool_call', data: { toolName: 'task', toolCallId: 'bad', arguments: args } },
+    { type: 'tool_result', data: { toolCallId: 'bad', success: false } },
+    { type: 'tool_call', data: { toolName: 'task', toolCallId: 'call', arguments: args } },
+    { type: 'system', agentId: 'worker', data: { eventType: 'subagent_started', details: { toolCallId: 'call' } } },
+    { type: 'tool_result', data: { toolCallId: 'call', success: true } },
+  ];
+  assert.deepEqual([...rejectedTaskCalls(events)], ['bad']);
+  assert.equal(delegationEvidence({ events }).taskInvocations, 1);
+  assert.equal(delegationEvidence({ events }).rejectedTaskCalls, 1);
+  const failedAfterStart = sessionFixture();
+  const launched = failedAfterStart.session.sendAndWait({ prompt: 'Request' }, 1000);
+  startWorker(failedAfterStart.session);
+  failedAfterStart.session.emit(event('tool.execution_complete', { toolCallId: 'call', success: false }));
+  await assert.rejects(launched, /admission failed/);
+});
+
 test('lifecycle normalization preserves scoped model reports and ignores replay checkpoints', () => {
   const source = event('subagent.configured', { model: 'gpt-6-luna', reasoningEffort: 'high' }, 'worker');
   const normalized = lifecycleEvent(source);
