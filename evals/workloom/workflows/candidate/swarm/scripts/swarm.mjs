@@ -249,8 +249,11 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
       'Read the authoritative request and acceptance tests yourself for the requirements your unit owns. ' +
       'Never edit paths outside your list, even to fix another unit; if your unit needs a change elsewhere or a ' +
       'contract change, report it. Other units may be unfinished while you work: report their failures instead ' +
-      'of fixing them. Work in few turns: batch independent reads and edits as parallel tool calls. Before ' +
-      'returning, review your own diff against your requirements. Constraints and protected paths are binding. ' +
+      'of fixing them. Work in few turns: batch independent reads and edits as parallel tool calls, write each ' +
+      'file whole where you can, run your checks once after editing and rerun only what failed. Run the given ' +
+      'commands as they are; never build copies, adapters or harnesses for acceptance tests, and report a ' +
+      'command that cannot run. Before returning, review your own diff against your requirements. ' +
+      'Constraints and protected paths are binding. ' +
       ignoredPaths +
       'Run only focused and functional checks with quiet output, never the full suite or final gate. ' +
       'Do not commit, push, publish, approve, merge, start CLI sessions or child agents. ' +
@@ -263,13 +266,19 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
     ...(fields.checks.length ? { checks: fields.checks } : {}),
     ...(fields.protected.length ? { protected: fields.protected } : {}) }, config, catalog, { verify: true });
   return { route: 'fanout', units: requests,
-    verify: verify && { taskId: verify.taskId, request: verify.request, prompt: verify.prompt },
+    verify: verify && { taskId: verify.taskId, request: verify.request, prompt: verify.prompt,
+      when: 'Only when a unit reports a cross-unit need, contract question or unresolved risk, or an acceptance ' +
+        'criterion has no check command; send it in the same response as the checks.' },
     controller: repairs
-      ? 'Send every repair request in ONE response as parallel synchronous native tasks, then rerun the final gate.'
+      ? 'Send every repair request in ONE response as parallel synchronous native tasks, then rerun the final ' +
+        'gate and every plan check in one quiet shell command.'
       : 'Send every unit request in ONE response as parallel synchronous native tasks; their returns are final, ' +
-        'do not poll. Then, in ONE response, run the final gate and the verify task in parallel. Map each failure ' +
-        'or finding to its owning unit, write {unitId: findings} to a file and rerun fanout with --repair <file> ' +
-        'once. Fix cross-unit glue yourself only if no unit owns it. Do not read source otherwise.' };
+        'do not poll. Check first: run the final gate and every plan check in ONE quiet shell command. Accept ' +
+        'when all pass and no unit reported a cross-unit need, contract question or unresolved risk; do not ' +
+        'send the verify task then. Otherwise send the verify task only as its "when" says, map each failure ' +
+        'or finding to its owning unit by file or test name, write {unitId: findings} to a file and rerun ' +
+        'fanout with --repair <file> once. Fix cross-unit glue yourself only if no unit owns it. Do not read ' +
+        'source otherwise.' };
 }
 
 function ownerPath(root, branch) {
@@ -670,7 +679,7 @@ const usage = {
   commands: {
     brief: 'brief <brief.json> --catalog <models.json> [--verify | --repair <findings.txt>] [--config <override.json>]  -> one-owner {request, prompt, controller}; no ledger',
     config: 'config <checkout> [--catalog <models.json>] [--config <override.json>]  -> effective enabled, priority, concurrency and worker model',
-    fanout: 'fanout <plan.json> --catalog <models.json> [--repair <findings.json>] [--config <override.json>]  -> parallel unit {request, prompt}s, verify and controller steps; no ledger',
+    fanout: 'fanout <plan.json> --catalog <models.json> [--repair <findings.json>] [--config <override.json>]  -> parallel unit {request, prompt}s, a conditional verify and check-first controller steps; no ledger',
     route: 'route <plan.json> [--config <override.json>]  -> delegate | split | direct',
     init: 'init <state.json> --plan <plan.json> --catalog <models.json> [--config <override.json>]',
     dispatch: 'dispatch <state.json> --revision N  -> prepared split requests',
