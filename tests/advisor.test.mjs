@@ -40,13 +40,17 @@ test('consults build a read-only, self-contained advisor contract within the led
   assert.deepEqual(result.request, { model: 'gpt-6.2-sol', reasoning_effort: 'high' });
   assert.match(result.prompt, /^Advisor consult: plan-1 \(plan\)\.\n/);
   assert.match(result.prompt, /Advise only: do not edit files[\s\S]*do not see the executor transcript/);
-  assert.match(result.prompt, /ONE batch of parallel calls \(at most 8 reads\), then answer/);
+  assert.match(result.prompt, /ONE batch of parallel calls[\s\S]*one targeted follow-up batch/);
   assert.ok(result.prompt.includes(`Checkpoint: ${CHECKPOINTS.plan}`));
   assert.match(result.prompt, /Question: Is streaming[\s\S]*Options considered:\n- Stream rows[\s\S]*Paths you may read:\n- src\/validator\.ts/);
   assert.match(result.prompt, /Return at most 200 words: Recommendation[\s\S]*Confidence/);
   assert.match(result.controller, /one synchronous native task named "plan-1" \(fill any name or description[\s\S]*read-only agent type[\s\S]*do not poll[\s\S]*win over advice/);
   assert.equal(result.used, 1);
-  buildConsult(packet(checkout, { id: 'review-1', checkpoint: 'review' }), mergeConfig({ maxConsults: 2 }), catalog, { ledger });
+  const review = buildConsult(packet(checkout, { id: 'review-1', checkpoint: 'review' }),
+    mergeConfig({ maxConsults: 2 }), catalog, { ledger });
+  assert.match(review.prompt, /Passing acceptance is not quality approval[\s\S]*untracked files and changed tests/);
+  assert.match(review.prompt, /highest-risk error path[\s\S]*cross-module boundary/);
+  assert.match(review.prompt, /smallest reproducing input or missing assertion/);
   assert.throws(() => buildConsult(packet(checkout, { id: 'stuck-1', checkpoint: 'stuck' }), mergeConfig({ maxConsults: 2 }),
     catalog, { ledger }), /Advisor budget exhausted \(2\/2\)/);
   assert.deepEqual(ledgerStatus(mergeConfig({ maxConsults: 2 }), ledger).consults.map((entry) => entry.checkpoint), ['plan', 'review']);

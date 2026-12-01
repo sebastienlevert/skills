@@ -10,8 +10,11 @@ export const DEFAULTS = Object.freeze({ enabled: true, model: 'sol', effort: 'hi
 export const CHECKPOINTS = Object.freeze({
   plan: 'Judge the proposed approach against every requirement of the request before substantive edits: ' +
     'name missed requirements, the riskiest assumption and a simpler path if one exists.',
-  review: 'Check the change (git diff) against every requirement and named acceptance test before the final ' +
-    'gate: list concrete defects or gaps with file references.',
+  review: 'Passing acceptance is not quality approval. Review the complete product change, including untracked ' +
+    'files and changed tests, before the final gate: correctness beyond examples; requirements and compatibility; ' +
+    'simple consistent design; meaningful behavior tests; scope/docs hygiene. Trace the highest-risk error path ' +
+    'and one cross-module boundary where relevant. Report concrete file-backed defects with the smallest ' +
+    'reproducing input or missing assertion, not speculative refactors or tests by count.',
   stuck: 'Diagnose why the repeated attempts failed from the evidence and propose the next most informative step.',
   decision: 'Choose between the options for a consequential or hard-to-reverse decision and explain the trade-off.',
 });
@@ -131,7 +134,7 @@ export function buildConsult(input, config, catalog, { ledger: ledgerFile } = {}
   const ledger = readLedger(ledgerFile);
   if (ledger.consults.length >= effective.maxConsults) {
     throw new Error(`Advisor budget exhausted (${ledger.consults.length}/${effective.maxConsults}); ` +
-      'continue without consulting or raise maxConsults');
+      'do not claim a required review was completed; reserve a review slot or report it blocked');
   }
   const list = (label, values) => values.length ? `${label}:\n${values.map((value) => `- ${value}`).join('\n')}\n` : '';
   const prompt = `Advisor consult: ${packet.id} (${packet.checkpoint}).\n` +
@@ -139,7 +142,8 @@ export function buildConsult(input, config, catalog, { ledger: ledgerFile } = {}
     'state-changing commands, start agents, commit or publish. Read only the paths listed below plus git status ' +
     'and git diff. You do not see the executor transcript; rely on this packet.\n' +
     'Be brief in tool use: every turn re-reads your context, so read what you need in ONE batch of parallel ' +
-    'calls (at most 8 reads), then answer. Do not explore beyond the listed paths, run tests or re-derive what ' +
+    'calls, then answer; a review may make one targeted follow-up batch to settle a concrete uncertainty. ' +
+    'Do not explore beyond the listed paths, run tests or re-derive what ' +
     'the packet already states.\n' +
     `Checkpoint: ${CHECKPOINTS[packet.checkpoint]}\n` +
     `Question: ${packet.question}\nContext:\n${packet.context}\n` +
