@@ -99,8 +99,15 @@ Support two approval models without forcing policy setup:
 
 An exact-PR merge request, including recorded ship `--merge` authority, supplies
 merge authority in either model; do not ask again solely because policy files
-are absent or the authenticated author cannot self-approve. A separate policy-
-required sign-off still needs its specified decision and evidence. Record session
+are absent or the authenticated author cannot self-approve.
+[Ship's conditional consent](../ship/SKILL.md#conditional-merge-consent) supplies
+the caller's policy-permitted sign-off from the same `--merge` request once
+current review/tests/proof pass; do not demand another human reply for it.
+Require its actor/access, exact candidate, policy and evidence bindings.
+Ship invokes pr for due conditional readying; this merge owner still never
+readies a draft itself. A separate actor, native review or hard manual policy
+condition remains a real blocker, not a reason to reconfirm the caller's consent.
+Record session
 consent as such, never as a native GitHub approving review. Do not switch accounts,
 post a fake approval, or force the user to create policy files for a personal repo.
 
