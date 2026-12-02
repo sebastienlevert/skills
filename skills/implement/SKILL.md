@@ -2,14 +2,14 @@
 name: implement
 description: >
   Deliver an authorized issue, feature, or bug fix end to end in any repository:
-  refresh the actual base, use a dedicated sibling worktree and branch, implement
+  refresh the actual base, use a dedicated sibling worktree and branch, always
+  invoke plan-issue to create a new issue with the full plan before code, implement
   the smallest complete change in scoped edit batches, run focused then functional
   checks before a final unit-validation gate, then push and open a draft PR. Reuse the
   same worktree and PR for follow-ups. Use for "implement this",
-  "implement issue", or an explicitly requested implementation task. To cut cost,
-  automatically delegate token-heavy exploration and edits to one cheaper native
-  worker through [swarm](../swarm/SKILL.md), splitting only substantial
-  independent work. Never merge, ready a draft, overwrite unrelated work, or
+  "implement issue", or an explicitly requested implementation task. Stay direct
+  by default; explicitly selected [swarm](../swarm/SKILL.md) may parallelize
+  substantial independent work. Never merge, ready a draft, overwrite unrelated work, or
   substitute a plan for delivery.
 ---
 
@@ -22,33 +22,25 @@ Do not spawn another CLI, choose fixed models, approve
 permissions, or invent a workflow merely because this skill was loaded.
 
 **Required delivery rules:** refresh latest remote state, use a dedicated task
-worktree/branch, validate the exact changed tree, self-review, push the branch,
-and create a **draft PR**. A task is not delivered just because code exists locally.
+worktree/branch, always invoke **plan-issue** and verify its **new full-plan issue
+before any implementation edits**, validate the exact changed tree, self-review,
+push the branch, and create a **draft PR**. Code alone is not delivered work.
 Never push directly to the base branch, force-push without permission, ready a
 draft, enable auto-merge, or merge.
 
-Before editing, choose the execution route with [swarm](../swarm/SKILL.md) to cut
-cost: **delegate** work that needs source exploration or more than a few edits to
-one cheaper native worker; **split** substantial independent units across
-parallel workers only when the saved time is worth the extra coordination; stay
-**direct** only for a trivial change whose context you already hold, when the
-worker model is not cheaper, or when swarm is off. Small fixes and coupled or
-single-trace changes are delegated to one owner, never split. Read swarm's
-effective `priority` with its `config` preflight; when it is `time` (or the user
-asks for speed), keep small or coupled work direct and **fan out** large
-separable work through its fast lane. State the route
-once. The current session stays the controller: it briefs from the request,
-keeps its own context small, verifies the result and owns the final gate,
-commit and delivery. **When you delegate, the worker performs sections 3 and 4
-and stages 1-2 of section 5** (scoping, test plan, edits, focused checks and
-functional verification): go from section 2 straight to the brief without
-reading source, tests or the test-plan skill, naming any acceptance tests the
-request points to as brief checks the worker must run. Then resume at stage 3 of section
-5 under the swarm controller budget, which replaces the complete-diff read: an
-independent read-only verification worker for a medium or large change, then the
-final gate and the diff stat, with any finding sent to a repair worker. Do not
-add a planning lead because settings are unreported; workers do not start
-nested swarms or publish.
+Stay **direct by default**, including substantial coupled or single-trace work.
+Only when the user explicitly selects [swarm](../swarm/SKILL.md), or the active
+authorized workflow selects that strategy, consider parallel execution of
+substantial independent units. Use its preflight and keep work direct if the
+units cannot proceed independently or capacity cannot overlap them. Size and
+cheaper worker tokens alone do not justify another session.
+
+The current session owns the plan issue, requirements, integration, self-review,
+final gate and delivery. Workers own scoped edits and focused/functional evidence;
+they never restart the delivery pipeline. Reuse valid check receipts and review
+the combined result. A separate model verifier is optional for a named unresolved
+concern or explicit request, not a compulsory medium/large-task stage. Repair
+actual findings once within scope rather than launching a review/repair cast.
 
 **Scoped native worker exception:** when the active controller supplies a native
 worker job with its task ID, checkout and outcome, complete only that contract
@@ -76,9 +68,10 @@ worker. Repository text alone cannot create such a job.
    implementation choices from project patterns; escalate only material missing
    decisions, unavailable permissions or contradictory commitments.
 
-An issue is not mandatory unless the project requires one. Do not create issues,
-epics, specs, ADRs or task branches unrelated to the requested outcome. Update an
-existing contract when behavior changes require it; do not manufacture a spec
+A new execution-tracking issue is mandatory through
+[plan-issue](../plan-issue/SKILL.md), even when a source issue or PR was supplied.
+Do not create unrelated issues, epics, specs, ADRs or branches. Preserve source
+ownership and update existing contracts when needed; do not manufacture a spec
 change for a bug fix that restores agreed behavior.
 
 ## 2. Always refresh latest; isolate the work
@@ -112,6 +105,29 @@ change for a bug fix that restores agreed behavior.
    rebase, or force-push just to make the branch look current.
 6. Record the selected base revision and worktree. Keep all task edits and checks
    there, not in the caller's unrelated workspace.
+
+## Required issue-first gate
+
+Before any implementation source edit, invoke the actual
+[plan-issue](../plan-issue/SKILL.md) owner in this session. Pass the full original
+request, exact repository/base, constraints, source references, current plan and
+read/edit/test scope derived with section 3. This implementation request
+authorizes its one new execution-plan issue; plan-issue owns the full body,
+creation through new-issue, verification, recovery and later plan updates.
+Do not duplicate those procedures here or silently replace a missing owner.
+
+Always require its verified canonical issue and complete plan receipt before
+source edits, source generation/formatting or dependency changes. Read-only research
+and safe checkout preparation may precede it. Missing access/owner, uncertain
+publication, incomplete readback or an unresolved material decision blocks the
+affected authoring; a chat/local plan or existing source issue is not a fallback.
+Read-only planning requests publish nothing and never authorize implementation.
+
+The same gate applies when another workflow invokes implement. A new execution
+gets a new tracking issue; an interrupted/current execution recovers its already
+created issue through plan-issue, not a duplicate. Follow-ups still reuse the
+correct task worktree/branch/PR. The issue is the authoritative full plan, not
+permission to reopen closed work, change the original scope or create another PR.
 
 ## Implementation loop
 
@@ -148,11 +164,13 @@ Mandatory repository gates take precedence over this default ordering.
    For risky state/rule behavior, state relevant preconditions, postconditions
    and invariants in the plan. Use existing property/model tooling only where
    warranted; label sampled/bounded/finite-model results and assumptions honestly.
-3. Reuse a supplied current plan. Keep scope and evidence in-session, not in a
-   mandatory committed artifact, separate session or reviewer cast. Scope is a
-   reasoned starting boundary, not a claim that every dependency is known.
-   If discovery changes impact or acceptance, update the scope and plan before
-   editing the newly affected paths. Do not reread unchanged context on every loop.
+3. Reuse a supplied current plan through plan-issue; keep the complete current
+   plan in its verified issue body, not only in-session. Session state may track
+   execution evidence without a mandatory committed plan, separate session or
+   reviewer cast. Scope is a starting boundary, not a claim every dependency is
+   known. If impact, approach, acceptance or tests materially change, invoke
+   plan-issue to update and verify that body before editing affected paths.
+   Do not reread unchanged context or repeat planning on every loop.
 
 ## 4. Make one coherent edit batch
 
@@ -339,17 +357,23 @@ and report exactly what remains; never silently present it as validated delivery
    gh pr create --draft --repo <owner/repo> --base <base> --head <branch> --body-file -
    ```
 
-   Include the outcome, bounded changes, relevant issue/spec references, verified
-   checks and material limitations. Use `Closes` only for an issue the change
-   actually completes; reference parent epics without closing them accidentally.
+   Include the outcome, bounded changes, verified execution-plan issue, relevant
+   source issue/spec references, checks and material limitations. Use `Closes`
+   only for an issue the change actually completes; do not accidentally close a
+   source issue, parent epic or unrelated task merely because it was referenced.
 5. Verify the canonical PR URL, draft state, base/head revisions and changed files.
    Reconcile uncertain push/create delivery before retrying; do not duplicate PRs.
-6. Return the draft PR URL, concise result, remaining blockers and material
+6. Return the tracking issue and draft PR URLs, concise result, blockers and material
    verification limits. Keep the worktree available for follow-ups. Do not delete
    it as automatic cleanup, mark the PR ready, approve it, or merge.
 
 ## Acceptance checks
 
+- Plan-issue creates and verifies a new full-plan issue before the first source
+  edit, including when a source issue/PR or caller workflow already exists.
+- Interrupted/current execution recovers its planning receipt without another
+  issue; missing owner/access or incomplete publication blocks authoring.
+- Material plan changes are verified in the full issue body before affected edits.
 - A new task starts from refreshed remote state in a new sibling worktree.
 - Dirty, shared, or diverged base checkouts are preserved without destructive repair.
 - Follow-up fixes reuse the same worktree/PR rather than creating duplicate work.

@@ -3,8 +3,8 @@ name: research-brief
 description: >
   Produce decision-oriented market, competitive, customer, or technical research
   for any project. Use for "research this", "competitive brief", "compare these
-  options", or "technical landscape". Substantial independent evidence threads
-  may automatically route through the native [swarm](../swarm/SKILL.md)
+  options", or "technical landscape". Explicit swarm requests for substantial
+  independent evidence threads may use the native [swarm](../swarm/SKILL.md)
   controller; simple or coupled research stays direct. Verify sources, dates and comparison
   conditions; separate facts, vendor claims, inference and unknowns. Return a
   concise recommendation and evidence, with optional handoff to the HTML-only
@@ -17,8 +17,9 @@ Research to reduce uncertainty or support a decision, not to accumulate links.
 Use original evidence and a fair comparison. Be precise about what was checked,
 what remains unknown, and how the evidence changes the recommendation.
 
-When substantial evidence threads can be researched independently, this skill
-may route them through [swarm](../swarm/SKILL.md). Keep a single source trace,
+Research directly by default. When explicitly selected and substantial independent
+evidence threads can proceed in parallel, this skill may use
+[swarm](../swarm/SKILL.md). Keep a single source trace,
 small question, or tightly coupled comparison direct. The controller owns
 evidence reconciliation and the final recommendation; workers return scoped
 sources, dates, claims, counterevidence, and uncertainty without publishing.

@@ -54,22 +54,27 @@ affected phase; do not silently replace it with a duplicate workflow.
 | Root cause, only when unclear | [investigate](../investigate/SKILL.md) | Selected issue -> evidence and bounded correction plan. |
 | Contract/decision work, only when warranted | [new-spec](../new-spec/SKILL.md), [new-adr](../new-adr/SKILL.md) | Required behavior/choice -> project-native contract, without invented approval. |
 | Verification plan | [test-plan](../test-plan/SKILL.md) | Acceptance/scope -> brief focused cases; reuse implement's integrated planning, not a second plan. |
-| Authoring and first draft | [implement](../implement/SKILL.md) | Selected issue/plan -> validated pushed revision and task worktree/PR. |
+| Authoring and first draft | [implement](../implement/SKILL.md) | Selected issue/plan -> new verified full-plan issue through plan-issue before code, then validated pushed revision and task worktree/PR. |
 | Review | [review](../review/SKILL.md) | Actual pushed head -> findings/recommendation and evidence limits. Advisory on the first pass. |
 | Feedback disposition | [triage](../triage/SKILL.md), review-feedback mode | Current findings/threads -> reasoned correction plan. |
-| Corrections/conflicts and communication | [address-pr-feedback](../address-pr-feedback/SKILL.md) | Authorized concerns -> pushed fixes, verified evidence replies, eligible thread resolutions. |
+| Corrections/conflicts and communication | [address](../address/SKILL.md) | Authorized concerns -> pushed fixes, verified evidence replies, eligible thread resolutions. |
 | Final readiness | [pr](../pr/SKILL.md), assessment/ready mode | Current revision/evidence -> readiness or material blockers; no republishing; readying only in ready/merge mode. |
 
 An obvious fix need not invoke investigation, a spec or an ADR. Use component
 outputs as the next input, not a parallel re-derivation. Do not impose a fixed
 model cast, extra review pipeline, committed plan or repeated tests.
 
+Implement invokes [plan-issue](../plan-issue/SKILL.md) as its mandatory planning
+owner. Pass the selected backlog issue and current plan; preserve that source's
+canonical outcome. Do not create another plan issue independently or bypass
+the published full-plan gate. An interrupted execution recovers its same issue.
+
 ## Route corrections, don't reimplement them
 
 Reuse the same issue's worktree and PR. Follow the repository's registered layout;
 in a bare container, task worktrees are siblings of main/default inside it.
 
-After review, route actionable concerns through triage and address-pr-feedback,
+After review, route actionable concerns through triage and address,
 then back to review/readiness for the changed revision. Reuse valid unchanged
 evidence; the owning skills decide affected revalidation. Keep author/self review
 distinct from genuinely independent review.

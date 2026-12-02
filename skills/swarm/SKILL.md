@@ -1,12 +1,11 @@
 ---
 name: swarm
 description: >
-  Cut the cost and time of substantial implementation, research, review or proof
-  work by delegating token-heavy exploration, editing and focused checks to a
-  cheaper native worker model, while the current session briefs and verifies from
-  compact inputs. Owner skills route automatically: one worker owns most work;
-  parallel split only for large independent units. Not a permission boundary or
-  publication workflow.
+  Optional parallel execution for explicitly selected substantial independent
+  implementation, research, review or proof work. Keep coupled or capacity-limited
+  work direct. The current session owns integration and validation; independent
+  model review is conditional, not a mandatory extra stage. Not a permission
+  boundary or publication workflow.
 ---
 
 # Swarm
@@ -18,18 +17,13 @@ replace the owner skill, change the user's ask, create permissions, or publish.
 Plan-only/dry-run requests describe the route without launching agents.
 Configuration opt-out, stricter host/user limits and project rules win.
 
-## Why: the controller's context is the cost
+## Default: direct, not another session
 
-Every token the current session reads is re-sent on each of its later turns, so
-the controller's growing context dominates spend. In measured real-repository
-runs the session model accounted for about 97% of credits; cheaper workers read
-millions of tokens for a few credits. When the controller explored before
-dispatching, worked alongside background workers and redid integration, swarm
-cost more than direct work.
-
-Delegation therefore pays when it **moves reading, editing and test output out
-of the controller's context**, even with no parallelism. Parallel workers only
-change elapsed time, and each split adds coordination turns.
+Loading an owner skill, task size and cheaper worker tokens do not establish that
+delegation pays. Measured collaboration can cost more and take longer than direct
+work. Use swarm only when the user explicitly selects it or an authorized workflow
+selects that strategy, and substantial independent units can actually overlap.
+Keep one continuous trace, coupled migrations and capacity-limited work direct.
 
 ## Choose the route
 
@@ -40,19 +34,18 @@ Start with one preflight command; it reports the effective configuration
 node <skill>\scripts\swarm.mjs config <checkout> [--catalog <models.json>]
 ```
 
-The `priority` setting (default `cost`) sets the objective; a user who asks for
-speed means `time` regardless of configuration. Under `cost`, delegate by default.
-Under `time`, keep small or coupled changes direct (a worker only adds latency),
-delegate large single-trace work (it avoids a long, slow controller session) and
-**fan out** large work that splits into separate modules or files: that is the
-only route that cuts elapsed time below a single session's.
+The `priority` setting (default `cost`) names the user's objective, not permission
+to launch agents. A request for speed means `time`. Under either objective, stay
+direct unless substantial independent work can overlap and plausibly save more
+than setup, integration and coordination cost. Do not promise a speedup from file
+count or a cheaper model. If the slowest unit is most of the work, stay direct.
 
 | Route | Use when | Shape |
 |---|---|---|
-| **delegate** (default) | The work needs source exploration or more than a few edits, and the worker model is cheaper than the session model. Includes small fixes and coupled migrations. | One synchronous worker owns the whole change in the task checkout. Coupled work keeps one owner. |
-| **fanout** (fast lane) | `priority: time` and a large change splits into 2-8 substantial units with disjoint files (for example separate modules) behind a contract you can state up front, and no single chain of behavior-dependent modules dominates the work. | Parallel owners, one independent quality review, one repair round when needed, then the final gate. See [Fast lane](#fast-lane). |
+| **direct** (default) | Small, coupled, single-trace or capacity-limited work; no explicit strategy selection; or coordination is unlikely to pay. | The current session does the work and required validation. |
+| **fanout** (fast lane) | A change splits into 2-8 substantial units with disjoint ownership behind stable interfaces, and no single chain of behavior-dependent modules dominates. | Parallel owners, controller integration/self-review, affected checks and the final gate. Independent model review is optional. See [Fast lane](#fast-lane). |
 | **split** | Independent units that need isolation or recovery: long-running work, conflicting tooling or checkouts that must not share a tree. | Ledger, isolated worktrees, every ready worker in one response, one batched settle. See [split](references/split.md). |
-| **direct** | A trivial change whose context you already hold, a worker model that is not cheaper (same or inherited), interactive work, swarm turned off, or a small or coupled change under `priority: time`. | The controller does it. |
+| **delegate** (explicit compatibility path) | The user deliberately requests one-owner delegation despite its possible latency cost. Never the automatic fallback for a serial plan. | One synchronous worker owns the explicitly delegated change. |
 
 Give one user-visible preflight line: the route, its reason and the requested
 worker model/effort; report actual settings only when the host reports them.
@@ -61,7 +54,7 @@ owner is the safe form of delegation.
 
 ## Keep the controller lean (every route)
 
-- Read only the request and project instructions. Do not explore source or
+- Read only the request and project instructions before an eligible dispatch. Do not explore source or
   read acceptance tests, specs or fixtures "to understand" the task before
   delegating: name them in the brief (acceptance tests as `checks` commands)
   and the worker reads and runs them. One listing or targeted search is fine
@@ -75,18 +68,14 @@ owner is the safe form of delegation.
   generate its prompt together). Use the commands shown here; run the bundled
   script with `--help` only after a command fails, and never read its source.
 
-**Controller budget when delegating.** Before dispatch, about five tool calls:
-the request and instructions, the brief/prompt command, and the task. A
-synchronous task's return is final; never list or read agents afterwards. For a
-medium or large change, run the independent `--verify` reviewer next. Then run
-the owner skill's final gate and `git diff --stat`, nothing more. Accept when
-the gate passes and no findings remain. For a failure, a verification finding or
-a specific risk visible in the stat (for example, a security-sensitive or
-unexpected file), write the findings to a file and use the repair ladder. Do
-not read source, load test-plan, rerun the worker's checks or edit delegated
-files yourself: a bounded fresh-context reviewer avoids rebilling the controller's
-whole history. Acceptance passing is not evidence that tests, design or error
-handling match direct implementation quality.
+**Controller budget when delegating.** Keep dispatch and returns compact. Reuse
+valid check receipts, self-review the combined change against the requirements,
+and read only what settles a concrete integration uncertainty. A medium/large
+label does not require another model. Use `--verify` only for a named unresolved
+concern or explicit independent-review request; otherwise run the owner's final
+gate on the stable tree. Actual findings or failed checks may trigger one bounded
+repair. Passing acceptance is not a general quality guarantee, but it does not
+justify a review cast or another full-suite loop either.
 
 ## Delegate to one owner
 
@@ -128,15 +117,15 @@ handling match direct implementation quality.
    functional checks, reviews its complete diff against those requirements, and
    does not commit, push, publish or start agents. The controller is idle
    meanwhile, so there is exactly one writer and no ledger is needed.
-4. Independent quality verification for a medium or large change: rerun the same
-   command with `--verify` and send that prompt as one synchronous read-only
-   task. The reviewer traces every requirement, including ones enforced by other
+4. Optional independent verification for a named unresolved concern or explicit
+   request: rerun the same command with `--verify` and send that prompt as one
+   synchronous read-only task. State the concrete concern in the brief. The reviewer traces relevant requirements, including ones enforced by other
    components such as validators or catalogs, against the diff and returns only
    gaps or "No findings". Review correctness beyond examples, compatibility,
    simple design, meaningful behavior tests and scope/docs hygiene. Include
    untracked files, the highest-risk error path and a cross-module boundary.
    Reuse existing check receipts; reproduce a concrete concern, not the whole
-   suite. Skip it only for small obvious changes without risk-surface changes.
+   suite. Do not consult merely because the implementation is medium/large.
 5. Repair ladder: on a verification finding, a failed gate or a specific
    concern, rerun the command with `--repair <findings.txt>` (the first 40 lines
    are kept) and send that prompt as one more synchronous worker task. If that
@@ -149,9 +138,9 @@ data, browser contexts, ports and artifact directories when work runs in paralle
 
 ## Fast lane
 
-Fan-out trades some coordination for wall-clock time: elapsed time becomes the
-plan, plus the slowest unit, plus one check. Every controller turn on the
-critical path costs time, so batch them. It pays off only when the work is
+Fan-out trades coordination for possible wall-clock savings: elapsed time includes
+planning, the slowest unit, integration and required checks. Every controller turn
+on the critical path costs time, so batch them. It can pay off only when the work is
 truly separable: a unit that needs another unit's working behavior, not just
 its interface (for example a generator that must run the solver to prove its
 output), forms a chain that one unit has to build serially and then
@@ -175,9 +164,11 @@ integrate. When such a chain is most of the work, stay direct.
    ```
 
 3. Send every unit request in **one response** as parallel synchronous tasks.
-4. Run every plan check in one quiet command and send the returned independent
-   quality verify task in the same response, after all writers settle. Do not
-   skip it because acceptance passes or every unit reports no risk.
+4. After all writers settle, reuse valid receipts and run missing or invalidated
+   plan checks together. Self-review the combined diff. If a named concern remains
+   or the user requests independent review, run `fanout ... --verify`: it returns
+   only a read-only verifier and no implementation units, so it cannot replay their
+   writes. Review size alone never triggers this command.
 5. Map each failure or finding to its owning unit, write `{"<unitId>": "<findings>"}`
    to a file, rerun `fanout ... --repair <file>` and send those repairs in one
    response. Confirm each repair with focused checks, then run the owner's final

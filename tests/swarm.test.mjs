@@ -95,15 +95,17 @@ test('dependency cycles, unknown dependencies and overlapping edit regions fail 
   assert.throws(() => validatePlan(plan([task('a', { role: 'review' })])), /Invalid/);
 });
 
-test('cost-first routing delegates serial or capacity-limited work to one owner and splits only parallel width', () => {
+test('routing stays direct for serial or capacity-limited work and splits only parallel width', () => {
   const plan = { root: 'fixture', tasks: [task('a'), task('b'), task('c', { dependsOn: ['a', 'b'] })] };
   assert.equal(routePlan(plan).mode, 'split');
   assert.equal(routePlan(plan).maxParallelTasks, 2);
   assert.equal(routePlan(plan).coordinator, 'current-session');
-  assert.equal(routePlan({ ...plan, tasks: [task('a'), task('b', { dependsOn: ['a'] })] }).mode, 'delegate');
+  const serial = routePlan({ ...plan, tasks: [task('a'), task('b', { dependsOn: ['a'] })] });
+  assert.equal(serial.mode, 'direct');
+  assert.equal(serial.maxParallelTasks, 0);
   assert.equal(routePlan(plan, { enabled: 'off' }).mode, 'direct');
-  assert.equal(routePlan(plan, { maxConcurrency: 1 }).mode, 'delegate');
-  assert.equal(routePlan(plan, { maxTotalAgents: 2 }).mode, 'delegate');
+  assert.equal(routePlan(plan, { maxConcurrency: 1 }).mode, 'direct');
+  assert.equal(routePlan(plan, { maxTotalAgents: 2 }).mode, 'direct');
   assert.equal(routePlan({ ...plan, tasks: [task('a', { role: 'research', writePaths: [] }),
     task('b', { role: 'research', writePaths: [] })] }).mode, 'split');
 });
@@ -130,7 +132,8 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.match(result.prompt, /nothing changed under protected paths[\s\S]*binding: never work around them/);
   assert.match(result.prompt, /git-ignored paths such as node_modules\/: never run package-manager installs/);
   assert.doesNotMatch(result.prompt, /Repair pass/);
-  assert.match(result.controller, /do not poll[\s\S]*--verify[\s\S]*--repair[\s\S]*Do not read source or edit/);
+  assert.match(result.controller, /do not poll[\s\S]*--verify only for a named unresolved[\s\S]*--repair/);
+  assert.doesNotMatch(result.controller, /For a medium or large change, then rerun/);
   assert.match(result.prompt, /Add focused tests for the behavior you introduce or fix/);
   assert.ok(result.prompt.length < 3400);
   const verify = briefTask(brief, mergeConfig(), catalog, { verify: true });
@@ -190,7 +193,7 @@ test('one-owner brief resolves the live worker model and a compact in-place cont
   assert.equal(JSON.parse(verifyCli.stdout).role, 'review');
 });
 
-test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-unit repairs', (t) => {
+test('fan-out builds disjoint owners and explicit verification never replays their writes', (t) => {
   const value = fixture(t);
   const plan = { checkout: value.root, outcome: 'Build the game CLI from REQUEST.md.',
     contract: 'engine.mjs exports step(state, move) -> {state, events}.',
@@ -209,12 +212,18 @@ test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-un
   assert.match(result.units[1].prompt, /Never edit paths outside your list/);
   assert.match(result.units[1].prompt, /never run package-manager installs, updates or lockfile refreshes/);
   assert.match(result.units[1].prompt, /never build copies, adapters or harnesses for acceptance tests/);
-  assert.match(result.verify.prompt, /^Scoped native worker: fanout-verify \(review\)\./);
+  assert.equal(result.verify, null);
   assert.match(result.units[0].prompt, /Add focused tests[\s\S]*new tests only in your writePaths/);
-  assert.equal(result.verify.request.model, 'gpt-6.2-sol');
-  assert.match(result.verify.when, /^Always after all units settle/);
   assert.match(result.controller,
-    /prompt verbatim, task named by its taskId\) in ONE response as parallel[\s\S]*green check never replaces quality review[\s\S]*--repair[\s\S]*final gate once/);
+    /prompt verbatim, task named by its taskId\) in ONE response as parallel[\s\S]*Self-review[\s\S]*--verify only for[\s\S]*--repair[\s\S]*final gate once/);
+  const review = fanoutTasks(plan, mergeConfig(), catalog, { verify: true });
+  assert.deepEqual(review.units, []);
+  assert.match(review.verify.prompt, /^Scoped native worker: fanout-verify \(review\)\./);
+  assert.equal(review.verify.request.model, 'gpt-6.2-sol');
+  assert.match(review.verify.when, /^Only for the named unresolved concern/);
+  assert.match(review.controller, /do not relaunch implementation units/);
+  assert.throws(() => fanoutTasks(plan, mergeConfig(), catalog,
+    { verify: true, repairs: { cli: 'fix failure' } }), /cannot be combined/);
   const repairs = fanoutTasks(plan, mergeConfig(), catalog, { repairs: { cli: 'exit code 2 expected for invalid maps' } });
   assert.deepEqual(repairs.units.map((unit) => unit.taskId), ['cli']);
   assert.match(repairs.units[0].prompt, /Repair pass[\s\S]*exit code 2 expected/);
@@ -235,6 +244,12 @@ test('fast-lane fan-out builds disjoint parallel owners, one verifier and per-un
     '--catalog', join(value.directory, 'catalog.json')], { encoding: 'utf8' });
   assert.equal(cli.status, 0, cli.stderr);
   assert.equal(JSON.parse(cli.stdout).units.length, 2);
+  assert.equal(JSON.parse(cli.stdout).verify, null);
+  const reviewCli = spawnSync(process.execPath, [script, 'fanout', join(value.directory, 'fanout.json'),
+    '--catalog', join(value.directory, 'catalog.json'), '--verify'], { encoding: 'utf8' });
+  assert.equal(reviewCli.status, 0, reviewCli.stderr);
+  assert.deepEqual(JSON.parse(reviewCli.stdout).units, []);
+  assert.equal(JSON.parse(reviewCli.stdout).verify.request.model, 'gpt-6.2-sol');
   writeFileSync(join(value.directory, 'time.json'), JSON.stringify({ priority: 'time' }));
   const config = spawnSync(process.execPath, [script, 'config', value.root, '--catalog', join(value.directory, 'catalog.json'),
     '--config', join(value.directory, 'time.json')], { encoding: 'utf8' });

@@ -12,6 +12,7 @@ instead of duplicating its procedures in this file.
 | Clone, check out, reuse, or explicitly migrate a repository | `setup-repo` |
 | Investigate a failure or establish a root cause | `investigate` |
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
+| Create a new issue containing the complete implementation plan | `plan-issue` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
@@ -22,20 +23,36 @@ instead of duplicating its procedures in this file.
 | Demonstrate a completed ask with experience evidence on its PR | `prove` |
 | Explicitly compare a skill/workflow with a baseline | `skill-eval` |
 | Review changes or assess review feedback | `review`, `triage` |
-| Fix authorized PR feedback or conflicts | `address-pr-feedback` |
+| Fix authorized PR feedback or conflicts | `address` |
 | Keep a PR branch current with its target and reconcile integration comments | `resolve` |
-| Publish reviewed findings at specific diff lines | `post-pr-comments` |
+| Publish reviewed findings at specific diff lines | `post` |
 | Assess PR readiness without publishing | `pr`, assessment mode |
 | Research a question or write an outcome-driven HTML paper | `research-brief`, `paper` |
 
-For substantial independent implementation, research, review, or proof work,
-the relevant owner skill may route execution through `swarm` automatically.
-Keep simple or coupled work direct; `swarm` is an execution strategy, not a new
-delivery stage or permission grant.
+Keep execution direct by default. Only for explicit strategy selection and
+substantial independent implementation, research, review, or proof work, consider
+`swarm` when its parallelism can outweigh coordination. Keep coupled work direct;
+the strategy adds no compulsory model review, delivery stage or permissions.
 
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
+
+`implement` always invokes `plan-issue` and requires its verified new full-plan
+issue before code changes, including when a source issue/PR already exists.
+Plan-issue owns the full body and updates, reusing new-issue for creation.
+Other callers reuse that owner; interrupted executions recover their own issue
+instead of creating duplicates. A local/chat plan never replaces the issue.
+
+`address`, `resolve` and `review` accept explicit `--watch`: run now, then after
+1h, 2h, 4h, 12h and every 24h until stopped, within the original operation's
+authority. New actionable GitHub activity detected at a check resets the next
+wait to 1h; unchanged or irrelevant activity does not.
+Their `status`/`stop` requests manage only their own session watch.
+Component calls never start child jobs; ship retains its separate lifecycle.
+`review --post` invokes `post` after reviewing; combine with `--watch` to repeat
+that flow. Without explicit posting authority, review remains advisory. `post`
+is one-shot and never owns a watcher.
 
 ## Keep responsibilities clear
 
@@ -51,10 +68,12 @@ dependency instead of inventing its behavior.
   because this file is present or another skill needs a workspace.
 - `ship` starts only on explicit request. Its Copilot `/every` jobs stay scoped
   to one PR; approval follows trusted root `APPROVALS.md` and GitHub eligibility,
-  never self-approves or merges by default. Explicit `--merge` routes risk-aware
-  closure through `merge`; its trusted policy and all native merge rules must
-  pass. Default runs cancel their jobs and ask for the next action when clean or
-  human-blocked; `--keep-watching` explicitly retains idle monitoring. A handoff
+  never self-approves or merges by default. Explicit `--merge` supplies conditional
+  ready/merge consent and the caller's policy-permitted sign-off once current
+  review/tests/proof pass, without another confirmation. The owning skills still
+  enforce trusted policy and all native merge rules. Plain ship asks at handoff;
+  `--merge` performs eligible closure or reports a real blocker, not another
+  permission question. `--keep-watching` explicitly retains idle monitoring. A handoff
   choice cannot waive repository gates. Other skills don't silently start its watcher.
 
 Keep local overrides and machine-specific repository registry data outside this

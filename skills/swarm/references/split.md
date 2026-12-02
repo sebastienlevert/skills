@@ -19,8 +19,9 @@ node <skill>\scripts\swarm.mjs route <plan.json> [--config <override.json>]
 ```
 
 `route` reports `split` only when the graph has parallel width within the
-configured concurrency and total-agent budget; otherwise it reports `delegate`
-(one owner) or `direct` (swarm off). It checks capacity, not task size or value.
+configured concurrency and total-agent budget; otherwise it reports `direct`.
+It checks capacity, not task size or value; the controller must still justify
+parallel execution rather than launch it automatically.
 
 ## Dispatch in one wave
 

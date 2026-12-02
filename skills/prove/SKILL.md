@@ -2,9 +2,9 @@
 name: prove
 description: >
   Prove that a requested feature or fix works through observed acceptance
-  scenarios, evaluations and real experience evidence. Substantial independent
-  proof scenarios may automatically route through the native
-  [swarm](../swarm/SKILL.md) controller; simple or coupled scenarios stay direct.
+  scenarios, evaluations and real experience evidence. Explicit swarm requests
+  for substantial independent proof scenarios may use the native
+  [swarm](../swarm/SKILL.md) controller; other scenarios stay direct.
   For UI changes, capture
   screenshots or a short recording, preferably with Playwright CLI. Publish
   revision-bound proof as a verified PR comment. Used by ship before readiness,
@@ -82,8 +82,8 @@ Do not manufacture a UI demonstration for a non-UI task.
   Use safe test data; exclude secrets and private information before capture.
   Any necessary redaction must not conceal a failure or alter the claimed result.
 - Keep captures in the session artifact directory, not source commits by default.
-  Use finite runs and stop task-owned test helpers after capture. For substantial
-  independent scenarios, use the native [swarm](../swarm/SKILL.md) controller;
+  Use finite runs and stop task-owned test helpers after capture. For explicitly
+  selected substantial independent scenarios, the native [swarm](../swarm/SKILL.md) controller is optional;
   do not open ad hoc agent sessions or require a reviewer/evaluation cast. Workers
   return evidence only; this skill's controller verifies the current candidate
   and owns the final proof record and any authorized publication.
