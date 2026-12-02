@@ -184,8 +184,11 @@ sessions. Only the declared workflow/profile inputs may differ.
 Frozen workflow inputs and source revisions are recorded in
 [workflows/manifest.json](workflows/manifest.json). These copies avoid dependence
 on an unmerged/deleted branch or a mutable user's installed plugin. Update the
-snapshot bytes, source revisions and bank version together for a new experiment.
-Canonical LF source-tree hashes are verified before generation or grading. The v2 transformation
+snapshot bytes and recorded source revisions together for a new experiment.
+Canonical LF source-tree hashes are verified before generation or grading. A
+changed common baseline, strategy or quality contract creates a new cohort through
+the bound input digests; never pool its results with an earlier frozen cohort.
+The v2 transformation
 keeps the frozen source bytes unchanged and creates per-arm, content-addressed
 skill directory/frontmatter names, rewriting bundled sibling Markdown links.
 `.workloom/workflow.json` names the selected arm and exact entry skill. The initial
@@ -193,10 +196,17 @@ prompt requires that skill's activation, never bare ambient `implement`.
 All transformed file hashes, arm bindings and transformation version participate
 in the workflow-set digest; generated provenance records source and transformed
 identities separately. Exact current source revisions and trees are in the
-manifest, rather than a mutable installed skill. Baseline skill bytes remain
-unchanged; shared boundary guidance is an explicit, hashed fixture input.
-The comparison is the prior direct workflow against the guarded adaptive
-workflow; profiles are bounded and never grant tool permissions.
+manifest, rather than a mutable installed skill. Shared boundary guidance is an
+explicit, hashed fixture input. Common owner-policy updates refresh the baseline
+alongside the strategy snapshots rather than becoming a treatment-only difference.
+Profiles are bounded and never grant tool permissions.
+
+The host assigns an implementation/checking job to every arm. The outer
+controller owns planning, checkout preparation and any production publication;
+trial agents must not restart that pipeline or create GitHub issues. The measured
+phase includes source edits, focused/functional checks, self-review and the final
+protected benchmark gate. It does not measure end-to-end production GitHub
+delivery time or establish that a model followed unexercised publication rules.
 
 ### Advisor and cheaper-root arms
 
@@ -207,9 +217,9 @@ family at `high`) through Vally's `/defaults/model` variant override:
 | Arm | Root | Workflow | Delegation |
 |---|---|---|---|
 | `direct` | session default (`gpt-6.2-sol`) | baseline `implement` + `test-plan` | none |
-| `auto` | session default | candidate + `swarm` | bounded scoped workers |
+| `auto` | session default | candidate + `swarm` | optional independent native workers; direct fallback is valid |
 | `fast` | session default | candidate + `swarm` with `profiles/fast.json` (`priority: time`) | fast-lane fan-out of disjoint owners on separable work |
-| `advisor` | cheaper executor | advisor snapshot (`implement` + `test-plan` + `advisor`, entry `advisor`) | read-only advisor consults only |
+| `advisor` | cheaper executor | advisor snapshot (`implement` + `test-plan` + `advisor`, entry `advisor`) | zero or more bounded, read-only advisor consults |
 | `luna` | cheaper executor | baseline (control) | none |
 | `mai` | exact `mai-code-2` at `high` from `profiles/mai.json` | same baseline as `luna` | none |
 
@@ -220,7 +230,8 @@ executor admits only tasks whose prompt starts `Advisor consult: <id>
 (<checkpoint>).` at the exact advisor model/effort resolved from the prepared
 catalog. Protocol and integrity require at most the budgeted consults, the
 advisor contract on every task, no edit tools in advisor subagents and the
-advisor entry activation. The `luna` control may not delegate. Compare a
+advisor entry activation. A completed task may use zero consults; task size does
+not mandate another reviewer. The `luna` control may not delegate. Compare a
 treatment with `--treatment advisor` (or `luna`); root-model drift is checked
 within each arm because these roots intentionally differ from `direct`.
 The optional `mai` arm is generated only when that exact model is in the live
@@ -475,9 +486,11 @@ npm.cmd run eval:campaign -- report <campaign-dir>                       # adds 
     plus every failing-root/skipped-node pair on those DAGs (1,024 schedules).
     It checks dependency ordering, worker exclusivity, completion, permutation
     stability, cancellation closure and skip/fail precedence, plus the required
-    public tokenizer, literal interpolation through parse/format, and Gantt width.
+    public tokenizer, prototype-named dictionary keys, original-pattern diagnostics,
+    large finite integer serialization, representable interpolation-created padding,
+    literal interpolation through parse/format, and Gantt width.
   These are exhaustive only within those finite domains, not exhaustive tests
-  of either product. References pass; twelve deliberate behavior mutations fail.
+  of either product. References pass; nineteen deliberate behavior mutations fail.
   They are frozen before new campaigns, so they cannot be tuned to favor an arm.
   After the MAI/Luna screen, confirmed findings strengthened canonical CSV
   quoting and all 24 four-task Taskfile round-trip orders. The CSV reference was

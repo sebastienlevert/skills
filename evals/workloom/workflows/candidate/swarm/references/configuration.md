@@ -24,8 +24,8 @@ than 64 KiB.
 | Field | Default | Accepted values and behavior |
 |---|---|---|
 | `version` | `1` | The only supported version is `1`. |
-| `enabled` | `"auto"` | `"auto"` permits the eligible owner skill to use swarm; `"off"` disables it. |
-| `priority` | `"cost"` | `"cost"` delegates by default; `"time"` keeps small or coupled work direct, delegates large single-trace work and fans out large separable work (fast lane). |
+| `enabled` | `"auto"` | `"auto"` permits explicitly selected eligible swarm work; it does not auto-launch agents. `"off"` disables swarm. |
+| `priority` | `"cost"` | Objective `"cost"` or `"time"`; neither forces delegation. Keep coupled work direct and use parallel owners only when independent work can outweigh coordination. |
 | `maxConcurrency` | `4` | Integer from `1` to `64`. Reservations count before launch. |
 | `maxTotalAgents` | `null` | `null` means no configured total-agent limit; otherwise integer from `1` to `256`. Every task reservation, including a delegated coordinator lead, counts. |
 | `roles` | See defaults below | Keys are `coordinator`, `implementation`, `research`, `review`, and `proof`. |
@@ -54,10 +54,11 @@ capability data is absent, support remains unknown until host admission.
 The current session is the controller by default. Coordinator-role settings
 configure an optional scoped native planning task, not a second mandatory lead
 or a switch of the parent session's model. Missing parent settings stay unknown.
-Delegation to one cheaper worker is the default cost lever; it needs no ledger.
-`route` reports `delegate` when the graph is serial, concurrency cannot overlap
-work, or the total-agent budget cannot complete it in parallel, and `split` only
-when parallel width fits the limits. Swarm off reports `direct`. The ready-wave
+One-owner `brief` remains an explicit compatibility path and needs no ledger; it
+is not an automatic cost lever or serial fallback. `route` reports `direct` when
+the graph is serial, concurrency cannot overlap work, or the total-agent budget
+cannot complete it in parallel, and `split` only when parallel width fits the
+limits. Swarm off reports `direct`. The ready-wave
 `dispatch` command still enforces active and lifetime limits before returning
 any native task requests. If the worker role resolves to the same model as the
 session (or `inherit`), `brief` reports `costArbitrage: false`: delegation then

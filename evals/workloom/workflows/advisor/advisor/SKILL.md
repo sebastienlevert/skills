@@ -2,11 +2,13 @@
 name: advisor
 description: >
   Advisor mode: run the task on the current, cheaper executor model and consult a
-  stronger advisor model only at decision points (plan, review, stuck and
+  stronger advisor model only for a concrete blocker, consequential decision or
+  named unresolved concern (plan, review, stuck and
   consequential decisions). Use for "/advisor", "advisor mode", "use an advisor",
   or when the user wants lower cost with a stronger model on big decisions. The
   executor does all reading, edits and checks; the advisor only advises through a
-  budgeted read-only consult. Not a permission boundary or delivery workflow.
+  budgeted read-only consult. Zero consults is valid; no compulsory review stage.
+  Not a permission boundary or delivery workflow.
 ---
 
 # Advisor
@@ -14,9 +16,11 @@ description: >
 Advisor mode inverts delegation. Instead of an expensive session farming work out
 to cheaper workers, a **cheaper executor** (the current session) does all the work
 and asks a **stronger advisor** for judgment at a few decision points. Executor
-tokens are cheap; advice is short and rare. This follows Anthropic's advisor
-strategy: the executor decides when to consult, typically two or three times per
-coding task, and the advisor never acts.
+tokens can be cheap, but advice still adds latency and cost. The executor decides
+whether a concrete uncertainty needs consultation; zero consults is a valid
+successful outcome. Do not target a consult count, ask for a ceremonial plan or
+review, or infer a quality/speed gain from using a stronger model. The advisor
+never acts.
 
 An explicit advisor request authorizes read-only native advisor consults with the
 resolved model. It runs inside the owner skill: [implement](../implement/SKILL.md)
@@ -55,18 +59,19 @@ supplied acceptance tests or add trivial tests to inflate the count.
 
 | Checkpoint | When | Skip when |
 |---|---|---|
-| `plan` | Before substantive edits, when the design is open: no executable contract (tests that pin the public API, outputs or messages) covers the main behavior, or the change touches a risk surface (security or permissions, data integrity or migration, concurrency, public contracts beyond the tests). | Trivial fixes, or the provided acceptance tests pin the design you will build. |
-| `review` | After focused and functional checks, before the final gate, for every medium or large implementation, or any change to a risk surface. Passing acceptance never substitutes for this quality review. | Small, obvious changes with complete evidence and no risk-surface change. |
-| `stuck` | After two failed attempts at the same failure, or an unexplained contradiction. | Never skip when truly stuck. |
+| `plan` | A consequential design question remains after scoping and existing patterns/evidence do not settle it. Name the alternatives and decisive uncertainty. | The approach is understood, even if the task is large or lacks exhaustive tests. |
+| `review` | A named concern remains after self-review and focused/functional checks, or the user explicitly requests independent advice. State the suspect behavior and evidence. | Task size alone, a routine final checkpoint, or no question that advice could change. |
+| `stuck` | Repeated failure persists after two meaningfully different attempts, or evidence contradicts the understood behavior. Supply the attempts and smallest failure. | A known fix remains to be tried or the next focused check can settle it cheaply. |
 | `decision` | Before a consequential, hard-to-reverse choice (data, public contracts, security). | Reversible choices that follow project patterns. |
 
 Advice is worth its cost only where it can change the outcome, so consult on
-evidence, not by habit. The default budget is **3 consults per task**, enforced by
-the ledger. Reserve one slot for the final quality review on medium/large work;
-skip an unnecessary plan consult rather than spending that slot. If an explicit
-budget leaves no review slot, report the review blocked, never silently waived.
-After review, make one coherent repair batch with focused confirmation of every
-finding, then the final gate. Do not start a recursive review or full-suite loop.
+evidence, not by habit. The default budget is **at most 3 consults per task**,
+enforced by the ledger, not a target or reserved review slot. Self-review and all
+project-required reviews/checks remain mandatory; an advisor consult does not
+replace them. If a consult finds a defect, make one coherent repair batch with
+focused confirmation, then the final gate. Do not start recursive consultation
+or full-suite loops. Exhaustion means no more paid advice; continue from current
+evidence or report the unresolved blocker without claiming an unperformed review.
 
 ## 3. Consult protocol
 
@@ -85,9 +90,9 @@ finding, then the final gate. Do not start a recursive review or full-suite loop
    }
    ```
 
-   For `review`, include the diff stat, untracked-file list, your own new/changed
-   tests and the requirement-to-evidence checklist. Cover correctness beyond
-   examples, compatibility, design, tests and scope/docs hygiene. The advisor
+   For `review`, name the unresolved concern and include only its relevant diff,
+   untracked files, tests and requirement-to-evidence links. Do not request another
+   full audit or copy every successful check. The advisor
    returns concrete file-backed defects and a reproducing input or missing
    assertion, not a generic request for more tests. See
    [packet guide](references/packets.md).
@@ -114,7 +119,7 @@ source.
 
 End with one line: consults used of the budget and what each changed, for example
 `Advisor 2/3: plan (switched to the existing parser), review (fixed a missing validator rule)`
-or `Advisor 0/3: small obvious fix; review not required`.
+or `Advisor 0/3: no unresolved question; existing checks and self-review suffice`.
 
 ## Models and configuration
 

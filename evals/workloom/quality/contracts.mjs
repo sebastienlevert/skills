@@ -28,6 +28,9 @@ export const QUALITY_GUIDANCE =
   'Task-graph tokenize(value) is the public interpolation lexer: it returns {tokens: [...]}, where tokens ' +
   'are literal strings or {ref: name}; $$ becomes a literal dollar. A malformed value returns {error: message}. ' +
   'For example, pre $$ ${x} end gives {tokens: ["pre $ ", {ref: "x"}, " end"]}. ' +
+  'Names permitted by the public grammar remain valid even when they match object-prototype properties. ' +
+  'Taskfile round-trips include large finite integer fields and interpolation-created padding when an ' +
+  'existing empty variable can represent it; do not add variables or invent a new quoting dialect. ' +
   'Sheet-calc resource acceptance is sparse evaluation/analysis through A1:ZZZ9999 (two defined cells) ' +
   'plus a 9999-cell dependency chain, in a Node ' +
   'child with 128 MiB old-space and a 10-second wall deadline; this is not a guarantee for every valid sheet. ' +

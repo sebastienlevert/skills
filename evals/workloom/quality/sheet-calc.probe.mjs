@@ -87,6 +87,8 @@ test('[quality:semantics] every ordered type/error pair follows all six comparis
 });
 
 test('[quality:validation] competing sheet errors follow the declared precedence', () => {
+  assert.deepEqual(parseSheet('A1: "x"  \n'), { A1: 'x' });
+  assert.deepEqual(errorsOf(() => parseSheet('A1: "a\nB1: x"\n')), ['line 1: invalid string for A1']);
   for (const [line, expected] of [
     ['A1:', 'missing value for A1'],
     ['a1: "open', 'invalid string for A1'],
@@ -108,6 +110,9 @@ test('[quality:composition] direct scalars, references and error branches keep d
   assert.deepEqual(evaluateFormula('ABS(A1:B1)', { A1: 2 }), { error: '#VALUE!' });
   assert.equal(evaluateFormula('IF(FALSE,1/0,7)'), 7);
   assert.equal(evaluateFormula('IFERROR(A1,7)', { A1: { error: '#REF!' } }), 7);
+  for (const value of [' true ', '\tFALSE', 'TRUE ']) {
+    assert.deepEqual(callFunction('IF', [value, 1, 0]), { error: '#VALUE!' });
+  }
 });
 
 test('[quality:resources] the declared sparse-range and dependency workload fits bounded Node resources', () => {

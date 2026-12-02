@@ -20,7 +20,10 @@ test('all arms receive the same boundary contract and trusted grading ignores a 
   const provided = join(root, '.benchmark', 'acceptance', 'tests', contract.testName);
   assert.equal(await readFile(provided, 'utf8'), await readFile(contract.probe, 'utf8'));
   assert.ok((await readFile(join(root, 'REQUEST.md'), 'utf8')).includes(QUALITY_GUIDANCE));
-  assert.match(await readFile(join(root, 'AGENTS.md'), 'utf8'), /Shared quality boundary contract is mandatory/);
+  const instructions = await readFile(join(root, 'AGENTS.md'), 'utf8');
+  assert.match(instructions, /Shared quality boundary contract is mandatory/);
+  assert.match(instructions, /outer controller owns planning,[\s\S]*production publication/);
+  assert.match(instructions, /keep coupled work direct unless explicitly delegated/);
   const task = JSON.parse(await readFile(join(root, '.benchmark', 'task.json'), 'utf8'));
   assert.ok(task.acceptanceTests.includes(`tests/${contract.testName}`));
   await applyRepositoryReference(item, root, bank);

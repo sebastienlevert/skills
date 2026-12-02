@@ -133,16 +133,16 @@
     {
       "id": "repo-task-graph",
       "base": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
-      "reference": "0c816c2d14ddf9be30217b990b98f60103cfa1f9",
+      "reference": "af3be797ee246bff86c34ed6e5522ed00c8c9a0d",
       "baseTree": "2e1c012bd8cdc4a2373b0abc16f17f8970dad639",
-      "referenceTree": "ecb04c942e88659320a497b296b1e50e94d37bff",
+      "referenceTree": "a35d293e8089cdf118ec44ed73ce95aa1f1412f1",
       "source": "repo-task-graph.zip",
       "tests": "repo-task-graph.tests.zip",
       "patch": "repo-task-graph.patch",
       "sha256": {
         "repo-task-graph.zip": "cce850e89a32ad5ad9ea20bcabe6343d99bbb51371a62016db5008020c11e61a",
-        "repo-task-graph.tests.zip": "89b70b4a01e129f259367b43dbc0467ccd544e2e0ac504034413a11555be896e",
-        "repo-task-graph.patch": "37464a221524c59f35a53be73b0e714bbef888a1fdc45688e06ff44a313188da"
+        "repo-task-graph.tests.zip": "f9470d626cd9f7c8cbdf2e8614f069555ab8dca7fd06aa5c2ec496acedf282ba",
+        "repo-task-graph.patch": "c0a20de76d8ec6dc94f9db702170440b7df9686de631710bf498bdf5a0d6c95d"
       },
       "sourceFiles": 83
     },

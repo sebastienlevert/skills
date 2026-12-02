@@ -7,6 +7,8 @@ const { schedule } = await import(pathToFileURL(resolve('tools/task-graph/schedu
 const { parseTaskfile } = await import(pathToFileURL(resolve('tools/task-graph/parse.mjs')));
 const parser = await import(pathToFileURL(resolve('tools/task-graph/parse.mjs')));
 const { toTaskfile, toGantt } = await import(pathToFileURL(resolve('tools/task-graph/export.mjs')));
+const { parseManifest, classify } = await import(pathToFileURL(resolve('tools/task-graph/stale.mjs')));
+const { expandBraces } = await import(pathToFileURL(resolve('tools/task-graph/glob.mjs')));
 const names = ['a', 'b', 'c', 'd'];
 const edges = names.flatMap((name, i) => names.slice(0, i).map((dependency) => [name, dependency]));
 
@@ -65,12 +67,20 @@ test('[quality:serialization] Taskfile round-trips preserve all 24 four-task ord
     const document = parseTaskfile(order.map((name) => `[task ${name}]\ncmd = echo ${name}\n`).join('\n'));
     assert.deepEqual(parseTaskfile(toTaskfile(document)), document, order.join(','));
   }
+  const large = parseTaskfile('[task a]\nduration = 1000000000000000000000\npriority = -1000000000000000000000\n');
+  assert.deepEqual(parseTaskfile(toTaskfile(large)), large);
 });
 
-test('[quality:api] the public interpolation tokenizer has the declared consumable result', () => {
+test('[quality:api] public tokenization, dictionary keys and pattern diagnostics follow the request', () => {
   assert.equal(typeof parser.tokenize, 'function');
   assert.deepEqual(parser.tokenize('pre $$ ${x} end'), { tokens: ['pre $ ', { ref: 'x' }, ' end'] });
   assert.deepEqual(parser.tokenize('$'), { error: "stray '$'" });
+  const doc = parseTaskfile('[vars]\n__proto__ = ok\nconstructor = other\n[task constructor]\ncmd = ${__proto__}:${constructor}\n');
+  assert.deepEqual(doc.vars, Object.fromEntries([['__proto__', 'ok'], ['constructor', 'other']]));
+  assert.equal(doc.tasks[0].cmd, 'ok:other');
+  assert.deepEqual(parseManifest('hash __proto__\n'), Object.fromEntries([['__proto__', 'hash']]));
+  assert.equal(classify(doc.tasks, {}, { version: 1, tasks: {} })[0].reason, 'missing-cache');
+  assert.throws(() => expandBraces('{a,b}}'), { message: "invalid pattern '{a,b}}': unbalanced braces" });
 });
 
 test('[quality:composition] parse/format preserves verbatim replacement syntax rather than rescanning it', () => {
@@ -78,6 +88,10 @@ test('[quality:composition] parse/format preserves verbatim replacement syntax r
     const document = parseTaskfile('[vars]\nx = unused\n[task a]\ncmd = ${x}\n', { vars: { x: value } });
     assert.equal(document.tasks[0].cmd, value);
     assert.deepEqual(parseTaskfile(toTaskfile(document)), document);
+  }
+  for (const value of [' leading', 'trailing ', ' $$ ']) {
+    const doc = parseTaskfile('[vars]\ne =\n[task a]\ncmd = ${e}' + value + '${e}\n');
+    assert.deepEqual(parseTaskfile(toTaskfile(doc)), doc);
   }
 });
 

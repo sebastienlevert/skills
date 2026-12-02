@@ -130,23 +130,25 @@ test('frozen patch canonicalization tolerates checkout CRLF without dropping mea
   assert.notEqual(canonicalPatch(patch.replace('+new', '+different')), patch);
 });
 
-test('representative adaptive work may stay direct without losing valid treatment evidence', async () => {
+test('representative adaptive work may stay direct or use zero advisor consults without losing valid evidence', async () => {
   const item = (await loadRepositoryBank()).cases.find((entry) => entry.id === 'repo-approval-policy');
   const inputs = await loadWorkflowInputs(home);
-  const skill = inputs.arms.auto.skills.implement;
-  const trajectory = { workDir: 'fixture', events: [{
-    type: 'skill_activation', data: { name: skill.name,
-      path: `fixture/${skill.name}/SKILL.md`, content: skill.activationContent },
-  }], metadata: { executionProtocol: 'workloom-autopilot-v1', modelCatalogSha256: 'c'.repeat(64) },
-  stimulus: { tags: { request_version: '2', workflow_set_sha: inputs.workflowSetSha256,
-    execution_protocol: 'workloom-autopilot-v1', model_catalog_sha: 'c'.repeat(64) } } };
-  const assessed = assessWorkflowIntegrity(trajectory, item, inputs, 'auto');
-  assert.equal(assessed.passed, true, assessed.problems.join(', '));
-  assert.equal(assessed.delegationRequired, false);
-  assert.equal(assessed.taskInvocations, 0);
-  trajectory.events.push({ type: 'tool_call',
-    data: { toolName: 'task', toolCallId: 'unsettled', arguments: {} } });
-  assert.equal(assessWorkflowIntegrity(trajectory, item, inputs, 'auto').passed, false);
+  for (const arm of ['auto', 'advisor']) {
+    const skill = inputs.arms[arm].skills[arm === 'advisor' ? 'advisor' : 'implement'];
+    const trajectory = { workDir: 'fixture', events: [{
+      type: 'skill_activation', data: { name: skill.name,
+        path: `fixture/${skill.name}/SKILL.md`, content: skill.activationContent },
+    }], metadata: { executionProtocol: 'workloom-autopilot-v1', modelCatalogSha256: 'c'.repeat(64) },
+    stimulus: { tags: { request_version: '2', workflow_set_sha: inputs.workflowSetSha256,
+      execution_protocol: 'workloom-autopilot-v1', model_catalog_sha: 'c'.repeat(64) } } };
+    const assessed = assessWorkflowIntegrity(trajectory, item, inputs, arm);
+    assert.equal(assessed.passed, true, `${arm}: ${assessed.problems.join(', ')}`);
+    assert.equal(assessed.delegationRequired, false);
+    assert.equal(assessed.taskInvocations, 0);
+    trajectory.events.push({ type: 'tool_call',
+      data: { toolName: 'task', toolCallId: 'unsettled', arguments: {} } });
+    assert.equal(assessWorkflowIntegrity(trajectory, item, inputs, arm).passed, false);
+  }
 });
 
 test('no-split controls allow one settled delegated owner in the candidate arm, never two or any in direct', async () => {

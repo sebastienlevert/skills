@@ -288,10 +288,10 @@ index 0000000000000000000000000000000000000000..e26f132dbd1dbf8a2ddf11041fa18d2e
 +});
 diff --git a/tests/task-graph-export.test.mjs b/tests/task-graph-export.test.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4f32cef4f6e8dd493731fb6aaba301bb85c80c49
+index 0000000000000000000000000000000000000000..9901f3505b9378fdc9872f15f9a687186612a0d8
 --- /dev/null
 +++ b/tests/task-graph-export.test.mjs
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,116 @@
 +import assert from 'node:assert/strict';
 +import test from 'node:test';
 +import { parseTaskfile } from '../tools/task-graph/parse.mjs';
@@ -399,6 +399,14 @@ index 0000000000000000000000000000000000000000..4f32cef4f6e8dd493731fb6aaba301bb
 +  assert.equal(toTaskfile(doc), text);
 +  assert.deepEqual(parseTaskfile(text), doc);
 +  assert.equal(toTaskfile({ tasks: [task('a')] }), '[task a]\n');
++});
++
++test('Taskfile round-trips preserve representable interpolation padding and large integer fields', () => {
++  for (const value of [' leading', 'trailing ', ' $$ ']) {
++    const doc = parseTaskfile('[vars]\ne =\n[task a]\ncmd = ${e}' + value + '${e}\n' +
++      'duration = 1000000000000000000000\npriority = -1000000000000000000000\n');
++    assert.deepEqual(parseTaskfile(toTaskfile(doc)), doc);
++  }
 +});
 diff --git a/tests/task-graph-glob.test.mjs b/tests/task-graph-glob.test.mjs
 new file mode 100644
@@ -845,10 +853,10 @@ index 0000000000000000000000000000000000000000..f2d307cb29fc4ab6cc42cbf795832b6e
 +});
 diff --git a/tests/task-graph-stale.test.mjs b/tests/task-graph-stale.test.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..7169fd875a44fa26dc1ba93a846818ac79dc8060
+index 0000000000000000000000000000000000000000..4587d3213aa4228f360d144e08744f763267d8bd
 --- /dev/null
 +++ b/tests/task-graph-stale.test.mjs
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,141 @@
 +import assert from 'node:assert/strict';
 +import test from 'node:test';
 +import { createHash } from 'node:crypto';
@@ -867,6 +875,10 @@ index 0000000000000000000000000000000000000000..7169fd875a44fa26dc1ba93a846818ac
 +  assert.throws(() => parseManifest('aaa\n'), { message: "manifest line 1: expected '<hash> <path>'" });
 +  assert.throws(() => parseManifest('h ./\n'), { message: "manifest line 1: expected '<hash> <path>'" });
 +  assert.throws(() => parseManifest('# c\nh1 x\nh2 ./x\n'), { message: "manifest line 3: duplicate path 'x'" });
++  assert.deepEqual(parseManifest('h1 __proto__\nh2 constructor\n'),
++    Object.fromEntries([['__proto__', 'h1'], ['constructor', 'h2']]));
++  assert.throws(() => parseManifest('h1 __proto__\nh2 ./__proto__\n'),
++    { message: "manifest line 2: duplicate path '__proto__'" });
 +});
 +
 +test('caches must be version 1 objects with string digests', () => {
@@ -1986,10 +1998,10 @@ index 0000000000000000000000000000000000000000..0527a384d00fe34e53fbdd1c6c957aa7
 +tags = release
 diff --git a/tools/task-graph/export.mjs b/tools/task-graph/export.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..a1f5994922fcea61eb569e8c16fa4394316b11a9
+index 0000000000000000000000000000000000000000..e22c1ddb18b4493d0b7fe08b7fd642b0456b1a82
 --- /dev/null
 +++ b/tools/task-graph/export.mjs
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,93 @@
 +// DOT, JSON plan, Gantt chart and canonical Taskfile exports with fixed, documented layouts.
 +import { TASK_KEYS } from './parse.mjs';
 +import { byName, dependentsOf, stages, topoOrder } from './graph.mjs';
@@ -2052,20 +2064,32 @@ index 0000000000000000000000000000000000000000..a1f5994922fcea61eb569e8c16fa4394
 +}
 +
 +const DEFAULTS = { cmd: '', duration: 1, priority: 0 };
-+const escapeValue = (value) => String(value).replace(/\$/g, () => '$$');
++const escapeValue = (value) => String(typeof value === 'number' && Number.isInteger(value)
++  ? BigInt(value) : value).replace(/\$/g, () => '$$');
 +const entry = (key, value) => (value === '' ? `${key} =` : `${key} = ${value}`);
 +
 +// Canonical Taskfile: sorted [vars], tasks in order, non-default keys in TASK_KEYS order, '$' written as '$$'.
 +export function toTaskfile({ vars = {}, tasks }) {
 +  const sections = [];
 +  const names = Object.keys(vars).sort(byName);
-+  if (names.length) sections.push(['[vars]', ...names.map((name) => entry(name, escapeValue(vars[name])))]);
++  const empty = names.find((name) => vars[name] === '');
++  const serialize = (value) => {
++    let escaped = escapeValue(value);
++    if (empty !== undefined) {
++      // An existing empty variable anchors padding without adding document state.
++      const anchor = '${' + empty + '}';
++      const text = String(value);
++      escaped = `${text !== text.trimStart() ? anchor : ''}${escaped}${text !== text.trimEnd() ? anchor : ''}`;
++    }
++    return escaped;
++  };
++  if (names.length) sections.push(['[vars]', ...names.map((name) => entry(name, serialize(vars[name])))]);
 +  for (const task of tasks) {
 +    const lines = [`[task ${task.name}]`];
 +    for (const key of TASK_KEYS) {
 +      const value = task[key];
 +      if (Array.isArray(value) ? !value.length : value === DEFAULTS[key]) continue;
-+      lines.push(entry(key, escapeValue(Array.isArray(value) ? value.join(', ') : value)));
++      lines.push(entry(key, serialize(Array.isArray(value) ? value.join(', ') : value)));
 +    }
 +    sections.push(lines);
 +  }
@@ -2632,7 +2656,7 @@ index 0000000000000000000000000000000000000000..ca46f150bbb14511cfc77c1614d5d05d
 +}
 diff --git a/tools/task-graph/stale.mjs b/tools/task-graph/stale.mjs
 new file mode 100644
-index 0000000000000000000000000000000000000000..9b16c580dd9bc96a870bce32736bccb6936b7753
+index 0000000000000000000000000000000000000000..4856b34270c943218487be9c9f8eebd692ac5843
 --- /dev/null
 +++ b/tools/task-graph/stale.mjs
 @@ -0,0 +1,119 @@
@@ -2647,17 +2671,17 @@ index 0000000000000000000000000000000000000000..9b16c580dd9bc96a870bce32736bccb6
 +const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 +
 +export function parseManifest(text) {
-+  const files = {};
++  const files = new Map();
 +  String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
 +    const line = raw.trim();
 +    if (!line || line.startsWith('#')) return;
 +    const match = line.match(/^(\S+)\s+(.+)$/);
 +    const path = match ? normalizePath(match[2]) : '';
 +    if (!path) throw new Error(`manifest line ${index + 1}: expected '<hash> <path>'`);
-+    if (Object.hasOwn(files, path)) throw new Error(`manifest line ${index + 1}: duplicate path '${path}'`);
-+    files[path] = match[1];
++    if (files.has(path)) throw new Error(`manifest line ${index + 1}: duplicate path '${path}'`);
++    files.set(path, match[1]);
 +  });
-+  return files;
++  return Object.fromEntries(files);
 +}
 +
 +export function parseCache(text) {

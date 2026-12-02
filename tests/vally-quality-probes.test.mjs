@@ -17,6 +17,7 @@ test('bounded quality challenges pass references and reject CSV corruption and s
       (source) => source.replace("if (!field.quoted && field.text === '') return;", "if (field.text === '') return;"),
       (source) => source.replace('!bareSafe(value)', "value === '' || literal(value) !== value"),
       (source) => source.replace('if (!content) {', 'if (!content && !Object.hasOwn(firstLine, address)) {'),
+      (source) => source.replace('raw.slice(colon + 1).trim()', 'raw.slice(colon + 1).trimStart()'),
     ]],
     ['repo-sheet-calc', 'evaluate.mjs', [
       (source) => source.replace("typeof value === 'string' ? 1 : 2", "typeof value === 'string' ? 1 : 0"),
@@ -26,6 +27,7 @@ test('bounded quality challenges pass references and reject CSV corruption and s
     ]],
     ['repo-sheet-calc', 'functions.mjs', [
       (source) => source.replace('whenFalse === undefined ? false', 'whenFalse == null ? false'),
+      (source) => source.replace('const upper = value.toUpperCase();', 'const upper = value.trim().toUpperCase();'),
     ]],
     ['repo-task-graph', 'schedule.mjs', [
       (source) => source.replace('end: time + duration(name)', 'end: time + 1'),
@@ -34,9 +36,18 @@ test('bounded quality challenges pass references and reject CSV corruption and s
     ['repo-task-graph', 'export.mjs', [
       (source) => source.replace('for (const task of tasks)', 'for (const task of [...tasks].sort((a, b) => a.name.localeCompare(b.name)))'),
       (source) => source.replace('.padEnd(workerWidth)', '.padEnd(String(result.workers).length + 1)'),
+      (source) => source.replace('if (empty !== undefined)', 'if (false)'),
+      (source) => source.replace("typeof value === 'number' && Number.isInteger(value)", 'false'),
     ]],
     ['repo-task-graph', 'parse.mjs', [
       (source) => source.replace('export function tokenize(', 'function tokenize('),
+    ]],
+    ['repo-task-graph', 'stale.mjs', [
+      (source) => source.replace('return Object.fromEntries(files);', 'return Object.assign({}, Object.fromEntries(files));'),
+      (source) => source.replace("Object.hasOwn(cache.tasks, task.name) ? cache.tasks[task.name] : null", 'cache.tasks[task.name]'),
+    ]],
+    ['repo-task-graph', 'glob.mjs', [
+      (source) => source.replace("${pattern}", "${pattern.slice(0, -1)}"),
     ]],
   ]) {
     if (!fixtures.has(id)) {
@@ -63,7 +74,7 @@ test('bounded quality challenges pass references and reject CSV corruption and s
       await writeFile(target, broken);
       const result = run();
       assert.notEqual(result.status, 0, `${id}: mutation escaped\n${result.stdout}`);
-      assert.match(result.stdout + result.stderr, /AssertionError|SheetError/,
+      assert.match(result.stdout + result.stderr, /AssertionError|SheetError|TaskfileError/,
         'a behavioral failure, not a syntax or module-loading error, must kill the mutation');
     }
     await writeFile(target, source);

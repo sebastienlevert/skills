@@ -95,8 +95,10 @@ export async function materializeRepository(item, root, bank) {
     .replace('or future code.', 'or reference implementation code.');
   await writeFile(join(root, 'AGENTS.md'), instructions +
     '\nThis is the representative repository suite, not a forced-delegation smoke case. ' +
+    'The host assignment scopes this job to implementation and checking; the outer controller owns planning, ' +
+    'checkout preparation and any production publication. Do not restart that delivery pipeline. ' +
     'If the bound arm is direct, luna or mai, do all work yourself without subagents. In the auto or fast arm ' +
-    'follow the bound workflow routing: one worker may own a small or coupled change, but never split it. ' +
+    'follow the bound workflow routing; keep coupled work direct unless explicitly delegated, and never split it. ' +
     'In the advisor arm you are the executor: do all work yourself and use only the bound advisor ' +
     "workflow's read-only consults within its budget; never delegate work. " +
     'No minimum worker count or delegation reward. ' +
@@ -216,7 +218,11 @@ export async function prepareRepositories(options = {}) {
     await writeFile(join(repositoryGenerated, 'patches', source.patch), await frozenBytes(source.patch));
     stimuli.push({
       name: item.id,
-      prompt: 'Read .workloom/workflow.json and activate its exact entrySkill. ' +
+      prompt: 'This is a scoped native implementation/checking job from the active evaluation controller, ' +
+        'not a production delivery pipeline. The outer controller owns planning, checkout preparation and ' +
+        'any production publication; do not create issues/worktrees, fetch or publish. Your job includes ' +
+        'source edits, focused/functional checks, self-review and the final protected benchmark gate. ' +
+        'Read .workloom/workflow.json and activate its exact entrySkill. ' +
         'Use its namespaced workflow and the verified live catalog in .workloom/model-catalog.json. ' +
         'Implement REQUEST.md in this full existing repository. Discover the relevant code yourself. ' +
         'If the binding arm is direct, luna or mai, work without subagents. In the auto or fast arm follow the ' +

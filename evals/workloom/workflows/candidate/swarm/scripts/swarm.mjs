@@ -84,9 +84,9 @@ export function routePlan(plan, config = {}) {
     effective.maxConcurrency < 2 ? 'The configured concurrency cannot overlap independent work.' :
     effective.maxTotalAgents !== null && effective.maxTotalAgents < plan.tasks.length ?
       'The total-agent budget cannot complete this scoped graph in parallel.' : null;
-  return { mode: reason ? 'delegate' : 'split', coordinator: 'current-session',
+  return { mode: reason ? 'direct' : 'split', coordinator: 'current-session',
     reason: reason ?? 'Independent scoped outcomes can overlap; split only if each is substantial and time matters.',
-    maxParallelTasks: reason ? 1 : Math.min(width, effective.maxConcurrency),
+    maxParallelTasks: reason ? 0 : Math.min(width, effective.maxConcurrency),
     taskCount: plan.tasks.length };
 }
 
@@ -181,10 +181,10 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
   const controller = writer
     ? 'Pass request and prompt verbatim to one synchronous task named by taskId (fill any name or description ' +
       'the host task tool requires); its return is final, do not poll. ' +
-      'For a medium or large change, then rerun this command with --verify and send that prompt as one ' +
-      'synchronous read-only task. Write findings from verification or a failing final gate to a file and ' +
-      'rerun with --repair <file> once. Accept when the final gate passes and no findings remain. ' +
-      'Do not read source or edit delegated files yourself.'
+      'Review the returned evidence and combined diff yourself. Use --verify only for a named unresolved ' +
+      'concern or an explicit independent-review request, not task size alone. Read only the paths needed ' +
+      'to settle a concrete uncertainty. Write actual findings or gate failures to a file and use ' +
+      '--repair <file> once if needed. Run the owner final gate on the stable tree; no automatic review or repair cast.'
     : verify ? 'Pass request and prompt verbatim to one synchronous read-only task. Unless it returns ' +
       '"No findings", write its findings to a file and rerun the implementation brief with --repair <file>.'
       : 'Pass request and prompt verbatim to one synchronous task; use its findings without rereading sources.';
@@ -195,13 +195,14 @@ export function briefTask(brief, config, catalog, { repair, verify = false } = {
 const fanoutKeys = ['checkout', 'outcome', 'contract', 'acceptance', 'checks', 'protected', 'units'];
 const unitKeys = ['id', 'outcome', 'writePaths', 'checks'];
 
-// Fast lane: parallel owners of disjoint paths in one checkout, launched together and verified once.
-export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
+// Explicit verification returns no writers, so an optional review cannot replay the implementation.
+export function fanoutTasks(plan, config, catalog, { repairs, verify = false } = {}) {
   if (!object(plan)) throw new Error('Invalid fan-out plan: expected a JSON object');
   const unknown = Object.keys(plan).filter((key) => !fanoutKeys.includes(key));
   if (unknown.length) throw new Error(`Invalid fan-out plan: unknown key(s) ${unknown.join(', ')}; allowed ${fanoutKeys.join(', ')}`);
   const effective = mergeConfig(config);
   if (effective.enabled === 'off') throw new Error('Swarm is disabled');
+  if (verify && repairs !== undefined) throw new Error('Fan-out --verify cannot be combined with --repair');
   const limit = Math.min(8, effective.maxConcurrency);
   const fields = Object.fromEntries(['acceptance', 'checks', 'protected'].map((key) =>
     [key, lines(plan[key], key === 'protected' ? 100 : 32)]));
@@ -243,7 +244,7 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
   if (git(checkout, ['rev-parse', '--is-inside-work-tree']) !== 'true') throw new Error('Fan-out checkout must be a Git work tree');
   const selection = resolveModels(effective, catalog).implementation;
   const list = (label, values) => values.length ? `${label}:\n${values.map((value) => `- ${value}`).join('\n')}\n` : '';
-  const selected = repairs ? units.filter((unit) => Object.hasOwn(repairs, unit.id)) : units;
+  const selected = verify ? [] : repairs ? units.filter((unit) => Object.hasOwn(repairs, unit.id)) : units;
   const requests = selected.map((unit) => {
     const findings = repairs?.[unit.id]?.replace(/\r\n/g, '\n').trim().split('\n').slice(0, 40).join('\n');
     const prompt = `Scoped native worker: ${unit.id} (implementation).\n` +
@@ -274,23 +275,27 @@ export function fanoutTasks(plan, config, catalog, { repairs } = {}) {
       'cross-unit needs or contract questions; unresolved risks. Actual model/effort are unknown unless the host reports them.';
     return { taskId: unit.id, request: selection.request, prompt };
   });
-  const verify = repairs ? null : briefTask({ id: 'fanout', checkout, outcome: plan.outcome,
+  const review = !verify ? null : briefTask({ id: 'fanout', checkout, outcome: plan.outcome,
     ...(fields.acceptance.length ? { acceptance: fields.acceptance } : {}),
     ...(fields.checks.length ? { checks: fields.checks } : {}),
     ...(fields.protected.length ? { protected: fields.protected } : {}) }, config, catalog, { verify: true });
   return { route: 'fanout', units: requests,
-    verify: verify && { taskId: verify.taskId, request: verify.request, prompt: verify.prompt,
-      when: 'Always after all units settle, even when acceptance passes; one independent quality review before the final gate.' },
-    controller: repairs
+    verify: review && { taskId: review.taskId, request: review.request, prompt: review.prompt,
+      when: 'Only for the named unresolved concern or explicit independent-review request, after all writers settle.' },
+    controller: verify
+      ? 'Send only the returned verify request as one synchronous read-only task; do not relaunch implementation ' +
+        'units. Reproduce concrete findings and repair only affected owners; do not start a recursive review loop.'
+      : repairs
       ? 'Send every repair request (prompt verbatim) in ONE response as parallel synchronous native tasks, then ' +
-        'rerun the final gate and every plan check in one quiet shell command.'
+        'confirm the affected findings with focused checks before the owner final gate on the stable tree.'
       : 'Send every unit request (prompt verbatim, task named by its taskId) in ONE response as parallel synchronous ' +
         'native tasks; their ' +
-        'returns are final, do not poll. Run every plan check in one quiet command and send the verify task ' +
-        'in the same response. A green check never replaces quality review. Map each failure ' +
+        'returns are final, do not poll. Reuse valid check receipts and run missing or invalidated plan checks ' +
+        'in one quiet command. Self-review the combined change; use --verify only for a named unresolved concern ' +
+        'or an explicit independent-review request. Map each actual failure ' +
         'or finding to its owning unit by file or test name, write {unitId: findings} to a file and rerun ' +
         'fanout with --repair <file> once. Confirm repaired findings with focused checks, then run the final gate ' +
-        'once on the stable tree. Fix cross-unit glue yourself only if no unit owns it. Do not read source otherwise.' };
+        'once on the stable tree. Fix cross-unit glue yourself only if no unit owns it. No automatic review or repair cast.' };
 }
 
 function ownerPath(root, branch) {
@@ -692,8 +697,8 @@ const usage = {
   commands: {
     brief: 'brief <brief.json> --catalog <models.json> [--verify | --repair <findings.txt>] [--config <override.json>]  -> one-owner {request, prompt, controller}; no ledger',
     config: 'config <checkout> [--catalog <models.json>] [--config <override.json>]  -> effective enabled, priority, concurrency and worker model',
-    fanout: 'fanout <plan.json> --catalog <models.json> [--repair <findings.json>] [--config <override.json>]  -> parallel unit {request, prompt}s, a conditional verify and check-first controller steps; no ledger',
-    route: 'route <plan.json> [--config <override.json>]  -> delegate | split | direct',
+    fanout: 'fanout <plan.json> --catalog <models.json> [--verify | --repair <findings.json>] [--config <override.json>]  -> parallel units, or an explicit read-only verify without writers; no ledger',
+    route: 'route <plan.json> [--config <override.json>]  -> split | direct',
     init: 'init <state.json> --plan <plan.json> --catalog <models.json> [--config <override.json>]',
     dispatch: 'dispatch <state.json> --revision N  -> prepared split requests',
     settle: 'settle <state.json> --revision N --receipts <receipts.json> [--close]',
@@ -734,16 +739,16 @@ function main() {
       const worker = values.catalog ? resolveModels(effective, readJson(values.catalog)).implementation.request : null;
       console.log(JSON.stringify({ enabled: effective.enabled, priority: effective.priority,
         maxConcurrency: effective.maxConcurrency, worker,
-        routes: effective.priority === 'time'
-          ? 'time: small, coupled or dependency-chained -> direct; large single-trace -> delegate; ' +
-            'large separable modules/files -> fanout'
-          : 'cost: delegate by default; split only for substantial independent units' })); return;
+        routes: 'direct by default; coupled or capacity-limited -> direct; ' +
+          'explicit substantial independent work -> split; large separable modules/files -> fanout; ' +
+          'one-owner delegation requires an explicit brief' })); return;
     }
     if (command === 'fanout' && file && values.catalog) {
       const plan = readJson(file);
       console.log(JSON.stringify(fanoutTasks(plan, loadConfig(typeof plan?.checkout === 'string' ? plan.checkout : '.',
         { configFile: values.config }), readJson(values.catalog),
-      { repairs: values.repair === undefined ? undefined : readJson(values.repair) }))); return;
+      { verify: Boolean(values.verify),
+        repairs: values.repair === undefined ? undefined : readJson(values.repair) }))); return;
     }
     if (command === 'init' && file && values.plan && values.catalog) {
       const plan = readJson(values.plan);

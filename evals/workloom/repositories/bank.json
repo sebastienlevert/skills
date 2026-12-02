@@ -181,7 +181,7 @@
       "routing": "adaptive",
       "units": 7,
       "base": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
-      "reference": "0c816c2d14ddf9be30217b990b98f60103cfa1f9",
+      "reference": "af3be797ee246bff86c34ed6e5522ed00c8c9a0d",
       "goal": "Build task-graph, a deterministic, dependency-free Node.js (ESM, built-ins only) build/task orchestrator simulator under tools/task-graph/ with seven separable modules (Taskfile parser, dependency graph, globs, staleness, scheduler, exports, CLI), examples, a README and an npm script, so that every tests/task-graph-*.test.mjs contract test passes.",
       "requirements": [
         "parse.mjs exports parseTaskfile(text, { vars }) -> { vars, tasks }, tokenize, TaskfileError (.errors; .message = errors joined by \\n), TASK_KEYS, TASK_NAME, VAR_NAME. UTF-8, LF/CRLF, optional BOM; lines trimmed; blank, # and ; lines are comments (no trailing comments). Headers [vars] (repeatable) and [task NAME] (inner text trimmed); var names ^[A-Za-z_][A-Za-z0-9_]*$, task names ^[A-Za-z_][A-Za-z0-9_.-]*$. Entries 'key = value' split at the first =, both trimmed. Task keys: deps, inputs, outputs, tags (split at commas outside {...}, items trimmed, empties dropped), cmd (default ''), duration (^[1-9]\\d*$, default 1), priority (^(0|-?[1-9]\\d*)$, default 0). tasks = [{ name, deps, inputs, outputs, cmd, duration, priority, tags }] in file order; vars maps each variable to its resolved value. Entries under invalid, unknown or duplicate headers are ignored.",

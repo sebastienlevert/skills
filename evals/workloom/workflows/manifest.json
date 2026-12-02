@@ -4,24 +4,25 @@
   "transformationVersion": 2,
   "baseline": {
     "repository": "sebastienlevert/skills",
-    "revision": "f5da2fe670e6e727759c85ec5b9e75d0ec47367f",
-    "sourceTreeSha256": "8b86d9053a8d7faf0f905ef3fc0b6ea1cc414d2364c7f737f9d0a142e1d1056f",
-    "skills": ["implement", "test-plan"]
+    "revision": "ab93789df836f689e37d9a7eb7d24dd466f1ad05",
+    "sourceTreeSha256": "2ab4d0723a4a6aa37b6f568c3ee359d96a7d5d94dde68b44b5b51fbf789c71a2",
+    "skills": ["implement", "test-plan"],
+    "commitTree": "27707c7901621c47058d673476b28413c9b7a4c0"
   },
   "candidate": {
     "repository": "sebastienlevert/skills",
-    "revision": "1e16440df1f1e439a3806f797e85a9887deb02bc",
-    "commitTree": "484109bd9b27942ab4fc12ddeee40d559187fa52",
-    "sourceTreeSha256": "39219ed642011bd021056740b132d472ecf5d44c7deef968dcd6f8064e96c286",
+    "revision": "390f965cbd171e14a5889888b42a029f14596c0a",
+    "commitTree": "6ea0605c079ba94f2fd8fbe20b2df551d5628832",
+    "sourceTreeSha256": "165de46ff68c8bec722da4424188ec55039f24b7a7324a08d899923e53fa5eb5",
     "skills": ["implement", "test-plan", "swarm"]
   },
-  "sourceHashFormat": "SHA-256 of sorted /relative/path + NUL + canonical LF UTF-8 Git content, recursively. Candidate files verified from git show at the exact owner-supplied revision/tree; baseline content is unchanged.",
-  "note": "Request bank v2 and namespaced transformation v1 accompany the final candidate snapshot refresh. The 24 v1 trials selected identical ambient implement content without delegation and are invalid treatment evidence; preserve their artifacts, never relabel or pool them with v2. Product tests are owner-reported, not live benchmark evidence.",
+  "sourceHashFormat": "SHA-256 of sorted /relative/path + NUL + canonical LF UTF-8 Git content, recursively. Each side is captured from git show at its exact recorded source revision/tree.",
+  "note": "Namespaced transformation v2. Execution plan #32 refreshes the common main baseline and both lean strategy snapshots together; the host scopes every job to implementation/checking, with preparation and production publication owned by the outer controller. Changed input digests define a new cohort; prior frozen runs remain unchanged and are never pooled or relabeled. Product tests are not live-agent adherence evidence.",
   "advisor": {
     "repository": "sebastienlevert/skills",
-    "revision": "761d0e1bf9ad8055c3cac5b028f88d44bbd78e3b",
-    "commitTree": "287c6bbc9aa436f73ac64d3bd158d89b722be374",
-    "sourceTreeSha256": "b37d93b7bf339536e9f42b0a607730bfd3cf49b6dceefca43ce9b38ce0376e0f",
+    "revision": "be735b67d1a5cd19d35aad76212658e3c651c44a",
+    "commitTree": "c8b676f2d4ddf3b7bd082757a317eea9fbdc73d3",
+    "sourceTreeSha256": "629e250d65737f5a333c2ba9a344ba27bd53c5daba2cb74da31afe1203367db4",
     "skills": ["implement", "test-plan", "advisor"]
   }
 }
