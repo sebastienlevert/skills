@@ -106,3 +106,11 @@ test('toTaskfile writes a canonical Taskfile that parses back to the same docume
   assert.deepEqual(parseTaskfile(text), doc);
   assert.equal(toTaskfile({ tasks: [task('a')] }), '[task a]\n');
 });
+
+test('Taskfile round-trips preserve representable interpolation padding and large integer fields', () => {
+  for (const value of [' leading', 'trailing ', ' $$ ']) {
+    const doc = parseTaskfile('[vars]\ne =\n[task a]\ncmd = ${e}' + value + '${e}\n' +
+      'duration = 1000000000000000000000\npriority = -1000000000000000000000\n');
+    assert.deepEqual(parseTaskfile(toTaskfile(doc)), doc);
+  }
+});

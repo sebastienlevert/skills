@@ -60,20 +60,32 @@ export function toGantt(result) {
 }
 
 const DEFAULTS = { cmd: '', duration: 1, priority: 0 };
-const escapeValue = (value) => String(value).replace(/\$/g, () => '$$');
+const escapeValue = (value) => String(typeof value === 'number' && Number.isInteger(value)
+  ? BigInt(value) : value).replace(/\$/g, () => '$$');
 const entry = (key, value) => (value === '' ? `${key} =` : `${key} = ${value}`);
 
 // Canonical Taskfile: sorted [vars], tasks in order, non-default keys in TASK_KEYS order, '$' written as '$$'.
 export function toTaskfile({ vars = {}, tasks }) {
   const sections = [];
   const names = Object.keys(vars).sort(byName);
-  if (names.length) sections.push(['[vars]', ...names.map((name) => entry(name, escapeValue(vars[name])))]);
+  const empty = names.find((name) => vars[name] === '');
+  const serialize = (value) => {
+    let escaped = escapeValue(value);
+    if (empty !== undefined) {
+      // An existing empty variable anchors padding without adding document state.
+      const anchor = '${' + empty + '}';
+      const text = String(value);
+      escaped = `${text !== text.trimStart() ? anchor : ''}${escaped}${text !== text.trimEnd() ? anchor : ''}`;
+    }
+    return escaped;
+  };
+  if (names.length) sections.push(['[vars]', ...names.map((name) => entry(name, serialize(vars[name])))]);
   for (const task of tasks) {
     const lines = [`[task ${task.name}]`];
     for (const key of TASK_KEYS) {
       const value = task[key];
       if (Array.isArray(value) ? !value.length : value === DEFAULTS[key]) continue;
-      lines.push(entry(key, escapeValue(Array.isArray(value) ? value.join(', ') : value)));
+      lines.push(entry(key, serialize(Array.isArray(value) ? value.join(', ') : value)));
     }
     sections.push(lines);
   }

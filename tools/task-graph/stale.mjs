@@ -9,17 +9,17 @@ const isObject = (value) => typeof value === 'object' && value !== null && !Arra
 const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 export function parseManifest(text) {
-  const files = {};
+  const files = new Map();
   String(text).replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, index) => {
     const line = raw.trim();
     if (!line || line.startsWith('#')) return;
     const match = line.match(/^(\S+)\s+(.+)$/);
     const path = match ? normalizePath(match[2]) : '';
     if (!path) throw new Error(`manifest line ${index + 1}: expected '<hash> <path>'`);
-    if (Object.hasOwn(files, path)) throw new Error(`manifest line ${index + 1}: duplicate path '${path}'`);
-    files[path] = match[1];
+    if (files.has(path)) throw new Error(`manifest line ${index + 1}: duplicate path '${path}'`);
+    files.set(path, match[1]);
   });
-  return files;
+  return Object.fromEntries(files);
 }
 
 export function parseCache(text) {

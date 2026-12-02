@@ -16,6 +16,10 @@ test('manifests use the sha256sum layout with normalized paths and exact errors'
   assert.throws(() => parseManifest('aaa\n'), { message: "manifest line 1: expected '<hash> <path>'" });
   assert.throws(() => parseManifest('h ./\n'), { message: "manifest line 1: expected '<hash> <path>'" });
   assert.throws(() => parseManifest('# c\nh1 x\nh2 ./x\n'), { message: "manifest line 3: duplicate path 'x'" });
+  assert.deepEqual(parseManifest('h1 __proto__\nh2 constructor\n'),
+    Object.fromEntries([['__proto__', 'h1'], ['constructor', 'h2']]));
+  assert.throws(() => parseManifest('h1 __proto__\nh2 ./__proto__\n'),
+    { message: "manifest line 2: duplicate path '__proto__'" });
 });
 
 test('caches must be version 1 objects with string digests', () => {
