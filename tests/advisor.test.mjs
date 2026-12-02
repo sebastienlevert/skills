@@ -36,6 +36,8 @@ test('the advisor resolves the latest full sol model from any host catalog form'
 
 test('consults build a read-only, self-contained advisor contract within the ledger budget', (t) => {
   const { checkout, ledger } = fixture(t);
+  assert.equal(ledgerStatus(mergeConfig({ maxConsults: 2 }), ledger).used, 0);
+  assert.equal(existsSync(ledger), false);
   const result = buildConsult(packet(checkout), mergeConfig({ maxConsults: 2 }), catalog, { ledger });
   assert.deepEqual(result.request, { model: 'gpt-6.2-sol', reasoning_effort: 'high' });
   assert.match(result.prompt, /^Advisor consult: plan-1 \(plan\)\.\n/);
@@ -49,7 +51,8 @@ test('consults build a read-only, self-contained advisor contract within the led
   const review = buildConsult(packet(checkout, { id: 'review-1', checkpoint: 'review' }),
     mergeConfig({ maxConsults: 2 }), catalog, { ledger });
   assert.match(review.prompt, /Passing acceptance is not quality approval[\s\S]*untracked files and changed tests/);
-  assert.match(review.prompt, /highest-risk error path[\s\S]*cross-module boundary/);
+  assert.match(review.prompt, /named unresolved concern[\s\S]*affected error path or cross-module boundary/);
+  assert.match(review.prompt, /do not re-audit the whole change or repeat validated checks/);
   assert.match(review.prompt, /smallest reproducing input or missing assertion/);
   assert.throws(() => buildConsult(packet(checkout, { id: 'stuck-1', checkpoint: 'stuck' }), mergeConfig({ maxConsults: 2 }),
     catalog, { ledger }), /Advisor budget exhausted \(2\/2\)/);
@@ -90,6 +93,7 @@ test('the CLI prints usage, resolves, consults with a ledger and reports status'
   const exhausted = run('consult', packetFile, '--catalog', catalogFile, '--ledger', ledger);
   assert.equal(exhausted.status, 1);
   assert.match(JSON.parse(exhausted.stderr).error, /budget exhausted \(1\/1\)/);
+  assert.doesNotMatch(JSON.parse(exhausted.stderr).error, /reserve a review slot|required review was completed/);
   const status = JSON.parse(run('status', '--ledger', ledger, '--checkout', checkout).stdout);
   assert.equal(status.used, 1);
   assert.equal(status.remaining, 0);

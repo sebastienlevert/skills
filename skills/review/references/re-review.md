@@ -96,4 +96,9 @@ reviews or create recurring jobs merely to validate the skill.
 | Uncertain publication or scheduling response | Reconcile existing state before retrying; do not duplicate side effects. |
 | Bare invocation without a target | Use a known local diff/PR or request a target; no automatic sweep or schedule. |
 | Review requested without publication permission | Return findings in chat; submit no GitHub review. |
+| `/review --post` with findings or a completed clean result | Complete the review, then invoke post once for revision-bound `COMMENT` publication and verified receipts. |
+| `/review --watch` without `--post` or other publication authority | Use the shared backoff/reset contract for one PR; remain advisory and create no posting job. |
+| `/review --watch --post` observes a new candidate | Re-review the authored delta before invoking post; retain both choices across ticks, with one timer. |
+| Unchanged candidate or uncertain post delivery | Reuse the review; skip equivalent publication or reconcile only missing delivery through post, without another full review. |
+| `/post` invoked after review | Publish one completed result and stop; never create a watch, including for a clean review. |
 | Draft, self-authored, or closed PR in a sweep | Skip per policy; never auto-approve, ready, or merge. |

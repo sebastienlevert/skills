@@ -10,7 +10,8 @@ rather than every file you touched.
 
 ## Plan
 
-Ask before substantive edits, once you know the requirements and relevant code.
+Ask only when a consequential design uncertainty remains after you know the
+requirements and relevant code. An ordinary implementation needs no plan consult.
 
 ```json
 {
@@ -26,18 +27,18 @@ Ask before substantive edits, once you know the requirements and relevant code.
 
 ## Review
 
-Ask after focused and functional checks pass, before the final gate. Include the
-diff stat, untracked files and the requirement-to-evidence checklist. Name your
-own new/changed tests beside the acceptance tests. Passing those tests is not a
-reason to skip review: ask for concrete defects in error paths, compatibility,
-design, test strength and scope, with a reproducing input or missing assertion.
+Ask only for a named unresolved concern after self-review and focused/functional
+checks, or an explicit independent-advice request. Include its relevant diff,
+untracked files and requirement-to-evidence links. Do not ask for a broad second
+audit because the task is medium/large. Request a concrete defect or a decision,
+with a reproducing input or missing assertion.
 
 ```json
 {
   "id": "import-review", "checkpoint": "review",
   "checkout": "C:\\work\\orders",
-  "question": "Does the change meet every requirement, including ones enforced by other components?",
-  "context": "Checklist: per-row errors (import.test.ts), rollback on any error (import.test.ts), CLI flag documented (README), audit log entry (audit.test.ts).",
+  "question": "Can the audit-log write escape the import transaction on the rollback path?",
+  "context": "The rollback test covers imported rows, but audit.ts uses a separate connection. Decide whether the same transaction must be threaded through this call.",
   "evidence": ["git diff --stat: 6 files changed, 312 insertions", "npm test -- import audit -> 18 passed"],
   "paths": ["docs/issues/412.md", "src/orders/import.ts", "tests/orders/import.test.ts"]
 }
@@ -45,7 +46,9 @@ design, test strength and scope, with a reproducing input or missing assertion.
 
 ## Stuck
 
-Ask after two failed attempts. Give the failing output and what you already tried.
+Ask after two meaningfully different attempts leave the same failure unresolved.
+Give the smallest failing output and what you already tried; do not ask while a
+known local fix or cheaper decisive check remains.
 
 ```json
 {

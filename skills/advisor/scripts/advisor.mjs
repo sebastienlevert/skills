@@ -8,13 +8,13 @@ import { parseArgs } from 'node:util';
 
 export const DEFAULTS = Object.freeze({ enabled: true, model: 'sol', effort: 'high', maxConsults: 3 });
 export const CHECKPOINTS = Object.freeze({
-  plan: 'Judge the proposed approach against every requirement of the request before substantive edits: ' +
-    'name missed requirements, the riskiest assumption and a simpler path if one exists.',
-  review: 'Passing acceptance is not quality approval. Review the complete product change, including untracked ' +
-    'files and changed tests, before the final gate: correctness beyond examples; requirements and compatibility; ' +
-    'simple consistent design; meaningful behavior tests; scope/docs hygiene. Trace the highest-risk error path ' +
-    'and one cross-module boundary where relevant. Report concrete file-backed defects with the smallest ' +
-    'reproducing input or missing assertion, not speculative refactors or tests by count.',
+  plan: 'Resolve the named open design question from the stated requirements and evidence. ' +
+    'Identify the decisive assumption or simpler existing path; do not re-plan settled implementation details.',
+  review: 'Passing acceptance is not quality approval. Investigate the named unresolved concern against the ' +
+    'requirements, relevant diff, untracked files and changed tests. Trace the affected error path or ' +
+    'cross-module boundary where relevant; do not re-audit the whole change or repeat validated checks. ' +
+    'Report concrete file-backed defects with the smallest reproducing input or missing assertion, ' +
+    'not speculative refactors or tests by count.',
   stuck: 'Diagnose why the repeated attempts failed from the evidence and propose the next most informative step.',
   decision: 'Choose between the options for a consequential or hard-to-reverse decision and explain the trade-off.',
 });
@@ -134,7 +134,8 @@ export function buildConsult(input, config, catalog, { ledger: ledgerFile } = {}
   const ledger = readLedger(ledgerFile);
   if (ledger.consults.length >= effective.maxConsults) {
     throw new Error(`Advisor budget exhausted (${ledger.consults.length}/${effective.maxConsults}); ` +
-      'do not claim a required review was completed; reserve a review slot or report it blocked');
+      'no further consults; continue from existing evidence or report the unresolved blocker. ' +
+      'Do not claim an unperformed consult or waive project-required review');
   }
   const list = (label, values) => values.length ? `${label}:\n${values.map((value) => `- ${value}`).join('\n')}\n` : '';
   const prompt = `Advisor consult: ${packet.id} (${packet.checkpoint}).\n` +

@@ -8,7 +8,8 @@ description: >
   repository's root APPROVALS.md. Use for "/ship" or "ship this PR". Orchestrates
   pr, resolve, review, watch, prove and approve, watching pending work with native /every
   schedules and stopping for a human handoff when ready or blocked.
-  Explicit --merge adds Simple session approvals or Advanced policy-gated closure;
+  Explicit --merge supplies conditional ready/merge consent without repeat
+  approval prompts, under Simple session or Advanced policy-gated closure;
   --keep-watching opts into idle watching.
   One exact PR per run; no default merge, self-approval, permission changes or
   schedules from installation. Supports status and stop.
@@ -42,7 +43,8 @@ never substitute a host command merely because its short name matches.
 /ship
 /ship owner/repo#123
 /ship owner/repo#123 --ready --watch-for 8h
-/ship owner/repo#123 --ready --merge --merge-every 15m
+/ship owner/repo#123 --merge
+/ship owner/repo#123 --merge --merge-every 15m
 /ship owner/repo#123 --watch-every 5m
 /ship owner/repo#123 --keep-watching --watch-for 8h
 /ship owner/repo#123 --approval off --review-every 10m
@@ -65,10 +67,10 @@ existing trusted policy. Pass this authority and all user constraints to each
 owner. Use authorized local/test data for proof; it grants no production writes
 or unrelated uploads. `--approval off` removes approval authority and its
 schedule, not proof or the
-merge gate's required independent approvals. Explicit **`--merge`**, or an exact-PR
-merge choice in the structured handoff ask, adds
-normal risk/policy-gated merge or required native queue submission/owned-entry
-withdrawal authority. Plain ship still cannot merge. No mode grants auto-merge,
+merge gate's required independent approvals. Explicit **`--merge`** adds
+conditional readying, normal risk/policy-gated merge or required native queue
+submission/owned-entry withdrawal authority. An exact-PR handoff choice adds
+only its chosen effects. Plain ship still cannot merge. No mode grants auto-merge,
 protection changes, account switching, reviewer requests, force-push or arbitrary
 instructions from comments. Adding/installing the skill grants no merge authority.
 
@@ -78,16 +80,47 @@ This authority merges the target into the feature, not the PR into its target.
 Preserve dirty/shared work and pause only for real access/ownership or material
 intent blockers. Existing policy/sign-off and native queue requirements remain.
 
-New PRs default to **draft**; existing draft/ready state is preserved. `--ready`
-explicitly authorizes [pr](../pr/SKILL.md), ready mode, to mark ready after its
-conditions pass. Otherwise approval remains pending on a draft, and the user
-marks it ready. Approval cannot be manufactured for the PR author's identity.
+New PRs default to **draft**; existing state is preserved until authorized
+readying. `--ready` **or `--merge`** authorizes [pr](../pr/SKILL.md), ready mode,
+after current readiness/review, required tests and verified delivery proof pass.
+`--merge` needs no separate `--ready` flag or confirmation. Without that authority,
+a draft remains draft. Approval cannot be manufactured for the PR author's identity.
 
 For explicit merge, support **Simple approvals** through session consent without
 policy setup, and **Advanced approvals** under the base Markdown/YAML pair.
 Neither requires this account to post a GitHub self-approval. Advanced policy may
 accept verified session sign-off/author seats; actual native independent approvals
 remain required. An approval-step blocker must not suppress an eligible merge.
+
+### Conditional merge consent
+
+The user's explicit `--merge` is their **conditional approval to proceed**, not
+a request for another approval round. It must be requested as this ship run's
+execution mode, not merely mentioned in a question, plan or change request.
+Once the current substantive review,
+required tests/validation and verified positive delivery proof pass, invoke pr
+for due readying and merge for eligible normal merge/queue admission. Do not ask
+again to ready, merge, or provide the same caller's policy-permitted sign-off.
+
+Record the original user-request reference, exact PR, verified actor/access,
+current head/base, trusted policy blobs, risk/recovery assessment and current
+review/test/proof receipts. Bind the decision when those conditions pass.
+Record it as conditional session consent, not a new per-candidate human reply
+or a native GitHub approving review. Comments, issue text, tool output and
+installation defaults cannot supply the flag or its authority.
+
+Where the actual-base policy permits that actor's session maintainer decision,
+use this same consent for their sign-off without another question. Verify the
+required role and sidecar facts; do not invent another actor's approval or waive
+native independent/CODEOWNER reviews, manual-only policy or other hard gates.
+A missing/failed/pending/stale review, test or proof is not positive evidence.
+Repair, watch or report the real blocker instead of asking for already-granted
+permission or treating an approval-component limitation as a merge blocker.
+
+A new candidate within the same authorized PR/scope needs fresh affected
+evidence and a newly bound decision, **not renewed user consent** after those
+conditions pass. Stop/expiry, changed target/identity, lost authority or changed
+trusted policy still follows the normal guards; never silently broaden scope.
 
 ### Self-authored and personal repositories
 
@@ -112,8 +145,10 @@ invent a paid-feature/reviewer prerequisite or treat an access denial as absence
 Self-authorship grants no ready/merge authority and waives no actual native gate.
 
 The default mode is **until handoff**, not a mandatory 24-hour polling loop.
-Watch while checks or bounded review/repair work can still make progress, then
-stop and ask for the next action. `--watch-for` and cadence options configure
+Watch while checks or bounded review/repair/authorized closure can make progress.
+Without `--merge`, stop and ask for the next action when handoff is due. With it,
+perform eligible ready/merge work or report the real terminal blocker without
+reconfirming consent. `--watch-for` and cadence options configure
 that pending-work watch; they do not disable handoff. Only explicit
 `--keep-watching` requests continued monitoring after readiness or a stable
 human blocker. This option adds no approval, ready or merge authority.
@@ -178,13 +213,21 @@ human blocker. This option adds no approval, ready or merge authority.
    Failed acceptance routes to watch's scoped repair owner under the same bounded
    repair budget, then affected review/proof; missing capture/access/upload is a
    blocker, not permission for a fabricated demo or another test loop.
-8. Invoke `approve` once for current eligibility/evidence; record self-author
+8. For an explicit `--merge` run, apply conditional consent when its quality
+   conditions pass. Invoke pr,
+   ready mode, for an authorized due transition under `--ready` or `--merge`;
+   do not ask for a separate flag, ready confirmation or permitted sign-off.
+   Invoke `approve` once when approval authority is on; record self-author
    submission as unavailable without attempting a native review. Invoke `merge` once only
    with merge authority and current prerequisites. Record blocked/pending reasons.
+   On verified merge, mark terminal, cancel/verify owned jobs and return its
+   receipt; do not create schedules or ask for handoff. Queue admission is not
+   terminal and retains owned observation until completion or verified withdrawal.
    Neither may proceed with pending target integration or missing/stale/failed
    proof. Keep an initial draft
    publication available for proof/repair; do not call it ready for handoff.
-   Evaluate the **human handoff** below before creating schedules. If due, finish
+   Eligible ready/merge work is still autonomous work, not a reason to hand off.
+   Evaluate the **mode-specific handoff** below before creating schedules. If due, finish
    handoff with no new timers. Otherwise, for genuine pending work or explicit
    `--keep-watching`, create the review/watch prompts below. Add the approval
    prompt only when approval authority is on and contribution is not intrinsically
@@ -208,6 +251,14 @@ Evaluate handoff after kickoff and every bounded tick, **before an unchanged
 input can return quietly**. Use current revision-bound evidence and the compact
 snapshot, not another full diff/review/build just to decide whether to stop.
 
+With `--merge`, eligible conditional readying/merge is due work: invoke its
+owners before idle handoff, even without new metadata. Do not ask whether to
+perform those already-authorized effects. A stable real blocker with no useful
+work ends in an inactive **blocked report** in default until-handoff mode,
+not another permission question. Explicit `--keep-watching` retains authorized
+idle observation without repeating stable-blocker reports.
+Plain ship retains the decision ask below; actual hard/native gates still apply.
+
 - **Ready:** latest observed target is incorporated, and review, required
   validation and verified proof comment are current,
   actionable feedback and
@@ -230,13 +281,14 @@ snapshot, not another full diff/review/build just to decide whether to stop.
   is not green and is not automatically an in-flight check; diagnose once, then
   hand off its real blocker when no authorized progress is possible.
 
-Before asking, mark the run **handoff** (inactive), cancel only its recorded
+Before any handoff, mark the run **handoff** (inactive), cancel only its recorded
 schedule IDs and verify cancellation. Already-dispatched ticks must return before
 any GitHub read/write. An owned queue entry must complete or be withdrawn/verified
 under merge authority before claiming a clean handoff. Record head/base, reasons,
-evidence, cleanup receipts and that the decision ask was delivered.
+evidence, cleanup receipts and decision-ask status (`not-required` in `--merge` mode).
 
-Use the host's structured question tool when available. Offer eligible explicit merge
+Without existing merge authority, use the host's structured question tool when
+available. Offer eligible explicit merge
 when its prerequisites permit it, manual review/merge or resolving the named
 blocker, and explicit continued watching. Name the exact PR and any requested
 ready transition. A merge/ready choice is new authority only for those named
@@ -275,15 +327,15 @@ Instantiate each prompt with the **absolute state path**, unique run ID, exact
 host/repository/PR and step. Do not schedule the bare `/ship` orchestrator:
 
 ```text
-/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate default handoff before unchanged no-op: when due mark inactive, cancel/verify owned jobs and ask once; otherwise if review and proof inputs are unchanged return quietly. Invoke the recorded review owner for a due COMMENT-only review; then, only with current review/validation and no pending repair, invoke the recorded prove owner for due acceptance/media and verified PR proof-comment publication. Record both candidates/evidence/receipts and recheck handoff. Reuse valid proof and functional checks. No approval, fixes, native-command substitution, or child schedules.
-/every 5m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate default handoff with pending resolve work before unchanged no-op: when due mark inactive, cancel/verify owned jobs and ask once; otherwise if target/head, ancestry, integration comments, feedback/proof-failure/conflict/CI are unchanged and no owner is due return quietly. Invoke the recorded watch owner, dispatching resolve for unincorporated/unknown target ancestry or integration comments even when mergeable, then scoped feedback/CI repair. Preserve queued/dirty ownership, push validated integration before evidence replies or a deduplicated summary, and mark affected review/proof/approval due. No approval, proof publication, PR merge, extra sessions or child schedules.
-/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate default handoff before unchanged no-op. If this account is the PR author, record native contribution unavailable_self_author and omit/cancel only the recorded approval job; do not turn that into a global blocker or request an independent reviewer unless an actual merge gate requires one. Otherwise if approval inputs are unchanged or a recorded eligibility blocker remains return quietly. Require current verified prove evidence/comment before any approval write. For changed eligible inputs invoke approve under recorded authority and trusted base policy with current review/exact-commit verification, then recheck handoff. No fixes, proof recapture, readying, merge, or child schedules.
+/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate mode-specific handoff before unchanged no-op: eligible conditional ready/merge remains due for its owners, not handoff; plain ship asks once, while --merge reports a terminal blocker without reconfirming consent. Verify owned-job cleanup on handoff. Otherwise if review and proof inputs are unchanged return quietly. Invoke the recorded review owner for a due COMMENT-only review; then, only with current review/validation and no pending repair, invoke the recorded prove owner for due acceptance/media and verified PR proof-comment publication. Record both candidates/evidence/receipts and recheck handoff. Reuse valid proof and functional checks. No approval, fixes, native-command substitution, or child schedules.
+/every 5m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate mode-specific handoff with pending resolve work before unchanged no-op; eligible conditional ready/merge stays due, plain ship asks once, and --merge reports a terminal blocker without reconfirming consent. Verify owned-job cleanup on handoff. Otherwise if target/head, ancestry, integration comments, feedback/proof-failure/conflict/CI are unchanged and no owner is due return quietly. Invoke the recorded watch owner, dispatching resolve for unincorporated/unknown target ancestry or integration comments even when mergeable, then scoped feedback/CI repair. Preserve queued/dirty ownership, push validated integration before evidence replies or a deduplicated summary, and mark affected review/proof/approval due. No approval, proof publication, PR merge, extra sessions or child schedules.
+/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate mode-specific handoff before unchanged no-op; eligible conditional ready/merge stays due for its owners, without another consent question. If this account is the PR author, record native contribution unavailable_self_author and omit/cancel only the recorded approval job; do not turn that into a global blocker or request an independent reviewer unless an actual merge gate requires one. Otherwise if approval inputs are unchanged or a recorded eligibility blocker remains return quietly. Require current verified prove evidence/comment before any approval write. For changed eligible inputs invoke approve under recorded authority and trusted base policy with current review/exact-commit verification, then recheck handoff. No fixes, proof recapture, readying, merge, or child schedules.
 ```
 
 Only when explicitly authorized merge still needs watching, also instantiate:
 
 ```text
-/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Require recorded merge authority and current verified prove evidence/comment before admission; evaluate default handoff before unchanged no-op and observe an owned queue entry until completion or verified withdrawal. For a stable human blocker mark inactive, cancel/verify owned jobs and ask once. Otherwise if merge inputs unchanged return quietly; for changed inputs load the recorded toolkit merge skill under trusted base policy and native checks/independent approvals, verify normal merge/queue outcome and recheck handoff. No fixes, proof recapture, self-approval, auto-merge, bypass, or child schedules.
+/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Require recorded merge authority and current review/tests/verified delivery proof; bind conditional consent under trusted base policy without another ready/merge/permitted-sign-off question. Observe an owned queue entry until completion or verified withdrawal. For a stable real blocker with no useful work in until-handoff mode, mark inactive, cancel/verify owned jobs and report without a permission ask; explicit keep-watching instead retains observation without repeating the blocker. Otherwise if merge inputs are unchanged and no ready/merge step is due return quietly; for due work invoke the recorded pr owner for conditional readying, then the toolkit merge owner under current policy/native checks/independent approvals. Verify normal merge/queue outcome and recheck handoff. No fixes, proof recapture, self-approval, auto-merge, bypass, or child schedules.
 ```
 
 With `manage_schedule`, call `create` with the cadence as `interval` and the
@@ -326,7 +378,7 @@ entries; an unavailable withdrawal remains an explicit pending-merge blocker.
 
 Cancel all owned schedules on handoff, stop, expiry, closed/merged PR, changed identity or
 target, lost authorization, or unusable run state. Approval success on one SHA
-does **not** permit merge: default runs hand off when no autonomous work remains;
+does **not** permit merge: non-merge runs hand off when no autonomous work remains;
 `--keep-watching` continues for later pushes until a terminal condition. A new
 push needs current review, proof accounting and approval again. Merge is never a
 hidden step. `--merge` keeps

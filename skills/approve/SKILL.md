@@ -68,6 +68,13 @@ or approval-policy file is not itself a native approval or new user authority.
    either changed base-policy blob pauses approval pending explicit owner renewal,
    even if the new file is more permissive. Recheck live branch rules each pass.
 
+For [ship's conditional `--merge` consent](../ship/SKILL.md#conditional-merge-consent),
+reuse the caller's candidate-bound sign-off when the trusted base policy permits
+that actor's session decision and current review/tests/proof pass. Do not ask
+for that same sign-off again. It is not a native approving review, another
+person's approval or a waiver of `automationApprovalAllowed=true`; a self-author
+still cannot submit `APPROVE` and does not thereby block an otherwise eligible merge.
+
 ## Evidence-backed gate
 
 Make a concise requirement/evidence verdict for each actual policy condition:
