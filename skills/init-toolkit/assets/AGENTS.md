@@ -12,6 +12,7 @@ instead of duplicating its procedures in this file.
 | Clone, check out, reuse, or explicitly migrate a repository | `setup-repo` |
 | Investigate a failure or establish a root cause | `investigate` |
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
+| Create a new issue containing the complete implementation plan | `plan-issue` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
@@ -31,6 +32,12 @@ instead of duplicating its procedures in this file.
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
+
+`implement` always invokes `plan-issue` and requires its verified new full-plan
+issue before code changes, including when a source issue/PR already exists.
+Plan-issue owns the full body and updates, reusing new-issue for creation.
+Other callers reuse that owner; interrupted executions recover their own issue
+instead of creating duplicates. A local/chat plan never replaces the issue.
 
 `address`, `resolve` and `review` accept explicit `--watch`: run now, then after
 1h, 2h, 4h, 12h and every 24h until stopped, within the original operation's
