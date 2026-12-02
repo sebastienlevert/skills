@@ -382,7 +382,10 @@ test('reconcile refuses to count a never-admitted halt as an arm failure and rec
   assert.equal(vally.calls.length, 1);
 });
 
-function silentSession() {
+function silentSession(t) {
+  // A real SDK connection keeps the process alive while the watchdog timer is unreferenced.
+  const transport = setInterval(() => {}, 1000);
+  t.after(() => clearInterval(transport));
   const handlers = new Set();
   return {
     aborted: 0, disconnected: 0, sessionId: 'session-1',
@@ -395,8 +398,8 @@ function silentSession() {
 }
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test('stall watchdog aborts only a silent in-flight turn', async () => {
-  const session = silentSession();
+test('stall watchdog aborts only a silent in-flight turn', { timeout: 10000 }, async (t) => {
+  const session = silentSession(t);
   let resolveTurn;
   session.sendAndWait = () => new Promise((resolve) => { resolveTurn = resolve; });
   const activity = [];
@@ -426,13 +429,13 @@ test('stall watchdog aborts only a silent in-flight turn', async () => {
   assert.equal(session.disconnected, 1);
 });
 
-test('campaign executor records an infrastructure stall with partial credits and a heartbeat', async (t) => {
+test('campaign executor records an infrastructure stall with partial credits and a heartbeat', { timeout: 10000 }, async (t) => {
   const { root, dir, manifest } = await campaignFixture(t, { stallMs: 40 });
   const binding = { version: 2, arm: manifest.order[0].variant, workflowSetSha256: 'w' };
   const workDir = join(root, 'work');
   await mkdir(join(workDir, '.workloom'), { recursive: true });
   await writeFile(join(workDir, '.workloom', 'workflow.json'), JSON.stringify(binding));
-  const session = silentSession();
+  const session = silentSession(t);
   const executor = await createCampaignExecutor({ dir, heartbeatIntervalMs: 0,
     bank: { cases: spec.cases.map((id) => ({ id })) },
     workflows: { arms: { [binding.arm]: { binding } } },
