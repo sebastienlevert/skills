@@ -42,6 +42,13 @@ exists. `/plan-issue` reuses `/new-issue` for creation; other workflows reuse th
 owner rather than duplicating planning. Interrupted executions recover their
 verified issue, and material plan changes update its full body before edits.
 
+`/ship --merge` is scoped conditional consent to ready and merge when current
+review, required tests and verified delivery proof pass: no second `--ready`,
+merge confirmation or caller sign-off prompt. It also supplies that caller's
+maintainer sign-off where the trusted base policy permits it. Native required
+reviews, CODEOWNERS and hard policy gates remain; session consent is not a
+GitHub approving review. Plain `/ship` still hands off rather than merging.
+
 `/address`, `/resolve` and `/review` support `--watch`: run once immediately,
 then repeat after **1h, 2h, 4h, 12h, then every 24h** while enabled. Newly detected
 GitHub activity requiring action within that skill's scope resets the next wait

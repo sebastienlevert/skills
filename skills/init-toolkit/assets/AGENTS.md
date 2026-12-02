@@ -63,10 +63,12 @@ is one-shot and never owns a watcher.
   because this file is present or another skill needs a workspace.
 - `ship` starts only on explicit request. Its Copilot `/every` jobs stay scoped
   to one PR; approval follows trusted root `APPROVALS.md` and GitHub eligibility,
-  never self-approves or merges by default. Explicit `--merge` routes risk-aware
-  closure through `merge`; its trusted policy and all native merge rules must
-  pass. Default runs cancel their jobs and ask for the next action when clean or
-  human-blocked; `--keep-watching` explicitly retains idle monitoring. A handoff
+  never self-approves or merges by default. Explicit `--merge` supplies conditional
+  ready/merge consent and the caller's policy-permitted sign-off once current
+  review/tests/proof pass, without another confirmation. The owning skills still
+  enforce trusted policy and all native merge rules. Plain ship asks at handoff;
+  `--merge` performs eligible closure or reports a real blocker, not another
+  permission question. `--keep-watching` explicitly retains idle monitoring. A handoff
   choice cannot waive repository gates. Other skills don't silently start its watcher.
 
 Keep local overrides and machine-specific repository registry data outside this

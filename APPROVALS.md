@@ -15,10 +15,13 @@ or CODEOWNER approvals.
 
 - Policy grants no action by itself. Approval needs an explicit approval/ship
   request; merge needs a scoped merge request, `ship --merge`, or an exact-PR
-  merge choice at handoff. Ready transitions need separate explicit authority.
+  merge choice at handoff. Ready transitions need `--ready`, an explicit ready
+  choice, or the conditional `ship --merge` authority described below.
 - The PR must target `main`, be open and non-draft, and have no merge conflicts,
   unresolved consequential findings, changes-requested reviews or required
-  unresolved discussion. Never switch identities or manufacture self-approval.
+  unresolved discussion before approval or merge submission. Advisory review,
+  proof and an authorized ready assessment may precede the ready transition.
+  Never switch identities or manufacture self-approval.
 - A substantive review must cover the actual head/base and affected contracts,
   consumers and compatibility. All required local checks must pass:
   `npm test`, `npm run validate`, and `git diff --check`.
@@ -47,11 +50,22 @@ or CODEOWNER approvals.
 | Unknown | Missing, ambiguous, incomplete or stale risk/review/sign-off evidence. | Block until resolved; never infer low risk from extensions, CI or model agreement. |
 
 For moderate changes, sign-off must be an explicit decision by a verified human
-with repository `maintain` or `admin` access. Retain the native comment/review URL
-or an exact session decision reference, actor, head/base and accepted risk/recovery
-scope. A generic merge request, co-author trailer, YAML seat, bot review or this
-policy's adoption is not sign-off on a future change. The author may be that
-maintainer; native independent-review requirements still apply.
+with repository `maintain` or `admin` access. This policy accepts that maintainer's
+explicit **`ship --merge` as conditional session sign-off**, including readiness:
+once current substantive review, required tests and verified positive delivery
+proof pass, record the assessed risk/recovery and proceed through the normal
+ready/merge owners without another confirmation or sign-off question.
+
+Retain the original user-request/session reference, verified actor/access,
+exact PR/head/base, trusted policy blobs, risk/recovery and current
+review/test/proof receipts. Record conditional consent, not a fabricated new
+human reply or native approval. The author may be that maintainer; actual
+independent/CODEOWNER approvals, YAML seats and every hard/native gate still apply.
+High/unknown risk and manual-only conditions above are not waived by the flag.
+A generic merge request without this conditional mode, co-author trailer, YAML
+seat, bot review or this policy's adoption alone is not sign-off on a future
+change. This route must be present in the trusted actual-base policy; a PR cannot adopt its own
+proposed consent rules to authorize itself.
 
 Protected paths include policy/owner/Git configuration, `.github/**`, and the
 approval, merge, ship, review, watch, PR, implementation, factory, feedback,
@@ -73,12 +87,15 @@ alone cannot establish review, sign-off or access.
 |---|---|---|
 | `copilot/code_review` | `pass`, `fail` (built in) | Current substantive review and dispositions of consequential findings. `pass` requires the common review gates above. |
 | `repo/change_risk` | `low`, `moderate`, `high`, `unknown` | Recorded assessment of the full authored diff, counts, old/new paths and modes, impact, compatibility, recovery and evidence gaps under the risk table. |
-| `repo/maintainer_signoff` | `pass`, `absent` | The verified explicit maintainer decision described above. `absent`, missing or stale evidence cannot permit a moderate change. |
+| `repo/maintainer_signoff` | `pass`, `absent` | The verified explicit maintainer decision or eligible conditional `ship --merge` record described above, bound to current candidate/evidence. `absent`, missing or stale evidence cannot permit a moderate change. |
 
 Supply the listed `values` for each custom `repo/` result. Cache a decision for
 at most one hour, and only while revisions, policy blobs and relevant evidence
 match. A new head or relevant base/evidence change needs affected re-review,
-revalidation and, for moderate changes, renewed sign-off. Errors and incomplete
+revalidation and, for moderate changes, a newly bound sign-off. An active scoped
+`ship --merge` request can supply that conditional decision again after current
+evidence passes, without a new user question; never reuse the old candidate's
+evidence or silently adopt changed policy. Errors and incomplete
 classifiers fail closed.
 Native GitHub requirements are checked separately; the evaluator does not query
 GitHub, create approvals or verify human intent on its own.
