@@ -58,7 +58,7 @@ unavailable results from passing evidence; do not poll automatically.
 | Scope and compatibility | The actual diff addresses the agreed outcome without unrelated churn or unexplained contract changes. |
 | Validation | Relevant acceptance and required checks have current-tree evidence; when ship/caller requires prove, its current verified PR comment and applicable media/evaluation evidence are present. Failures and gaps remain visible. |
 | Review and documentation | Consequential findings are addressed; necessary callers, schemas, docs and examples are consistent. |
-| Delivery | Correct branch/base, owned paths, issue links and PR metadata; no sensitive or accidental files. |
+| Delivery | Correct branch/base, owned paths, completed-issue closing clauses and non-closing context under the issue-closure contract below; no sensitive or accidental files. |
 
 Reuse checks/reviews from the exact tree and relevant inputs. Run missing focused
 checks only when execution is authorized and a requirement or risk needs them.
@@ -81,6 +81,35 @@ Return **ready for review**, **not ready** or **insufficient evidence**, with on
 material blockers/limitations and smallest corrections. Suggestions are not gates.
 Assessment leaves code, commits and PR state unchanged; a readiness verdict is
 not permission to publish, approve, merge or request reviewers.
+
+## Issue closure
+
+Read each intended issue and compare its full acceptance scope with the delivered
+change. For every issue the PR fully completes, require a separate
+`Closes #ID` line in the **PR body**, including the execution-plan issue when its
+whole plan is satisfied. For an issue in another repository, use
+`Closes owner/repo#ID`. Repeat the keyword for each completed issue.
+`Refs #ID`, a bare link, a commit message alone or a comment is not a substitute.
+
+Use `Refs #ID` only for related or partial work, dependencies, and incomplete
+source issues or parent epics that must stay open. A document, proposed ADR or
+prototype PR closes only the issue it actually completes, not broader
+implementation work. Do not mark unfinished acceptance complete merely to add a
+closing clause. Assessment reports missing/wrong clauses without editing; authorized
+publication adds or corrects only task-owned issue metadata.
+
+GitHub interprets PR closing keywords only when the PR targets the repository's
+**default branch**. For a stacked or other non-default-base PR, retain the
+completed-issue intent, report automatic closure pending, and ensure the eventual
+default-branch integration PR carries the appropriate closing clauses. Do not
+silently retarget, merge or manually close an issue to work around this limitation.
+
+After publication, read back the exact PR body and base. For a default-branch PR,
+also inspect `closingIssuesReferences` through `gh pr view` or the equivalent
+GitHub API: every intended closing issue must be linked, with no unintended
+closures. If linkage is missing or unavailable, report the delivery gap rather
+than claiming automatic closure is verified. Issues remain open until the normal
+qualifying merge; draft creation alone does not close them.
 
 ## Publishing: isolate and send the finished change upstream
 
@@ -122,9 +151,10 @@ another skill invocation or second pipeline.
   description scope, draft/ready state and reviewers unless explicitly authorized.
 - For a new PR use the target template and `gh pr create --draft` with the actual
   repository/base/head and a body passed as data. Include outcome, scoped changes,
-  acceptance/issue references, current verification and material limitations.
-  Do not close a parent epic or an incompletely implemented issue.
-- Verify canonical URL, state, head/base, changed paths and intended revision.
+  acceptance, the [issue-closure contract](#issue-closure)'s required `Closes #ID`
+  lines, non-closing context, current verification and material limitations.
+- Verify canonical URL, state, head/base, changed paths, intended revision and
+  issue-closure readback/linkage.
   Failed checks remain visible; a WIP draft is **blocked**, not validated delivery.
 
 ## Explicit readying and repair

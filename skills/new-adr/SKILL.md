@@ -77,8 +77,12 @@ For persisted work:
   project's relevant document/link checks and review consistency; do not run
   unrelated application builds or add a documentation gate to ordinary tasks.
 - Inspect/stage owned files, use project commit conventions and applicable
-  attribution, push the branch, and open a **draft PR**. Verify repository,
-  base/head, changed files, draft state and canonical URL.
+  attribution, push the branch, and open a **draft PR**. Apply the
+  [issue-closure contract](../pr/SKILL.md#issue-closure): use `Closes #ID` for a
+  fully completed decision-record issue, not broader implementation or acceptance
+  work that remains open. Partial/related issues use non-closing references.
+  Verify repository, base/head, changed files, draft state, canonical URL and
+  closing clauses/linkage under that contract.
 
 If the repository has no ADR convention, choose a minimal Markdown location,
 state that choice, and avoid installing a framework. Significant unresolved
