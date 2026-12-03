@@ -7,7 +7,8 @@ Substantive problems are corrected or explicitly held before delivery.
 ## What is checked
 
 The helper checks the HTML-only five-group ceiling, required semantic coverage,
-actual terminology, reader controls, core narrative budget, unresolved drafting
+actual terminology, native heading IDs, absence of reader dropdowns/collapsibles/
+footers, core narrative budget, unresolved drafting
 slots, author-library removal, duplicate IDs, fragment links, HTTPS-only source
 links, SVG-only visuals and offline resources. It accepts merged coverage marked
 on real content. Recommended coverage is advisory.
@@ -39,8 +40,17 @@ such as `["#findings", "#limits"]`. A failed/unknown answer is not passed.
 
 Conditional answers use a boolean `applies` plus a specific `reason`. Browser
 results record actual offline, desktop, mobile, keyboard and reader-control
-verification. Use Playwright first when available, and inspect included diagram,
-animation, code-copy and roadmap behavior as applicable.
+verification (`readerControls` means the retained appearance/print/Contents and
+native-anchor behavior, not obsolete persona controls). Use Playwright first
+when available, and inspect included diagram, animation, exact code-copy and
+roadmap behavior as applicable. Genuine exhaustive `data-paper-reference="true"`
+material remains visible; assess that it does not conceal or relabel the argument.
+
+For layout/runtime changes, verify the wider left-aligned frame and header/nav
+alignment across desktop/tablet/phone, both appearances, a saved-and-reopened
+copy and real sandboxed `about:srcdoc` navigation. Capture `window.error` events
+before scripts run; ResizeObserver notifications may not appear in page exceptions
+or console output. No repeated controls, broken deep links or suppressed errors.
 
 `review --author-review` holds stale hashes, missing/failed substantive answers,
 invalid evidence anchors, applicable-but-missing coverage and incomplete browser

@@ -1,0 +1,73 @@
+/* Keep the reading frame independent of the author-selected typography. */
+html[data-palette] {
+ --paper-copy-width:1040px;--paper-layout-width:1560px;--paper-nav-width:210px;
+ --paper-gap:36px;--paper-copy-margin:0;--paper-title-align:left;
+}
+@media screen {
+ #paper{width:100%;max-width:var(--paper-copy-width);min-width:0;margin:0}
+ #paper>.paper-head,#paper>section,#paper>.paper-footer,
+ #paper .terminology{max-width:none;margin-left:0;margin-right:0}
+ .topbar .actions{min-width:0;max-width:100%;flex-shrink:1;flex-wrap:wrap}
+}
+@media screen and (min-width:901px) {
+ .document-layout,.topbar-inner{max-width:var(--paper-layout-width)}
+ .document-layout{grid-template-columns:var(--paper-nav-width) minmax(0,1fr);gap:var(--paper-gap)}
+}
+@media screen and (min-width:901px) and (max-width:1100px) {
+ .topbar-inner{padding-left:24px;padding-right:24px}
+}
+@media screen and (max-width:900px) {
+ .topbar .actions{width:100%;justify-content:flex-start;gap:8px}
+}
+#paper .paper-native-subsection{
+ max-width:none;margin:28px 0 0;padding-top:24px;
+ scroll-margin-top:var(--cp-nav-offset,98px)
+}
+#paper .paper-native-subsection>:is(h3,h4){
+ max-width:none;margin:0 0 12px;text-align:left;overflow-wrap:anywhere
+}
+#paper :is(h3,h4){max-width:none;margin-left:0;margin-right:0;text-align:left}
+#paper .paper-native-subsection>.paper-subsection{padding-top:0}
+#paper h4{
+ font-size:17px;line-height:1.45;color:var(--cp-blue-ink);font-weight:650;
+ margin:26px 0 12px;scroll-margin-top:var(--cp-nav-offset,98px)
+}
+#paper .component-inventory.paper-native-subsection{
+ border-top:1px solid var(--cp-border);padding-top:20px;margin-top:24px
+}
+#paper .paper-native-subsection>:is(h3,h4)>.heading-anchor{opacity:.55}
+#paper :is(h3,h4):hover>.heading-anchor,
+#paper :is(h3,h4):focus-within>.heading-anchor{opacity:1}
+.paper-head h1{overflow-wrap:anywhere}
+#paper .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:20px 0}
+#paper .cols .panel{min-width:0;padding:18px;border:1px solid var(--cp-border);border-radius:6px;background:var(--cp-surface-soft)}
+#paper .cols .panel>:is(h3,h4){margin-top:0}
+@media(max-width:700px){#paper .cols{grid-template-columns:1fr}}
+.paper-author-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:16px 0}
+.paper-author-controls label{display:grid;gap:6px;font-size:13px}
+.paper-author-controls select,.paper-author-controls button{
+ font:13px var(--cp-sans);padding:9px 12px;border:1px solid var(--cp-border);
+ border-radius:4px;background:var(--cp-surface);color:var(--cp-text)
+}
+/* Lift dark surfaces without turning every panel into a saturated accent. */
+html[data-palette][data-theme="dark"]{
+ --cp-bg:#24262c;--cp-surface:#2c2e35;--cp-surface-soft:#32343c;
+ --cp-text:#e1e2e7;--cp-text-muted:#b8bbc5;--cp-text-soft:#b3b6c0;
+ --cp-border:#494c56;--cp-border-strong:#80848f;
+ --cp-blue-ink:color-mix(in srgb,var(--cp-link) 65%,var(--cp-text));
+ --cp-blue-soft:color-mix(in srgb,var(--cp-link) 6%,var(--cp-surface));
+ --cp-blue-border:color-mix(in srgb,var(--cp-link) 18%,var(--cp-border));
+ --cp-overlay:rgba(20,22,27,.65)
+}
+@media print {
+ html[data-palette][data-theme]{
+  color-scheme:light;--cp-bg:#fff;--cp-surface:#fff;--cp-surface-soft:#f5f5f5;
+  --cp-text:#242424;--cp-text-muted:#555;--cp-text-soft:#555;
+  --cp-border:#ddd;--cp-border-strong:#999;--cp-link:#0078d4;
+  --cp-blue-ink:#075baf;--cp-blue-soft:#f2f6fb;--cp-blue-border:#d9e2ec;
+  --syntax-key:#075baf;--syntax-string:#206943;--syntax-number:#965013;
+  --syntax-keyword:#7950a9;--syntax-comment:#586b7c
+ }
+ #paper .paper-native-subsection{break-inside:auto}
+ #paper h4{break-after:avoid;font-size:11pt}
+}

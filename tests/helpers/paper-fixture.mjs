@@ -46,14 +46,21 @@ export function fixture(t, identifier = 'research-and-investigation', options = 
       }).join('');
   });
   fields.SECTION_3_HTML += '<details data-reader-depth="1" id="depth-one"><summary>Supporting detail</summary>' +
-    '<p>Optional synthetic supporting detail.</p><details data-reader-depth="2" id="depth-two">' +
+    '<p>Optional synthetic supporting detail.</p><details data-reader-depth="2" data-paper-reference="true" id="depth-two">' +
     '<summary>Technical reference</summary><p id="deep-target">Synthetic reference only.</p></details></details>' +
-    '<pre id="fixture-code"><code class="language-json">{\n  "sample": true\n}</code></pre>';
+    '<p><a href="#deep-target">Read the technical reference</a></p>' +
+    '<pre id="fixture-code"><code class="language-json">{\n  "sample": true\n}</code></pre>' +
+    '<figure class="architecture" id="fixture-diagram"><div class="diagram-wrapper"><svg class="diagram" viewBox="0 0 640 180" role="img" aria-label="Synthetic local to remote flow">' +
+    '<rect x="12" y="12" width="270" height="130" rx="8" fill="var(--cp-surface-soft)" stroke="var(--cp-border)"></rect>' +
+    '<text x="35" y="85" fill="var(--cp-text)">Local definition</text><path d="M282 77h64" stroke="var(--cp-link)"></path>' +
+    '<rect x="346" y="12" width="280" height="130" rx="8" fill="var(--cp-surface-soft)" stroke="var(--cp-border)"></rect>' +
+    '<text x="365" y="85" fill="var(--cp-text)">Synthetic processing</text></svg></div><figcaption>Illustration only; nothing is transmitted.</figcaption></figure>';
   Object.assign(fields, options.fields);
   const input = join(directory, 'fields.json');
   const paper = join(directory, 'paper.html');
   writeFileSync(input, JSON.stringify(fields));
-  const generated = runPaper('init', paper, '--type', identifier, '--content', input, '--palette', options.palette || 'azure');
+  const generated = runPaper('init', paper, '--type', identifier, '--content', input, '--palette', options.palette || 'azure',
+    '--template', options.template || 'enriched');
   assert.equal(generated.status, 0, generated.stdout + generated.stderr);
   const receipt = join(directory, 'review.json');
   return { directory, paper, receipt, selected, fields };

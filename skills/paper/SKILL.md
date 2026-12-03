@@ -50,14 +50,16 @@ Honor authorized project-specific constraints and voice supplied by the caller.
 Do not import another project's private context, identity, service decisions,
 brand, role or authority into a reusable skill or a shareable paper.
 
-## 2. Author HTML, with progressive depth
+## 2. Author HTML, with native linked depth
 
 **Canonical papers are HTML only. Always start with the bundled templates.
 Do not produce a Markdown paper or maintain a parallel Markdown version.**
 JSON inputs and review receipts are internal tooling, not replacement papers.
 
-Use [the enriched template and component catalog](assets/paper.html), or one
-of the seven standalone starters in `templates/`. Read
+Use [the enriched template and component catalog](assets/paper.html),
+the optional [Product story layout](assets/product-story.html), or one
+of the seven standalone starters in `templates/`. Both layouts share the same
+reading shell and tested runtime. Read
 [the authoring contract](references/authoring.md) before copying components.
 Keep the templates' structure and reader behavior instead of inventing an
 unrelated shell.
@@ -67,6 +69,7 @@ The bundled helper needs Python 3.9+ standard library only:
 ```text
 python "<skill-base>\scripts\paper.py" init "<authorized-path>\paper.html" --type product-vision --title "Actual title" --palette forest
 python "<skill-base>\scripts\paper.py" init "<authorized-path>\paper.html" --type delivery-roadmap --content "<authorized-path>\fields.json"
+python "<skill-base>\scripts\paper.py" init "<authorized-path>\paper.html" --type product-vision --template product-story --palette azure
 ```
 
 Use the platform's actual Python executable and host-provided skill base.
@@ -78,24 +81,36 @@ No tool setup, package installation, server or publication is a side effect.
   Put actual semantic coverage under h3/h4. Each group has a useful overview.
 - Every paper has actual definitions in **`#terminology`**, including meaningful
   distinctions and limits. Definitions do not prove stakeholder agreement.
-- Retain **Overview**, **Product & delivery**, and **Technical & evidence**
-  personas. Reader selection changes depth, not permission, evidence or authority.
-  Every main group supports independent expansion.
-- Put advanced code, full inventories, scenarios and detailed evidence in
-  labelled `details[data-reader-depth="1"]` or `"2"`. Keep the main argument,
-  material risk, scope exclusions and decision conditions visible in Overview.
+- Use visible native h3/h4 subsections, stable source-level IDs and `#` links.
+  Remove collapsibles, persona/theme dropdowns, depth/reset controls and footers.
+  Retain light/dark, print/PDF, progress, back-to-top and mobile Contents.
+  Keep sources/evidence in the final group, never in a footer. Do not repeat a
+  former summary title inside its subsection.
+- Use the **1,040px left-aligned reading frame**, shared **1,560px header/document
+  container**, 210px navigation rail and 36px gap. Align the header brand with
+  the navigation and subsection titles with their content. All themes keep
+  this geometry; mobile remains a single column.
+- Keep advanced code, inventories, scenarios and detailed evidence visible in
+  appropriately titled subsections. Preserve existing IDs and historical
+  deep links, including when moving or regrouping content.
 - Keep the core narrative within **1,500 words**. Preserve requested reference
-  depth without concealing an oversized argument to game the budget.
+  depth without concealing an oversized argument to game the budget. Genuine
+  exhaustive reference blocks may use `data-paper-reference="true"`; that
+  material remains visible and must not contain a relabelled core argument.
 - Use the optional components only when they help the reader. The full catalog
   is authoring inspiration; **remove it from finished papers**. Keep all desired
   evidence and requested examples, not all sample UI.
 - Make diagrams explain boundaries and connected flows with concise labels.
   Use inline accessible SVG, caption/key and sufficient detail, not walls of
   disconnected text. Keep full-overview fit, expansion, pan/zoom and mobile use.
-- The author sets `paper-default-palette`; readers can override it and use
-  **Use default**. Twelve themes vary color, offline system fonts, spacing,
-  reading width and CSS header placement, never HTML structure or reading order.
+- The author sets `paper-default-palette`; theme preview/default/export controls
+  belong only in the author catalog, not the finished toolbar. Twelve themes
+  vary color, offline system fonts, spacing and header treatment while keeping
+  the wide left-aligned frame, HTML structure and reading order.
   Use [the theme presets](references/theme-presets.json); do not load remote fonts.
+- When restyling, preserve authored facts, quotes, numbers, byte-identical source
+  tables, evidence limits, confirmed authorship and historical revision dates.
+  Do not turn a styling edit into an unrequested rewrite or source refresh.
 - Use safe syntax-highlighted code, exact-copy behavior and meaningful data.
   Label synthetic charts, animation and what-if models. They never run live
   work, approve readiness or claim actual deployment.
@@ -146,9 +161,13 @@ well-formed HTML file with a sound argument.
    does not. Do not auto-fill passes or fabricate source verification.
 3. Use **Playwright first** for browser/HTML checks when available. Verify the
    actual output offline, desktop and narrow phone layouts, keyboard/anchors,
-   light/dark appearance, persona/section controls and any included diagrams,
+   light/dark appearance, native links and any included diagrams,
    animation, syntax highlighting and roadmap. Check print and reduced motion
-   when those behaviors changed. Record only checks actually performed.
+   when those behaviors changed. For shell/runtime changes, also reopen a
+   browser-saved copy and test a sandboxed `about:srcdoc` preview. Internal links
+   must stay in the document. Capture `window` error events as well as exceptions
+   and console errors; fix ResizeObserver feedback rather than suppressing it.
+   Record only checks actually performed.
    If a required source or browser check is unavailable, retain an explicit hold;
    a draft may be shown as incomplete, never claimed review-ready.
 4. Complete the hash-bound receipt and run:
