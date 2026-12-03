@@ -110,8 +110,12 @@ invent ADRs for routine local design choices.
 5. Push only the dedicated branch. Reconcile any existing PR, otherwise create
    with `gh pr create --draft --base <base> --head <branch>`, following the
    project's PR template. Include scope, issue links, open decisions and checks.
+   Apply the [issue-closure contract](../pr/SKILL.md#issue-closure): use
+   `Closes #ID` for a fully completed specification issue, not a broader feature
+   whose implementation remains open. Partial/related issues use non-closing references.
 6. Verify the PR is a draft with the intended repository, base, head, commit and
-   files. Return its canonical URL and blockers. Do not ready, merge, or implement
+   files, and verify closing clauses/linkage under that contract. Return its
+   canonical URL and blockers. Do not ready, merge, or implement
    the spec as an automatic follow-on.
 
 If publication is blocked, retain the work and explain the precise blocker;

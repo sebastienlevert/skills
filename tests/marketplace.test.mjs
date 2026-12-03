@@ -79,6 +79,24 @@ test('renamed PR skills leave no stale routing, policy or bundled contract refer
   }
 });
 
+test('PR creators require closing links for completed issues without closing partial or stacked work early', () => {
+  const pr = readFileSync(join(root, 'skills', 'pr', 'SKILL.md'), 'utf8');
+  assert.match(pr, /## Issue closure/);
+  assert.match(pr, /For every issue the PR fully completes, require[\s\S]*`Closes #ID`[\s\S]*PR body/);
+  assert.match(pr, /`Closes owner\/repo#ID`[\s\S]*Repeat the keyword/);
+  assert.match(pr, /`Refs #ID`[\s\S]*is not a substitute/);
+  assert.match(pr, /Use `Refs #ID` only for related or partial work/);
+  assert.match(pr, /Assessment reports[\s\S]*without editing/);
+  assert.match(pr, /default branch[\s\S]*non-default-base PR[\s\S]*automatic closure pending/);
+  assert.match(pr, /Do not[\s\S]*manually close an issue to work around this limitation/);
+  assert.match(pr, /After publication[\s\S]*closingIssuesReferences[\s\S]*no unintended[\s\S]*unavailable[\s\S]*delivery gap/);
+  for (const name of ['implement', 'new-spec', 'new-adr', 'plan-issue']) {
+    const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.ok(text.includes('[issue-closure contract](../pr/SKILL.md#issue-closure)'), name);
+    assert.ok(text.includes('Closes #ID'), `${name}: completed issues require closing clauses`);
+  }
+});
+
 test('rejects compatibility-manifest version drift', (t) => {
   const directory = fixture(t);
   editJson(directory, '.claude-plugin/plugin.json', (value) => {

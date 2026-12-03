@@ -56,7 +56,7 @@ Respect the project's issue form while including the complete plan in its body:
 | Implementation | Ordered coherent edit batches, prerequisites, dependencies and expected outcomes. |
 | Decisions and blockers | Assumptions, material open decisions, unavailable capabilities and the next authorized step. Do not invent a decision to make the plan look complete. |
 | Verification | Focused checks, real-entry-point/functional or contract scenarios, final required gates, commands/selectors, expected results and prerequisites. Mark proposed versus already executed evidence; retain valid reuse. |
-| Delivery | Actual/planned base, branch/worktree strategy, push/draft-PR rules and source/tracking-issue linkage. |
+| Delivery | Actual/planned base, branch/worktree strategy, push/draft-PR rules, completed closing targets (`Closes #ID`) versus partial/related context (`Refs #ID`), and the [issue-closure contract](../pr/SKILL.md#issue-closure)'s verification. |
 | Risk and recovery | Material compatibility/permission/operational risks and proportionate recovery when relevant. |
 
 Keep the plan proportionate but self-contained and actionable. A chat summary,

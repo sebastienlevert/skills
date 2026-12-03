@@ -333,10 +333,15 @@ and report exactly what remains; never silently present it as validated delivery
    ```
 
    Include the outcome, bounded changes, verified execution-plan issue, relevant
-   source issue/spec references, checks and material limitations. Use `Closes`
-   only for an issue the change actually completes; do not accidentally close a
-   source issue, parent epic or unrelated task merely because it was referenced.
+   source issue/spec references, checks and material limitations. Follow the
+   [issue-closure contract](../pr/SKILL.md#issue-closure): require `Closes #ID` in
+   the PR body for every fully completed issue, including the execution-plan issue
+   when its whole plan is satisfied. Do not substitute `Refs #ID` for completed
+   work; reserve non-closing references for partial/related work and incomplete
+   source issues or parent epics.
 5. Verify the canonical PR URL, draft state, base/head revisions and changed files.
+   Read back the closing clauses and verify GitHub's closing-issue linkage as
+   specified by that contract; report non-default-base closure as pending.
    Reconcile uncertain push/create delivery before retrying; do not duplicate PRs.
 6. Return the tracking issue and draft PR URLs, concise result, blockers and material
    verification limits. Keep the worktree available for follow-ups. Do not delete
@@ -379,3 +384,5 @@ and report exactly what remains; never silently present it as validated delivery
 - Test planning and readiness reuse existing evidence without mandatory extra
   artifacts, model calls, review casts or duplicate test runs.
 - Delivery is a verified draft PR, not local-only commits or a launch command.
+- Fully completed issues have verified PR-body closing clauses, not merely
+  references; partial work stays open and stacked closure is not overstated.
