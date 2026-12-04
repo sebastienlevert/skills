@@ -47,6 +47,8 @@ another**, refreshing the base between items. `--merge` implies `--ship --merge`
 legacy `--mode merge` is equivalent. Use `--ship` alone for Ship's review/proof
 lifecycle without merge, or no flags for the existing draft workflow.
 Default selection remains one issue; an explicit list is finite and ordered.
+The default budget is five correction cycles per issue, including review-driven
+fixes; stop earlier when complete and preserve consumed counts across Ship/resume.
 Each item reaches its selected endpoint before the next starts. A blocker,
 pending Ship child or queued merge pauses the batch, preserving its cursor and
 receipts for resume; queue admission is not a completed merge.

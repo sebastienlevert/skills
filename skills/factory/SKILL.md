@@ -59,11 +59,17 @@ for one explicitly selected by the user.
 **`--merge` implies `--ship --merge`.** Legacy `--mode merge` has the same
 authority and route. An explicit non-merge mode combined with `--merge` is a
 conflict: reject it before implementation rather than silently widening authority.
-`--ship` alone never implies ready or merge. Default to **at most two correction
+`--ship` alone never implies ready or merge. Default to **at most five correction
 cycles per issue**; honor explicit finite limits and retain consumed cycles on
 resume and across a Ship handoff.
 One cycle is a coherent correction batch followed by its affected verification;
 count unsuccessful batches too, and share the remaining count with every owner.
+The initial implementation and review-only passes do not consume correction
+cycles. Scoped review-driven improvements and their re-reviews are expected work:
+continue through cycles three to five when needed, but stop as soon as the
+selected endpoint is satisfied. Do not spend the remaining budget on unrelated
+polish. Ship's separate safeguard for consecutive unsuccessful attempts at the
+same root cause still applies; it does not cap productive review-driven fixes.
 
 Plan-only/dry-run requests describe the canonical list, effective mode, owner
 route and limits without writes, issue creation or schedules. A request to
