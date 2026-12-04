@@ -20,7 +20,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
 | [implement](skills/implement/SKILL.md) | Create a full-plan issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
-| [factory](skills/factory/SKILL.md) | Orchestrate issue-to-PR delivery. |
+| [factory](skills/factory/SKILL.md) | Deliver an ordered issue list sequentially; `--ship` uses Ship and `--merge` implies Ship through merge. |
 | [pr](skills/pr/SKILL.md) | Assess readiness, publish, or explicitly mark a PR ready. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
@@ -41,6 +41,15 @@ issue contains the complete current plan even when a source issue/PR already
 exists. `/plan-issue` reuses `/new-issue` for creation; other workflows reuse this
 owner rather than duplicating planning. Interrupted executions recover their
 verified issue, and material plan changes update its full body before edits.
+
+`/factory owner/repo#123 owner/repo#124 --merge` delivers those issues **one after
+another**, refreshing the base between items. `--merge` implies `--ship --merge`;
+legacy `--mode merge` is equivalent. Use `--ship` alone for Ship's review/proof
+lifecycle without merge, or no flags for the existing draft workflow.
+Default selection remains one issue; an explicit list is finite and ordered.
+Each item reaches its selected endpoint before the next starts. A blocker,
+pending Ship child or queued merge pauses the batch, preserving its cursor and
+receipts for resume; queue admission is not a completed merge.
 
 `/ship --merge` is scoped conditional consent to ready and merge when current
 review, required tests and verified delivery proof pass: no second `--ready`,

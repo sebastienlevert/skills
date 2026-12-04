@@ -97,6 +97,57 @@ test('PR creators require closing links for completed issues without closing par
   }
 });
 
+test('Factory normalizes merge through Ship while keeping plain draft and Ship modes non-merging', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  const modes = factory.slice(factory.indexOf('### Normalize modes before execution'),
+    factory.indexOf('## One active issue'));
+  const rows = modes.split('\n').filter((line) => line.startsWith('|'));
+  const row = (start) => rows.find((line) => line.startsWith(`| ${start} |`)) ?? '';
+  assert.match(row('No flags, or `--mode draft` without `--ship`'), /no readying, approval or merge/);
+  assert.match(row('`--mode ready` without `--ship`'), /no native approval or merge/);
+  assert.match(row('`--ship` or `--ship --mode draft`'), /ship --approval off[\s\S]*no readying or merge/);
+  assert.match(row('`--ship --mode ready`'), /ship --ready --approval off[\s\S]*no merge/);
+  assert.match(row('`--merge`, `--ship --merge`, or legacy `--mode merge`'), /ship --merge/);
+  assert.match(modes, /non-merge mode combined with `--merge`[\s\S]*reject[\s\S]*before implementation/);
+  assert.match(factory, /hand off \*\*immediately after implement's verified draft\*\*/);
+  assert.match(factory, /Do not run a separate Factory review\/repair\/readiness pipeline first/);
+  assert.doesNotMatch(factory, /gh pr merge|--match-head-commit|Factory may then submit|review` publish the supported approval/);
+});
+
+test('Factory batch contract blocks the next issue until its selected endpoint and owned child cleanup', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  assert.match(factory, /deduplicate aliases[\s\S]*preserving the first occurrence[\s\S]*supplied order/);
+  assert.match(factory, /Reject empty, ambiguous or[\s\S]*mixed-repository lists/);
+  assert.match(factory, /At most one active item/);
+  assert.match(factory, /Refresh the actual remote base[\s\S]*before[\s\S]*each new item/);
+  assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan\/PR/);
+  assert.match(factory, /pause the[\s\S]*batch; do not start the next issue/);
+  assert.match(factory, /Actual verified MERGED state and merge commit/);
+  assert.match(factory, /queue admission is \*\*queued, not merged\*\*/);
+  assert.match(factory, /child already merged[\s\S]*not implemented again/);
+  assert.match(factory, /malformed,[\s\S]*missing or mismatched state blocks writes/);
+  assert.match(factory, /remaining\s+correction budget, not a fresh allowance/);
+  assert.match(factory, /continuation is unavailable[\s\S]*paused batch[\s\S]*awaiting resume/);
+  assert.match(factory, /\[PR issue closure\]\(\.\.\/pr\/SKILL\.md#issue-closure\)/);
+});
+
+test('Ship explicitly accepts scoped Factory consent and returns terminal results without advancing the batch', () => {
+  const ship = readFileSync(join(root, 'skills', 'ship', 'SKILL.md'), 'utf8');
+  const caller = ship.slice(ship.indexOf('### Factory caller contract'), ship.indexOf('An explicit start authorizes'));
+  assert.match(caller, /original user's conditional[\s\S]*`--merge` consent/);
+  assert.match(caller, /Direct Ship invocations keep their existing behavior/);
+  assert.match(caller, /verified parent batch ID\/state path[\s\S]*frozen-list cursor/);
+  assert.match(caller, /recover[\s\S]*same matching child[\s\S]*remaining budget/);
+  assert.match(caller, /inactive \*\*caller handoff\*\*[\s\S]*rather than asking/);
+  assert.match(caller, /stop only this child's owned jobs[\s\S]*uncertain cleanup/);
+  assert.match(caller, /Only the Factory owner[\s\S]*may advance its cursor/);
+  const watch = readFileSync(join(root, 'skills', 'ship', 'references', 'watch-contract.md'), 'utf8');
+  assert.match(watch, /Factory caller, only when explicitly bound/);
+  assert.match(watch, /Before any child write[\s\S]*current issue\/cursor\/PR[\s\S]*parent is not stopped or completed/);
+  assert.match(watch, /review\/watch\/approval\/merge ticks never\s+start another issue/);
+  assert.match(watch, /remaining correction budget is exhausted[\s\S]*never reset that shared[\s\S]*counter/);
+});
+
 test('rejects compatibility-manifest version drift', (t) => {
   const directory = fixture(t);
   editJson(directory, '.claude-plugin/plugin.json', (value) => {
