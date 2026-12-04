@@ -60,6 +60,12 @@ maintainer sign-off where the trusted base policy permits it. Native required
 reviews, CODEOWNERS and hard policy gates remain; session consent is not a
 GitHub approving review. Plain `/ship` still hands off rather than merging.
 
+Ship watches each PR with **one sequential checkpoint**, not separate review,
+watch, approval and merge timers. It reads a shared status snapshot, runs only
+due owners in order, reuses unchanged evidence, and stops on completion or a
+stable blocker unless continued watching was explicitly requested. Legacy owned
+timers must be verified retired before their replacement is activated.
+
 `/address`, `/resolve` and `/review` support `--watch`: run once immediately,
 then repeat after **1h, 2h, 4h, 12h, then every 24h** while enabled. Newly detected
 GitHub activity requiring action within that skill's scope resets the next wait

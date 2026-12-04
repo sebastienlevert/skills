@@ -154,6 +154,60 @@ test('Ship explicitly accepts scoped Factory consent and returns terminal result
   assert.match(watch, /remaining correction budget is exhausted[\s\S]*never reset that shared[\s\S]*counter/);
 });
 
+test('Ship schedules one short checkpoint rather than independent role prompts', () => {
+  const ship = readFileSync(join(root, 'skills', 'ship', 'SKILL.md'), 'utf8');
+  const prompts = [...ship.matchAll(/^\/every .+$/gm)].map((match) => match[0]);
+  assert.equal(prompts.length, 1, 'one native prompt template for every phase');
+  assert.match(prompts[0], /^\/every <checkpoint-cadence> Ship checkpoint/);
+  assert.match(prompts[0], /run <run-id>, generation <generation>, state <absolute-state-path>/);
+  assert.ok(prompts[0].length < 500, 'history and procedures belong in the record/contract');
+  assert.match(ship, /at most one active native checkpoint schedule per PR\/run/);
+  assert.match(ship, /`--review-every`[\s\S]*`--merge-every`/);
+  assert.match(ship, /shortest enabled cadence[\s\S]*do not silently discard a requested shorter cadence/);
+  assert.match(ship, /dirty prerequisite[\s\S]*do not wait an\s+extra interval/);
+  assert.match(ship, /after work settles/);
+  assert.match(ship, /Do not invent self-paced\/one-shot creation fields/);
+  assert.match(ship, /queued prompts:[\s\S]*not\s+their display or model-turn overhead/);
+  assert.doesNotMatch(ship, /create the review\/watch prompts|Add the approval\s+prompt|Add a merge prompt/);
+});
+
+test('Ship checkpoint dispatches due owners sequentially without weakening proof, consent or Factory guards', () => {
+  const contract = readFileSync(join(root, 'skills', 'ship', 'references', 'watch-contract.md'), 'utf8');
+  const pass = contract.slice(contract.indexOf('## Sequential checkpoint pass'),
+    contract.indexOf('## Legacy schedule migration'));
+  const phases = ['Resolve/watch', 'Review', 'Prove', 'Readiness/approval', 'Merge', 'Settle/handoff'];
+  const positions = phases.map((name, index) => pass.indexOf(`${index + 1}. **${name}:**`));
+  assert.ok(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1])));
+  assert.match(pass, /one shared compact snapshot/i);
+  assert.match(pass, /only due owners sequentially/);
+  assert.match(pass, /Persist phase receipts[\s\S]*unchanged valid evidence is not due work/);
+  assert.match(pass, /Self-author contribution is cached unavailable/);
+  assert.match(pass, /only with explicit recorded merge authority[\s\S]*every current\s+policy\/native gate/i);
+  assert.match(pass, /fails or changes blocks its dependent phases/);
+  assert.match(pass, /no pending repair[\s\S]*next\s+bounded pass, never a recursive same-pass/);
+  assert.match(pass, /Use original correction limits and the Factory caller contract/);
+  assert.match(pass, /exhausted budget blocks new repairs, not completion of review\/proof/);
+  assert.match(pass, /Component owners never schedule a checkpoint or resume another Factory issue/);
+  assert.match(pass, /stable human-only blocker or an exhausted repair budget[\s\S]*prevents a required repair[\s\S]*cancel owned jobs and report once/);
+});
+
+test('Ship rejects stale ticks and cannot replace uncertain or unfinished owned schedules', () => {
+  const contract = readFileSync(join(root, 'skills', 'ship', 'references', 'watch-contract.md'), 'utf8');
+  assert.match(contract, /Before any GitHub reads\/writes[\s\S]*obsolete\/missing checkpoint[\s\S]*duplicate running pass[\s\S]*nextEligibleAt/);
+  assert.match(contract, /reconcile its actual owned execution[\s\S]*timestamp alone cannot release unknown work/);
+  assert.match(contract, /A late tick|No catch-up replay/);
+  assert.match(contract, /Before starting a pass, record its running pass ID\/generation/);
+  const migration = contract.slice(contract.indexOf('## Legacy schedule migration'),
+    contract.indexOf('## Cheap probe'));
+  assert.match(migration, /same run and original authority/);
+  assert.match(migration, /unknown ownership is a blocker/);
+  assert.match(migration, /cancel \*\*all verified legacy owned IDs\*\*[\s\S]*verify cancellation[\s\S]*increment generation/);
+  assert.match(migration, /uncertain[\s\S]*no replacement create/);
+  assert.match(migration, /old component prompt returns\s+locally before any GitHub reads\/writes/);
+  assert.match(migration, /No cross-session edits/);
+  assert.match(migration, /never resets consumed repair budgets/);
+});
+
 test('rejects compatibility-manifest version drift', (t) => {
   const directory = fixture(t);
   editJson(directory, '.claude-plugin/plugin.json', (value) => {

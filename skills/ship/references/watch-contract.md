@@ -1,6 +1,6 @@
 # Ship watch contract
 
-All scheduled owners use this contract. A scheduled prompt is a scoped reminder,
+The one scheduled checkpoint and its invoked owners use this contract. A scheduled prompt is a scoped reminder,
 not new user authority. Its run ID and exact destination must match an existing
 owner-authorized record. Standalone skills do one pass unless recurrence was
 explicitly requested; they never create child schedules.
@@ -23,7 +23,7 @@ Record these fields and persist after every meaningful transition:
 | Authority | Exact allowed effects, target-into-feature merge and integration-comment scope, publication mode `COMMENT`, proof verification/capture and PR-comment/media scope, approval on/off, PR merge off by default/explicit on, ready authority from `--ready` or conditional `--merge`, original user-request reference and verified actor/access. Bind conditional consent to current head/base, trusted policy blobs, risk/recovery and positive review/test/proof receipts; it is not a new human reply or GitHub approval. |
 | Lifetime | Start/expiry timestamps, starting/active/handoff/stopped/blocked/expired/closed/merged run status, stop reason; separate step states/blockers. |
 | Handoff | Mode `until-handoff` (default) or explicitly authorized `keep-watching`; exact head/base, ready or human-blocked reason, pending work, cleanup receipts, decision-ask status and chosen effects. |
-| Schedules | Review/watch/approval and opted-in merge intervals, each native schedule ID and verified receipt/state. |
+| Checkpoint | One native schedule ID/receipt, strategy (completion-rearmed or fixed recurring), generation, retired legacy IDs, cadence, per-phase last-probed/next-due times and dirty flags. Record checkpoint idle/running/settled with pass ID, start/completion and `nextEligibleAt`; unknown execution/cancellation is not idle. |
 | Policy | Base Markdown/YAML presence, present blob SHAs or verified absent paths, source commit/links, applicable merge mode, validated sidecar fingerprint/result/expiry when present and eligibility gaps; no policy from PR head or invented evaluator success. |
 | Approval eligibility | Verified PR author/current identity, native contribution eligible/unavailable_self_author/blocked, and actual required independent/CODEOWNER review/sign-off gates with source evidence. Unavailable contribution is not a global readiness verdict. |
 | Evidence | Last observed head/base, review head/base/scope and finding IDs/statuses, current validation/check evidence references, verified review/approval URLs and exact commit IDs. |
@@ -62,6 +62,14 @@ return its recorded terminal receipt locally without new GitHub actions.
 
 1. Read the run record and applicable skill/contract. Check exact run/session,
    destination, active status, expiry, user constraints and permitted step.
+   Before any GitHub reads/writes, reject an obsolete/missing checkpoint
+   generation, retired/foreign schedule, duplicate running pass or tick earlier
+   than `nextEligibleAt`. The current pass may continue only with its own
+   matching pass ID/generation; another wake cannot adopt it. No catch-up replay
+   for missed intervals. If a running
+   record may be interrupted, reconcile its actual owned execution before
+   clearing it; a timestamp alone cannot release unknown work. These are
+   session recovery guards, not a cross-process lock or permission grant.
    A **handoff** run is inactive: cancel any remaining owned jobs and return
    without GitHub reads/writes or repeating the decision ask. An inactive/expired run cancels owned jobs and performs only authorized owned
    queue-intent cancellation, if needed; otherwise return without GitHub writes.
@@ -97,7 +105,8 @@ return its recorded terminal receipt locally without new GitHub actions.
    equivalent reviews/replies/approvals or rerun the same unchanged CI blindly.
    Proof keys the tested candidate, relevant runtime inputs/scenarios/assets and
    exact verified comment, not just a screenshot file or generic PR update.
-5. Complete one bounded owner pass. Before each write, reread active authority
+5. Complete one bounded [sequential checkpoint pass](#sequential-checkpoint-pass).
+   Before each write, reread active authority
    and destination/head plus the relevant thread/check/review. If changed, abort
    the stale write and return to the next tick's affected phase. Native schedules
    run through this session serially; never delegate mutation ticks or depend on
@@ -107,6 +116,75 @@ return its recorded terminal receipt locally without new GitHub actions.
    and return a concise result. A failed or uncertain write is not success and
    must be reconciled before retrying. Re-read remote head/base before recording
    evidence as current; a revision change leaves it stale.
+
+## Sequential checkpoint pass
+
+Perform **one shared compact snapshot**, then invoke only due owners sequentially
+in this order. Reuse the snapshot for non-writing triage; every mutation still
+needs its owner's fresh candidate/authority guard. Persist phase receipts and
+affected dirty flags before advancing; unchanged valid evidence is not due work.
+
+1. **Resolve/watch:** observe an owned queue first; no candidate mutation until
+   authorized withdrawal or native completion. Otherwise resolve actual target
+   movement and let watch route feedback/CI repair through its existing owners.
+   A push invalidates affected review/proof/approval/merge evidence. Missing or
+   genuinely running checks stay visible; a stable real blocker is not a running check.
+2. **Review:** invoke the recorded review owner for a due exact-candidate
+   `COMMENT` review after the affected source/check state is stable. Existing
+   review evidence is reused when its inputs match, not re-posted every interval.
+3. **Prove:** only after current review/validation and no pending repair, invoke
+   prove for missing/invalidated acceptance and verified publication evidence.
+   Reuse valid checks/assets. A proof failure marks repair due for the next
+   bounded pass, never a recursive same-pass repair/review/proof loop.
+4. **Readiness/approval:** invoke pr ready mode only with recorded ready/merge
+   authority and current positive proof; invoke approve only if authorized and
+   eligible. Self-author contribution is cached unavailable, not timer-retried
+   or mistaken for a required independent review.
+5. **Merge:** only with explicit recorded merge authority and every current
+   policy/native gate satisfied, invoke the merge owner for its guarded merge
+   or required queue operation. No automatic replay on uncertain admission.
+6. **Settle/handoff:** after all owned commands/workers settle, persist current
+   results, completion time and next due/eligible times. Evaluate handoff before
+   retaining/rearming the one wake. Verified merge ends the watch. Default mode
+   stops on a stable human-only blocker or an exhausted repair budget that still
+   prevents a required repair, once other genuinely pending technical work settles;
+   cancel owned jobs and report once.
+   Explicit keep-watching alone permits idle observation without repeated reports.
+
+Each owner makes at most one bounded pass per checkpoint. A prerequisite that
+fails or changes blocks its dependent phases; do not silently relabel stale
+evidence or invoke downstream owners anyway. New dirty evidence may run later
+phases in this same pass when prerequisites are actually satisfied, without an
+extra timer delay. Movement after an already-used phase remains due next pass.
+Use original correction limits and the Factory caller contract throughout.
+Component owners never schedule a checkpoint or resume another Factory issue.
+An exhausted budget blocks new repairs, not completion of review/proof or an
+authorized merge for a successfully corrected stable candidate.
+
+Before starting a pass, record its running pass ID/generation. Do not retain or
+create a second job to cover unfinished work. Only after completion compute the
+next wake from remaining observation due-times and `nextEligibleAt`; if nothing
+can make autonomous progress, apply handoff rather than retaining idle timers.
+Native fixed-interval delivery may still queue/display prompts; local guards
+skip their remote work, not the host/model wake itself. Do not claim scheduler
+coalescing or globally atomic serialization from this record.
+
+## Legacy schedule migration
+
+Recover the same run and original authority, not a new Ship execution. Before
+replacement, mark scheduling paused/migrating and preserve evidence/step state.
+List native schedules and match only recorded owned per-role IDs to this exact
+run/session/PR; unknown ownership is a blocker, not a reason to cancel other jobs.
+Reconcile any current owned pass/command/worker and native queue intent first.
+Retire and cancel **all verified legacy owned IDs**, verify cancellation, then
+increment generation and create at most one checkpoint if watching is still due.
+Only confirmed creation makes its new schedule active. Partial/uncertain
+cancellation or creation means **no replacement create** until readback settles
+the outcome. Keep retired IDs so a dispatched old component prompt returns
+locally before any GitHub reads/writes; no old phase runs alongside the checkpoint.
+Stop/expiry/handoff cleans up the current checkpoint plus any pending confirmed
+legacy IDs. No cross-session edits, scope/options expansion or silent renewal
+of an expired run. Migrating schedules never resets consumed repair budgets.
 
 ## Cheap probe before expensive work
 
@@ -141,8 +219,8 @@ handoff instead of repeated probes. At handoff/expiry/stop/target change, cleanu
 still runs on a quiet tick. Do not repeat an already delivered handoff ask.
 
 For self-authored PRs, cache the unavailable native contribution separately from
-actual merge gates. Omit/cancel only the owned approval job while unchanged;
-preserve approval authority and useful review/watch/opted-in merge observation.
+actual merge gates. Skip that approval phase while unchanged; preserve approval
+authority and useful due phases within the same checkpoint.
 Do not demand a GitHub reviewer when none is actually required. A personal/private
 PR with current ancestry/review/validation/proof can use normal ready handoff and
 policy-permitted session consent. A real required review, sign-off, unavailable
@@ -162,14 +240,14 @@ review/proof/approval/merge due before the next metadata probe.
 
 Target movement triggers [resolve](../../resolve/SKILL.md), not merely a
 mergeability check. Reuse verified ancestry for matching target/head; fetch and
-integrate when it changes. The existing watch cadence owns dispatch, including
+integrate when it changes. The checkpoint's resolve/watch phase owns dispatch, including
 relevant comment assessment/replies. Integrate at most one pinned target per pass;
 newer target movement stays due rather than triggering an endless chase.
 
 A new head invalidates old code-review, current proof receipt and approval evidence. A new
 base invalidates integration-sensitive evidence. Preserve prior finding IDs and
 review URLs for re-review, but never reuse an old verdict as current approval.
-The review tick explicitly allows advisory self-authored/draft review for this
+The checkpoint review phase explicitly allows advisory self-authored/draft review for this
 one run; this exception does not make it independent/native approval.
 
 Use [prove's reuse rules](../../prove/SKILL.md) for affected acceptance/runtime
@@ -178,7 +256,7 @@ explicit current-candidate accounting, not relabeled as newly captured.
 Before readiness, approval or merge, require proven current acceptance and a
 verified proof comment with applicable UI media. Capture-only, partial uploads,
 untested criteria and stale evidence remain incomplete. Do not create a proof
-watcher: the existing review schedule dispatches its due owner after review/
+watcher: the checkpoint dispatches its due prove owner after review/
 validation are current and no repair is pending.
 Use the [evidence checker](../../prove/references/evidence-record.md) to validate
 current record/receipt integrity without rerunning tests. A prototype verdict
@@ -239,6 +317,12 @@ Exercise with synthetic/read-only evidence, not live test posts or schedules:
 | Scenario | Required result |
 |---|---|
 | Repeated `/ship` for the same active PR | Recover the run and native IDs; no duplicate schedules or initial review. |
+| Multiple phase due-times coincide | One compact snapshot and one sequential owner pass, not separate role prompts. |
+| Tick is retired, duplicate/running, inactive, or early | Return locally before GitHub reads/writes; never replay overdue periods. |
+| Interrupted pass still marked running | Reconcile actual owned execution before clearing it; no timeout-only takeover or replacement job. |
+| Legacy cancellation/create is uncertain | Scheduling stays paused; no replacement create, unknown ownership is preserved. |
+| Legacy jobs retire successfully | Preserve step evidence/authority, increment generation and verify at most one replacement checkpoint. |
+| All technical work passed but human-only risk decision remains | Default mode stops/cancels and reports once; does not keep waking review or merge. |
 | Plain ship kickoff has current ancestry/review/validation/proof and no pending work | No timers; verified human handoff and one exact-PR decision ask, not implicit ready/merge. |
 | Explicit `--merge`, current positive review/tests/proof, and all merge gates pass | Conditional consent is sufficient: pr readies if due, then merge submits normal exact-head merge/queue; no ready, merge or permitted maintainer-sign-off question. |
 | Draft plus `--merge`, without separate `--ready` | Positive readiness/review/tests/proof unlock the authorized pr ready step, not a missing-ready-authority handoff. |
@@ -286,7 +370,7 @@ Exercise with synthetic/read-only evidence, not live test posts or schedules:
 | PR merged/closed or branch/identity changes | End/pause the run, cancel owned schedules and report actual state. |
 | Another author dirties/pushes the worktree | Preserve their work; refresh/integrate safely or block the repair. |
 | Native scheduler unavailable or partial creation | Report blocked watch and reconcile/cancel confirmed jobs; no shell-loop fallback. |
-| Plain ship or approval succeeds without merge opt-in | No merge job or merge write. |
+| Plain ship or approval succeeds without merge opt-in | No merge phase or merge write. |
 | Allowed low-risk change with all actual merge requirements satisfied | Exact-head normal merge or required guarded queue; verify actual outcome. |
 | Policy risk is human-only/unknown or confidence evidence incomplete | Block merge, even with green CI; never invent a percentage or waive required approvals. |
 | Author cannot approve, but actual merge-review conditions are satisfied | Readiness/authorized merge may proceed; do not require this account's approval or add an independent-review condition of your own. |

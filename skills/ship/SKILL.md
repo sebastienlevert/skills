@@ -6,8 +6,8 @@ description: >
   feedback/conflicts/CI, prove the requested experience in a PR comment,
   and submit an eligible approval under the target
   repository's root APPROVALS.md. Use for "/ship" or "ship this PR". Orchestrates
-  pr, resolve, review, watch, prove and approve, watching pending work with native /every
-  schedules and stopping for a human handoff when ready or blocked.
+  pr, resolve, review, watch, prove and approve, watching pending work with one
+  sequential native checkpoint per PR and stopping when ready or blocked.
   Explicit --merge supplies conditional ready/merge consent without repeat
   approval prompts, under Simple session or Advanced policy-gated closure;
   --keep-watching opts into idle watching.
@@ -200,8 +200,10 @@ human blocker. This option adds no approval, ready or merge authority.
 3. Create/reuse the session-local run record from the
    [watch contract](references/watch-contract.md). Recover an existing run and
    its scheduler receipts before starting; never create duplicate watchers.
-   Changed options require stopping/reconciling the old jobs before an explicitly
-   authorized replacement. Initialize step-specific dirty flags: resolve,
+   Recover legacy per-role jobs through the
+   [checkpoint migration](references/watch-contract.md#legacy-schedule-migration)
+   before creating their one replacement. Changed options require verified
+   cancellation/reconciliation before a replacement. Initialize step-specific dirty flags: resolve,
    approval, proof and opted-in merge are due after kickoff even without changed
    remote metadata. Legacy runs without ancestry/proof evidence mark them due
    before readiness,
@@ -231,7 +233,8 @@ human blocker. This option adds no approval, ready or merge authority.
    authority, including advisory review of this exact self-authored/draft PR.
    Save head/base, finding IDs, result and review URL. No approval in review.
 6. Invoke `watch` once with those findings and relevant integration comments.
-   Its existing cadence dispatches resolve for later target advances/conflicts.
+   The shared checkpoint dispatches resolve/watch for later target movement,
+   feedback or CI changes; component owners create no timers.
    A fix or integration invalidates the previous
    revision's review/proof/approval evidence; invoke a bounded authored-delta re-review
    before handoff, or mark it due when genuine work remains pending. Never treat
@@ -266,20 +269,18 @@ human blocker. This option adds no approval, ready or merge authority.
    Eligible ready/merge work is still autonomous work, not a reason to hand off.
    Evaluate the **mode-specific handoff** below before creating schedules. If due, finish
    handoff with no new timers. Otherwise, for genuine pending work or explicit
-   `--keep-watching`, create the review/watch prompts below. Add the approval
-   prompt only when approval authority is on and contribution is not intrinsically
-   unavailable for this self-author. Omit/cancel only its owned approval job while
-   that fact remains current; retain the authority flag and other healthy jobs.
-   Add a merge prompt only with explicit merge authority. Actual required reviews
-   are observed through watch/native gates even when no approval job can run.
-   Verify actual schedule IDs/receipts and save them. Initial review
-   and watching do not substitute for creating schedules when a watch is needed.
-   Activate the run only after confirmed creation; failed setup remains blocked
-   with confirmed jobs cancelled. Component blockers stay in step state, not a
-   falsely terminal global state that would cancel the healthy steps.
+   `--keep-watching`, create/reuse **one checkpoint schedule**, not per-role jobs.
+   Its due phases retain their separate authority and evidence gates. A
+   self-author approval contribution is recorded unavailable and never dispatched;
+   actual independent-review requirements remain visible through watch/native gates.
+   Verify the one native schedule ID/receipt and save it. Initial review does
+   not substitute for creating that schedule when a watch is genuinely needed.
+   Mark scheduling active only after confirmed creation; failed/uncertain setup
+   stays blocked without another create. A component blocker does not suppress
+   other useful due phases, but a stable terminal blocker must stop the run.
 9. Return the PR, target integration/reply status, proof comment and step states
    plus the verified handoff/decision ask or
-   actual schedule IDs/cadences, expiry and pending work. **Watching** is an
+   actual checkpoint ID/cadence, expiry and pending work. **Watching** is an
    active watch, not approved or merged; **handoff** is inactive, not merged.
 
 ## Human handoff (default)
@@ -347,53 +348,61 @@ ready/merge authority. A separate user-confirmed merge/ready action invokes its
 owner directly after fresh guards, not a cancelled tick. Report cancellation
 uncertainty honestly.
 
-## Native `/every` prompts
+## One sequential checkpoint
 
-When watching is needed: review **15m**, watch **5m**, approval **15m**, maximum
-watch duration **24h**. Readiness/human handoff normally ends it earlier.
-The review schedule also runs the prove owner when proof is due and prerequisites
-are current; there is no additional proof watcher. It never repeats valid proof
-or recaptures unchanged media just because a timer fires.
-The existing watch schedule dispatches resolve on target/head or relevant
-integration-comment changes; no separate sync watcher or agent session is added.
-An intrinsically unavailable self-author approval contribution has no approval
-timer, even in `--keep-watching`; this does not remove actual required-review
-observation or alter the user's approval/merge authority.
-Opted-in merge defaults to **15m** (`--merge-every`); no merge job otherwise.
-Honor explicit positive cadences/duration; reject invalid options before writes.
-Use Copilot's documented `/every` scheduler, backed by `manage_schedule` when
-provided. Fetch this build's documentation before relying on scheduler behavior.
-`/every` needs experimental support in builds that mark it experimental: report
-an unavailable capability without changing settings or permission mode.
+Keep **at most one active native checkpoint schedule per PR/run**. When kickoff
+finishes or reaches a stable blocker, create none. The checkpoint follows the
+[shared checkpoint pass](references/watch-contract.md#sequential-checkpoint-pass):
+one compact snapshot, then only due owners in dependency order. A timer becoming
+due is not permission to repeat a completed review, proof, test or approval.
+One phase's receipt is the next phase's input, not a reason to refetch the full PR.
 
-Instantiate each prompt with the **absolute state path**, unique run ID, exact
-host/repository/PR and step. Do not schedule the bare `/ship` orchestrator:
+Retain the existing cadence options as internal observation due-times:
+
+| Option/phase | Default | Single-checkpoint behavior |
+|---|---|---|
+| `--watch-every` / resolve, feedback and CI observation | `5m` | Shared remote probe, not a separate watch prompt. |
+| `--review-every` / review and proof observation | `15m` | Inspect changed/due evidence; never repeat valid work merely because time passed. |
+| Eligible approval observation | `15m` | Disabled by `--approval off` or cached self-author unavailability; no role timer. |
+| `--merge-every` / opted-in merge observation | `15m` | Enabled only with explicit merge authority; no role timer. |
+| `--watch-for` | `24h` maximum lifetime by default | Handoff/stop/expiry can end it earlier; cadence does not imply keep-watching. |
+
+Validate explicit positive cadences/duration before writes. A changed input or
+dirty prerequisite makes its affected phases due in this pass; do not wait an
+extra interval to ready/merge an already-qualified candidate. Use the earliest
+enabled observation due-time to choose the one wake. With a fixed-interval native
+tool, use the shortest enabled cadence and retain per-phase due-times in state;
+do not silently discard a requested shorter cadence. After each settled pass,
+set `nextEligibleAt` from completion plus the next required delay. A late tick
+does one current pass, never a catch-up pass for each missed interval.
+
+Fetch this build's scheduler documentation before creating a watch. Prefer a
+native completion-rearmed/self-paced schedule only when its actual tool supports
+creation and rearming; choose/rearm the next wake **after work settles**. If only
+fixed recurring `manage_schedule` is exposed, use its documented `create` with
+`interval` and the short prompt below, and apply the same local eligibility
+guards. Do not invent self-paced/one-shot creation fields, emulate a scheduler
+with a shell loop, or assume host-side coalescing. A recurring host may still
+deliver queued prompts: the stale/early guards prevent their remote work, not
+their display or model-turn overhead.
+
+### Single native prompt
+
+Expand this one template with the exact target, run ID, absolute state path and
+generation; keep evidence/history in state rather than copying it into prompts:
 
 ```text
-/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate mode-specific handoff before unchanged no-op: eligible conditional ready/merge remains due for its owners, not handoff; plain ship asks once, while --merge reports a terminal blocker without reconfirming consent. Verify owned-job cleanup on handoff. Otherwise if review and proof inputs are unchanged return quietly. Invoke the recorded review owner for a due COMMENT-only review; then, only with current review/validation and no pending repair, invoke the recorded prove owner for due acceptance/media and verified PR proof-comment publication. Record both candidates/evidence/receipts and recheck handoff. Reuse valid proof and functional checks. No approval, fixes, native-command substitution, or child schedules.
-/every 5m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate mode-specific handoff with pending resolve work before unchanged no-op; eligible conditional ready/merge stays due, plain ship asks once, and --merge reports a terminal blocker without reconfirming consent. Verify owned-job cleanup on handoff. Otherwise if target/head, ancestry, integration comments, feedback/proof-failure/conflict/CI are unchanged and no owner is due return quietly. Invoke the recorded watch owner, dispatching resolve for unincorporated/unknown target ancestry or integration comments even when mergeable, then scoped feedback/CI repair. Preserve queued/dirty ownership, push validated integration before evidence replies or a deduplicated summary, and mark affected review/proof/approval due. No approval, proof publication, PR merge, extra sessions or child schedules.
-/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Evaluate mode-specific handoff before unchanged no-op; eligible conditional ready/merge stays due for its owners, without another consent question. If this account is the PR author, record native contribution unavailable_self_author and omit/cancel only the recorded approval job; do not turn that into a global blocker or request an independent reviewer unless an actual merge gate requires one. Otherwise if approval inputs are unchanged or a recorded eligibility blocker remains return quietly. Require current verified prove evidence/comment before any approval write. For changed eligible inputs invoke approve under recorded authority and trusted base policy with current review/exact-commit verification, then recheck handoff. No fixes, proof recapture, readying, merge, or child schedules.
+/every <checkpoint-cadence> Ship checkpoint <host>/<owner>/<repo>#<number>, run <run-id>, generation <generation>, state <absolute-state-path>. Follow the recorded watch contract's sequential checkpoint pass; enforce inactive/stale/early guards before remote reads. Run only due owners under recorded authority, reuse evidence, then stop or retain the one wake.
 ```
 
-Only when explicitly authorized merge still needs watching, also instantiate:
-
-```text
-/every 15m For ship run <run-id> at <absolute-state-path>, preflight and delta-probe <host>/<owner>/<repo>#<number> using the watch contract. Require recorded merge authority and current review/tests/verified delivery proof; bind conditional consent under trusted base policy without another ready/merge/permitted-sign-off question. Observe an owned queue entry until completion or verified withdrawal. For a stable real blocker with no useful work in until-handoff mode, mark inactive, cancel/verify owned jobs and report without a permission ask; explicit keep-watching instead retains observation without repeating the blocker. Otherwise if merge inputs are unchanged and no ready/merge step is due return quietly; for due work invoke the recorded pr owner for conditional readying, then the toolkit merge owner under current policy/native checks/independent approvals. Verify normal merge/queue outcome and recheck handoff. No fixes, proof recapture, self-approval, auto-merge, bypass, or child schedules.
-```
-
-With `manage_schedule`, call `create` with the cadence as `interval` and the
-expanded text after the cadence as `prompt`. List and reconcile existing matching
-schedules first; retain each returned ID. Do not execute slash commands through
-PowerShell or invent host schedule IDs. Do not start schedules merely to test this
-skill. If creation is partial/uncertain, reconcile, stop confirmed created jobs,
-and report the watch as blocked rather than claiming all requested jobs are active.
-
-Each prompt must apply the watch contract's handoff check before its unchanged
-no-op path. Each tick checks the contract and cheap delta probe first, loading its owner
-only when actionable work exists. Reuse already loaded skills instead of loading
-them again. Each owner makes **one bounded pass** and returns. Unchanged work is
-a quiet no-op, not another review/comment/CI rerun. Native permissions still apply;
-scheduling never grants a permission or unattended mode.
+Do not schedule bare `/ship` or per-role prompts. List/reconcile native schedules
+before creation, preserve the actual ID/receipt, and increment generation only
+after verified retirement when replacing a job. Unknown creation/cancellation
+means reconcile, not create again. Do not create/rearm a replacement while a
+checkpoint, owned command or worker is unfinished. Expiry/stop/identity change,
+handoff and merge cancel this job plus any verified legacy owned IDs; already
+dispatched old prompts fail locally before GitHub reads/writes. No test schedules,
+child jobs or cross-session mutation. Scheduling grants no authority.
 
 ## Token-efficient operation
 
@@ -408,12 +417,13 @@ establish an unchanged/pass verdict, and each write still needs fresh guards.
 
 ## Status, stop and completion
 
-`status` reads the run record, verifies its native schedule IDs and current PR
+`status` reads the run record, verifies its one native checkpoint ID and any
+pending legacy cancellation receipts, plus current PR
 state, and reports the six step results including target integration/replies and proof/comment status plus
 opted-in merge/queue state; it
 creates no schedules or GitHub writes.
 `stop` marks the record stopped **before** cancelling only this run's recorded
-schedule IDs. Verify cancellation; an uncertain cancellation remains visible.
+checkpoint and verified legacy IDs. Verify cancellation; uncertainty remains visible.
 Already-dispatched ticks must observe the inactive run before any further write.
 For an owned pending queue entry, stop/expiry also requires verified native
 withdrawal before claiming pending merge intent cancelled. Do not remove external
