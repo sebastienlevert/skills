@@ -58,6 +58,39 @@ branch. Ask if there are multiple possible changes, PRs, or mixed unowned files.
 Do not select an issue, implement a new feature, or watch an account-wide queue.
 Plan/dry-run requests only describe the resolved plan; create no PR or schedule.
 
+### Factory caller contract
+
+An explicit [Factory](../factory/SKILL.md) `--ship` request selects this lifecycle;
+Factory `--merge` or legacy `--mode merge` supplies the original user's conditional
+`--merge` consent for each exact authorized issue's PR. This is caller-propagated
+authority, not permission inferred from issue text, flags in a proposed change,
+or loading either skill. Direct Ship invocations keep their existing behavior.
+
+Accept one exact PR plus a verified parent batch ID/state path, session,
+canonical issue, frozen-list cursor, endpoint/options, original request/actor
+and remaining correction budget. Record that binding in the child run and recover
+the same matching child on resume. Do not select issues, create a second child,
+reset repair counts or exceed the caller's remaining budget.
+
+Factory maps draft to `--approval off`, ready to `--ready --approval off`, and
+merge to `--merge`. An intentional draft endpoint is valid after current target,
+review, validation and verified proof; it needs no ready transition or native
+approval. Ready additionally needs the verified authorized state transition.
+Merge still requires the complete normal policy/native gate and actual merged
+result. Pending checks/queue or a real blocker do not satisfy any endpoint.
+
+At the selected non-merge endpoint, return an inactive **caller handoff** with
+exact revision/state and proof receipts rather than asking to broaden authority
+for this item or creating idle timers. For merge mode, return verified merge or
+the real pending/blocked state without another consent question. Before a terminal
+return, stop only this child's owned jobs and reconcile owned queue intent under
+the existing rules; report uncertain cleanup instead of authorizing advancement.
+Return the parent binding and consumed correction count with the receipt.
+Only the Factory owner in the original session may advance its cursor; component
+ticks never implement the next issue. When host continuation is unavailable,
+leave the parent paused for explicit resume. This contract grants no extra
+publication, readying, approval, merge or scheduling authority.
+
 An explicit start authorizes, for **that PR only**, scoped commits/pushes, one
 review and subsequent substantive re-reviews, bounded proof verification/capture
 and hosted proof-comment publication, evidence replies, eligible thread resolution,
@@ -146,7 +179,8 @@ Self-authorship grants no ready/merge authority and waives no actual native gate
 
 The default mode is **until handoff**, not a mandatory 24-hour polling loop.
 Watch while checks or bounded review/repair/authorized closure can make progress.
-Without `--merge`, stop and ask for the next action when handoff is due. With it,
+Without `--merge`, stop and ask for the next action when handoff is due, except
+for the verified [Factory caller handoff](#factory-caller-contract). With it,
 perform eligible ready/merge work or report the real terminal blocker without
 reconfirming consent. `--watch-for` and cadence options configure
 that pending-work watch; they do not disable handoff. Only explicit
@@ -184,6 +218,9 @@ human blocker. This option adds no approval, ready or merge authority.
    Record the run mode and handoff state; stable blockers cannot justify idle
    polling in the default mode. Recover legacy mode from the original request,
    never infer `--keep-watching` from existing timers; ask if authority is unclear.
+   For a verified Factory caller, also retain its parent binding, selected
+   endpoint and remaining/consumed correction budget. Evaluate caller handoff
+   before the standalone decision ask, not as a new scheduling mode.
 4. Invoke `resolve` before reviewing the candidate, unless a native queued
    candidate requires observation/owned withdrawal first. Reuse verified ancestry
    for unchanged target/head; otherwise fetch and integrate the actual target
@@ -257,7 +294,9 @@ perform those already-authorized effects. A stable real blocker with no useful
 work ends in an inactive **blocked report** in default until-handoff mode,
 not another permission question. Explicit `--keep-watching` retains authorized
 idle observation without repeating stable-blocker reports.
-Plain ship retains the decision ask below; actual hard/native gates still apply.
+Standalone plain ship retains the decision ask below; a verified Factory caller
+uses its selected endpoint and returns to that owner. Actual hard/native gates
+still apply.
 
 - **Ready:** latest observed target is incorporated, and review, required
   validation and verified proof comment are current,
@@ -274,6 +313,8 @@ Plain ship retains the decision ask below; actual hard/native gates still apply.
   otherwise eligible readiness/session consent or explicit merge. Self-authorship
   or absent optional policy alone is not the reason to demand a GitHub reviewer.
   State the exact missing gate, not "everything passed" or "ready to merge".
+  A verified Factory draft endpoint uses caller handoff instead; intentionally
+  leaving that PR draft is not an unresolved authorization blocker.
 - **Keep working:** a target advance/integration comment that resolve can handle,
   known running checks, a bounded due review/proof/repair, or an
   owned native merge-queue entry still needs observation. Do not stop useful
@@ -287,7 +328,9 @@ any GitHub read/write. An owned queue entry must complete or be withdrawn/verifi
 under merge authority before claiming a clean handoff. Record head/base, reasons,
 evidence, cleanup receipts and decision-ask status (`not-required` in `--merge` mode).
 
-Without existing merge authority, use the host's structured question tool when
+For a verified Factory caller at its selected non-merge endpoint, return the
+inactive caller handoff and cleanup receipts; do not ask to change the per-item
+endpoint. Otherwise, without existing merge authority, use the host's structured question tool when
 available. Offer eligible explicit merge
 when its prerequisites permit it, manual review/merge or resolving the named
 blocker, and explicit continued watching. Name the exact PR and any requested

@@ -19,6 +19,7 @@ Record these fields and persist after every meaningful transition:
 | Identity | Run ID, session binding, GitHub hostname, owner/repo, PR number/URL, authenticated login. |
 | Owners | Actual registered owner skill names, including resolve/prove, plugin version and absolute watch-contract path from the loaded skill. |
 | Target | Head repository/branch, actual base branch, verified task worktree and push remote. |
+| Factory caller, only when explicitly bound | Parent batch ID/state path, original session/request/actor, canonical source issue and frozen-list cursor, selected endpoint/Ship arguments, remaining and consumed correction cycles, and parent-owned terminal handoff/continuation. No second scheduler or authority inferred from issue content. |
 | Authority | Exact allowed effects, target-into-feature merge and integration-comment scope, publication mode `COMMENT`, proof verification/capture and PR-comment/media scope, approval on/off, PR merge off by default/explicit on, ready authority from `--ready` or conditional `--merge`, original user-request reference and verified actor/access. Bind conditional consent to current head/base, trusted policy blobs, risk/recovery and positive review/test/proof receipts; it is not a new human reply or GitHub approval. |
 | Lifetime | Start/expiry timestamps, starting/active/handoff/stopped/blocked/expired/closed/merged run status, stop reason; separate step states/blockers. |
 | Handoff | Mode `until-handoff` (default) or explicitly authorized `keep-watching`; exact head/base, ready or human-blocked reason, pending work, cleanup receipts, decision-ask status and chosen effects. |
@@ -38,6 +39,24 @@ record is missing, malformed, belongs to another session/run/target, or its
 authority cannot be established, **perform no GitHub writes**. Stop the current
 tick's actual schedule ID if supplied by the host; report unrecoverable other IDs
 instead of guessing, deleting unrelated jobs, or reconstructing permissions.
+
+For a verified Factory caller, apply the
+[caller contract](../SKILL.md#factory-caller-contract) at every handoff check.
+Before any child write, also verify the parent's original session/actor,
+current issue/cursor/PR, mode and remaining budget still match, and that the
+parent is not stopped or completed. A parent paused waiting for this same
+child may allow its scoped work to finish, never another issue. A mismatched
+or revoked binding blocks writes; use only the authorized stop/queue-cleanup
+path rather than reconstructing authority.
+At its selected draft/ready endpoint, return an inactive caller handoff rather
+than a standalone scope-expansion question. An intentional draft endpoint needs
+no ready transition. Pending/blocked work is not completed; native queue
+admission never completes a merge endpoint. Verify this child's owned-job/queue
+cleanup before a terminal return, and return its exact parent binding and
+consumed correction count. Factory alone resumes the batch in the original
+session after reconciling that result; review/watch/approval/merge ticks never
+start another issue or implement outside their exact PR. An inactive child may
+return its recorded terminal receipt locally without new GitHub actions.
 
 ## Every tick, in this order
 
@@ -175,6 +194,9 @@ still pause policy-gated approval/PR merge for owner renewal; they grant no
 broader authority to resolve.
 
 Watching makes one scoped batch per tick, never a nested polling loop. After
+the caller's remaining correction budget is exhausted, pause repair even when
+this component would otherwise permit more attempts; never reset that shared
+counter on handoff or resume. Independently, after
 **three consecutive unsuccessful repair attempts for the same root cause**,
 pause repair with evidence and ask for the material decision/access needed;
 don't reset the budget just because a retry created another commit or CI run.
