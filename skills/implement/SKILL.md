@@ -104,6 +104,21 @@ created issue through plan-issue, not a duplicate. Follow-ups still reuse the
 correct task worktree/branch/PR. The issue is the authoritative full plan, not
 permission to reopen closed work, change the original scope or create another PR.
 
+### Factory executor entry
+
+An actual Factory start authorizes its bound single-item delegation. In that
+executor session, follow the
+[Factory executor contract](../factory/references/executor-contract.md): verify
+the original orchestrator's current batch/cursor, executor identity/generation,
+start receipt, issue, authority and remaining budget before item writes.
+Keep the parent binding read-only; stopped or mismatched bindings block writes.
+Reuse the verified parent-prepared task worktree instead of creating a second
+one, while still refreshing/verifying its base and satisfying this execution's
+plan-issue gate. Return plan/draft/check receipts to the executor's owner chain,
+which continues through its selected endpoint in the same session. Do not
+dispatch another executor or advance the Factory cursor. Direct Implement
+invocations keep their existing behavior; editing Factory grants no delegation.
+
 ## Implementation loop
 
 **Scope -> one coherent edit batch -> focused checks -> functional checks ->

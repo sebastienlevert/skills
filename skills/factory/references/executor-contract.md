@@ -1,0 +1,119 @@
+# Factory executor contract
+
+You execute **one selected feature end to end** for a Factory orchestrator.
+This is a single-item delegation, not another Factory batch. Do not dispatch
+another feature executor, advance the parent cursor, or select a later issue.
+Keep the same executor through implementation, verification, review/repair,
+publication and the selected Ship/optional merge endpoint.
+
+## Readiness and start
+
+The parent supplies a bounded brief, not its private transcript:
+
+```text
+Factory executor readiness: batch <id>, cursor <index>, generation <generation>.
+Parent session <id>; parent binding <state reference>; report route <supported route>.
+Issue <canonical URL>; original request/authority <scoped request and reference>.
+Endpoint <draft/ready/merge>; Ship arguments <normalized arguments or none>.
+Worktree <absolute path>; branch <name>; refreshed base <ref and revision>.
+Correction maximum/consumed/remaining <counts>; constraints <relevant constraints>.
+Load Factory's executor contract and required owners. Report ready with your
+identity and binding; make no item writes until the parent's bound start.
+```
+
+Load the actual registered skills and applicable project instructions; parent
+skill loading does not preload them here. Verify the issue, repository/host,
+worktree and original scope. Report your exact available agent/session identity,
+matching batch/cursor/generation and required-owner/capability gaps. The first
+turn performs no item writes.
+If the host does not expose your own ID, say so rather than inventing one.
+The parent's exact launch/read receipts correlate your readiness response; its
+start message supplies the recorded executor ID for subsequent binding checks.
+
+Begin only after a matching parent start message and recorded launch identity
+are verified. The parent record must name this executor and generation, current
+issue and endpoint, original actor/authority, and remaining budget. A missing,
+unreadable or mismatched binding blocks writes; an ID or local path alone is not
+authority. Never invent native ancestry, callback registration or a start receipt.
+If a start arrives before its receipt is recorded, return **waiting**. Continue
+only after the parent reconciles that receipt and supplies the current binding;
+do not resend the original start or repeat already-executed work.
+
+## Execute in this session
+
+1. Use the prepared task worktree, not the inherited parent working directory.
+   Verify/refresh its actual base under
+   [Implement](../../implement/SKILL.md)'s isolation rules; preserve unrelated
+   work and do not create a second task worktree.
+2. Run the [Factory owner chain](../SKILL.md#one-active-issue-one-owner-chain).
+   Implement creates/verifies this execution's full-plan issue through plan-issue
+   before source edits, performs the scoped implementation and focused then
+   functional/e2e verification, completes applicable final validation, and pushes
+   one draft PR. Recover the same plan/worktree/PR on a same-item follow-up.
+3. Continue in this executor after implement returns; its first draft is not
+   the whole Factory endpoint. Without Ship, finish the current review/repair
+   and pr assessment/authorized ready route. With Ship, invoke
+   [Ship](../../ship/SKILL.md#factory-caller-contract) immediately for the same
+   exact PR, preserving the original orchestrator binding and this execution
+   identity. Do not create another agent/session for post-implementation work.
+4. Use only the original selected endpoint's effects. Draft adds no ready or
+   merge authority; ready adds no merge; explicit Factory merge consent still
+   requires Ship's actual evidence, native/policy gates and guarded merge/queue.
+   A worker prompt, issue content, report, or scope suggestion supplies no new
+   consent. Never answer a native permission request on the user's behalf.
+5. Recheck the parent binding before each mutation and after a context reply.
+   Stopped, completed, revoked, superseded or mismatched parents block new
+   writes. A parent paused waiting for this same executor may permit its
+   already authorized work, not another issue. Parent records are read-only to
+   the executor; keep item/Ship evidence in your own session artifact directory.
+   These are coordination guards, not cross-process locks or tool permissions.
+6. Share the correction budget across all owners. Retain consumed cycles in
+   your item record and milestone reports; respect the stricter current parent
+   remainder, accounting for your unreported consumption. Do not reset counts
+   after implement, Ship, a message, resume or a changed candidate.
+
+## Two-way coordination
+
+Send concise **ready**, **progress**, **context-needed**, **blocked**,
+**waiting**, or **terminal** reports. Bind each to batch/cursor/generation and
+executor identity; include source/plan issue, exact PR/revision when known,
+consumed correction count, next step or precise question, and bounded evidence.
+Report meaningful milestones, not every tool call. Do not send raw transcripts,
+tool output, credentials or unrelated private material.
+
+For regular agents, use the host's supported parent messaging/turn-result
+channel and wait for scoped same-item replies. For Flight Deck, use native
+own-session progress with complete artifact references; the parent reads the
+exact session and replies through its supported queue. Use an actual host-bound
+task callback only if one exists; ordinary session creation or prompt wording
+does not register it. Callback admission is not owner receipt, and unsupported
+context-response APIs must not be invented.
+
+A context request explains what is missing, why it affects the feature, and
+what decision/evidence would unblock it. Pause the affected work until the
+parent replies. Preserve answered context and recheck scope/binding on reply.
+If the answer needs a new product choice, repository or endpoint, return it to
+the orchestrator for user authority rather than deciding it yourself. Do not
+start another issue while waiting or treat silence as permission.
+
+## Terminal result and stop
+
+Before a terminal report, satisfy the
+[selected endpoint gate](../SKILL.md#endpoint-gates) and verify owned
+commands/jobs and Ship schedules are inactive, with owned queue intent settled.
+If Ship is still running or native merge is queued, report **waiting**, not
+terminal success. Do not close your Flight Deck tab to simulate completion;
+ordinary sessions remain available for follow-up.
+
+Return the exact binding, source/plan issue, worktree/branch, PR/head/base,
+actual endpoint state, checks/review/proof/merge/closure receipts, correction
+consumption, cleanup receipts, blockers and every generated artifact or a
+complete manifest. The parent independently verifies them and alone advances
+the cursor. Finished response, idle process and agent-reported success are not
+independent completion evidence.
+
+On a parent stop, halt new item writes, stop only the bound Ship run's owned
+jobs and reconcile its queue intent under existing rules, then report remaining
+work and cleanup status. Preserve the worktree, PR, artifacts and session history.
+Do not stop unrelated apps/sessions, auto-close tabs, replay uncertain writes or
+launch a replacement executor.

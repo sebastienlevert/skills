@@ -39,6 +39,14 @@ Plan-issue owns the full body and updates, reusing new-issue for creation.
 Other callers reuse that owner; interrupted executions recover their own issue
 instead of creating duplicates. A local/chat plan never replaces the issue.
 
+`factory` coordinates one end-to-end executor per selected issue, sequentially:
+use the Flight Deck plugin's native sessions when available, regular host
+subagents otherwise. The same executor runs implement through the selected
+Ship/optional merge endpoint, communicating context, progress and receipts with
+the parent. Only the parent advances the cursor after verified completion and
+cleanup. Recover exact executor IDs on resume; never launch duplicate workers
+or silently fall back from an advertised native hold.
+
 `address`, `resolve` and `review` accept explicit `--watch`: run now, then after
 1h, 2h, 4h, 12h and every 24h until stopped, within the original operation's
 authority. New actionable GitHub activity detected at a check resets the next
