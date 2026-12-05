@@ -1,8 +1,10 @@
 ---
 name: factory
 description: >
-  Orchestrate a finite ordered list of issues fully sequentially through the
-  existing development skills. Default to one issue and draft delivery; --ship
+  Orchestrate a finite ordered list or --auto triaged backlog fully sequentially
+  through the existing development skills. --auto fetches one current eligible
+  issue after each verified merge, default at most five issues. Default manual
+  mode is one issue and draft delivery; --ship
   delegates the post-implementation lifecycle to Ship, and --merge implies
   --ship --merge for policy-gated issue-to-merge delivery. Preserve legacy
   --mode draft|ready|merge. Finish each selected endpoint before starting the
@@ -26,6 +28,8 @@ current session; do not copy their procedures or launch another CLI or agent fle
 /factory owner/repo#123 owner/repo#124 owner/repo#125 --ship
 /factory owner/repo#123 owner/repo#124 --ship --merge
 /factory owner/repo#123 owner/repo#124 --mode merge
+/factory owner/repo --auto
+/factory owner/repo --auto --limit 3 --project <project-or-view-url>
 /factory resume <batch-id>
 /factory status <batch-id>
 /factory stop <batch-id>
@@ -36,6 +40,10 @@ repository, ordered issue references, selected endpoint and explicit finite limi
 A repository-only request selects **one issue by default**, through triage in the
 authorized backlog scope. An explicit list authorizes exactly that finite list,
 not an account-wide or continually refilled queue.
+
+**`--auto` is a separate bounded dynamic-selection mode**, described below.
+It authorizes selection within one frozen repository/criteria/source binding,
+not an explicit issue list. It does not change manual selection defaults.
 
 Before any writes, resolve every reference to its canonical issue in the same
 explicit repository, deduplicate aliases while preserving the first occurrence
@@ -55,11 +63,14 @@ for one explicitly selected by the user.
 | `--ship` or `--ship --mode draft` | Draft endpoint via `ship --approval off`; review/proof and intentional inactive draft handoff, no readying or merge. |
 | `--ship --mode ready` | Ready endpoint via `ship --ready --approval off`; no merge. |
 | `--merge`, `--ship --merge`, or legacy `--mode merge` | Merge endpoint via `ship --merge`; conditional readying, proof, eligible approval and normal guarded merge/required queue. |
+| `--auto` (optionally with `--ship`, `--merge`, or `--mode merge`) | Merge endpoint via `ship --merge`; fetch one current triaged issue at a time, default at most five admissions. |
 
 **`--merge` implies `--ship --merge`.** Legacy `--mode merge` has the same
 authority and route. An explicit non-merge mode combined with `--merge` is a
 conflict: reject it before implementation rather than silently widening authority.
-`--ship` alone never implies ready or merge. Default to **at most five correction
+`--ship` alone never implies ready or merge. **`--auto` implies `--ship --merge`**
+only when actually invoked as the execution mode; reject `--auto` with an
+explicit issue list or draft/ready mode. Default to **at most five correction
 cycles per issue**; honor explicit finite limits and retain consumed cycles on
 resume and across a Ship handoff.
 One cycle is a coherent correction batch followed by its affected verification;
@@ -83,6 +94,60 @@ consent. Changed repository, scope or endpoint requires new user authority;
 normal candidate updates stay subject to Ship's existing evidence rules.
 Never self-approve, bypass native/policy gates, enable auto-merge or force-push.
 
+## Automatic triaged delivery
+
+An actual `/factory owner/repo --auto` start authorizes a finite **maximum of
+five newly admitted issues**, overridable by a positive finite integer
+`--limit N`. This limit is separate from the five correction cycles **per issue**.
+Reject zero, negative, fractional, unlimited and contradictory options before
+writes. Preserve both counters on resume; a failed admission does not refund its
+slot. Stop early when no eligible work remains or a required gate blocks progress.
+
+Freeze the exact repository, original request/actor, selection criteria, chosen
+Project/triage/advisory source and admission limit, **not a future issue list**.
+Accept `--project <project-or-view-url>` to select the same source as triage.
+Newly visible issues may be considered only within that authorized binding and
+remaining limit. A new source or broader criteria needs new authority.
+`--auto` grants no triage publication, Project enrollment/setup, weekly schedule
+or permission inferred from issue text. Implementing this option is not running
+it or consenting to merge this implementation's PR.
+
+For automatic mode, use this sequence:
+
+1. **Select:** only with no unresolved current item/child, invoke
+   [triage](../triage/SKILL.md#selection-receipt-and-factory-handoff), next-work
+   mode, for one current eligible issue. Pass frozen criteria/source, finite
+   candidate bound and admitted/completed exclusions. Require its schemaVersion
+   1 ready receipt with complete or proven-prefix coverage. Empty complete
+   selection ends the run; blocked/unknown/truncated evidence pauses it.
+   A recommendation of several issues is not a pre-authorized pending queue.
+2. **Admit:** recheck source ranking and selected acceptance/dependencies/
+   ownership immediately before authoring; changed relevant inputs require
+   fresh triage, not a stale selection. Persist the immutable selection receipt,
+   fingerprint and increasing admission ordinal with the exact canonical issue,
+   then consume one admission slot before implement's first writes.
+   Exclude triage-board issues, execution-plan-only tracking issues, epics,
+   already admitted/completed issues and active duplicate implementations with
+   evidence. Selection does not claim an issue or bypass implement's plan gate.
+3. **Deliver:** run the existing owner chain on that issue's own worktree/plan/
+   PR and Ship merge child, with the remaining correction budget. A new ranking
+   cannot preempt or replace an active issue. Pending checks, queued merge,
+   failed work, exhausted repairs or unknown child cleanup **pause the batch**;
+   never skip an issue once its implementation has started.
+4. **Reselect:** only after actual verified MERGED state and merge commit,
+   source acceptance completion, closure accounting and verified child cleanup,
+   record the result exactly once and clear the current item. If capacity
+   remains, fetch the latest triaged next issue, not yesterday's cached second
+   recommendation. Refresh the base before its new worktree/implementation.
+   Reconcile uncertain completion before any new selection; no background
+   prefetch, later issue plan/worktree or component tick advances the batch.
+
+No eligible work, admission-limit reached and a blocker are distinct outcomes.
+A higher-priority unstarted blocked candidate may be excluded by triage with a
+reason; an active failed item may not be replaced by an easier candidate.
+Cross-process exclusivity cannot be inferred from a local receipt: recheck remote
+ownership and stop on competing implementation rather than claiming a lock.
+
 ## One active issue, one owner chain
 
 Use the host's actual owning skill invocations, reusing already-loaded skills.
@@ -92,7 +157,7 @@ another implementation or pretend a typed checklist executed it.
 | Phase | Owning skill | Result |
 |---|---|---|
 | Repository setup, only when needed/requested | [setup-repo](../setup-repo/SKILL.md) | Verified destination/layout, preserving existing work. |
-| Issue readiness/selection | [triage](../triage/SKILL.md), backlog mode | The selected canonical issue, acceptance and blockers; bounded selection only when no issue was supplied. |
+| Issue readiness/selection | [triage](../triage/SKILL.md), backlog/next-work mode | The selected canonical issue, acceptance and blockers; automatic mode obtains one current selection receipt after each completed merge. Explicit issues are never substituted. |
 | Root cause, only when unclear | [investigate](../investigate/SKILL.md) | Evidence and bounded correction plan. |
 | Contracts/decisions, only when warranted | [new-spec](../new-spec/SKILL.md), [new-adr](../new-adr/SKILL.md) | Necessary project-native contract, without invented approval. |
 | Verification plan | [test-plan](../test-plan/SKILL.md) | Reuse implement's integrated planning, not a second plan. |
@@ -123,9 +188,10 @@ artifact directory, outside source worktrees:
 
 | Field | Required contents |
 |---|---|
-| Binding/authority | Unique batch ID, original request, session, repository/host, verified actor, frozen ordered canonical issue list and effective endpoint/Ship arguments. |
+| Binding/authority | Unique batch ID, original request, session, repository/host, verified actor, selection mode and effective endpoint/Ship arguments. Manual mode freezes the ordered canonical issue list; automatic mode freezes criteria/source/limit instead. |
 | Limits | Issue/resource limits when supplied, per-issue correction maximum and consumed cycles; no resets on resume. |
 | Cursor/state | Current index; batch active/paused/blocked/stopped/completed; each item pending/active/waiting/blocked/draft/ready/merged with its actual result. At most one active item. |
+| Automatic selection | Finite admission maximum/consumed count, current admission ordinal and immutable triage receipt/fingerprint, source observation, admitted/completed exclusions and next-selection pending state. Future issues remain unselected, not a frozen pending list. |
 | Per-item ownership | Canonical work issue and plan-comment ID/permalink/author/fingerprint, refreshed base, worktree/branch, canonical PR/head/base, Ship child ID/state path when used, check/review/proof/merge/closure receipts and blockers. |
 | Recovery/cleanup | Uncertain operations requiring readback, owned jobs/queue intent and verified child cleanup; later items remain pending. No credentials or raw transcripts. |
 
@@ -149,17 +215,25 @@ Process one item completely before starting the next:
    the completed item and advance the cursor exactly once. Reconcile remote
    state first after an uncertain push, PR creation, readying or merge receipt;
    never replay the operation or mark a queued result merged.
+   In automatic mode, apply the reselect gate above before fetching another
+   issue; an interrupted selection/admission must reconcile the same ordinal
+   and receipt before consuming another slot or invoking implement.
 5. On a real blocker, exhausted limit, failed item or pending child, **pause the
    batch; do not start the next issue**. Record completed items, the active
    item's exact blocker/child and all untouched pending items. Do not silently
    skip failures, substitute easier issues or treat a waiting message as success.
 
 Resume reconciles the recorded current item and child before any new work.
-Match session, repository, actor, list, options and remaining authority; malformed,
+Match session, repository, actor, manual list or automatic scope/source/selection
+binding, options and remaining authority; malformed,
 missing or mismatched state blocks writes. A child already merged is reconciled
 from its native receipt and cleanup, not implemented again. `status` is read-only.
 `stop` first marks the parent inactive, then asks Ship to stop only its owned
 child/jobs and reconcile owned queue intent; preserve worktrees and delivered work.
+Automatic resume recovers the current admitted issue/child before new triage.
+Changed ranking alone does not invalidate that immutable admitted binding.
+With no unresolved item, resume may make one fresh selection within the original
+scope and remaining admission budget; it never resets counts or replays a merge.
 
 Factory resumes the next item only in the original authorized session after
 the current owner returns its verified terminal result or a host-supported parent
@@ -196,6 +270,9 @@ pushed revision, actual draft/ready/blocked/waiting/queued/merged state and
 validation/review/proof/closure references. Include batch ID, cursor, blockers,
 owned child/job state and untouched pending issues. `completed` means every item
 reached the selected endpoint; draft/ready delivery does not mean issues closed.
+For automatic mode, include admitted/remaining slots, the selection source and
+receipt per issue, and whether the run ended empty, limit-reached or blocked.
+Do not invent an ordered list of future issues that have not been selected.
 
 ## Acceptance checks
 
@@ -207,3 +284,9 @@ reached the selected endpoint; draft/ready delivery does not mean issues closed.
 - Parent handoff/resume follows verified child results and cleanup, not component timers or untrusted content.
 - Existing owners perform implementation, review, proof, approval and guarded merge; no copied merge commands.
 - Completed issue links use the shared closing contract; native closure is observed, never manufactured.
+- `--auto` is finite merge-only authority, never a draft/list alias or an
+  unbounded refilling queue; original criteria and both budgets survive resume.
+- Fresh next-one selection occurs only after actual merge, accepted outcome and
+  verified child cleanup; stale, partial or unknown receipts cannot admit work.
+- An active issue is never preempted by reprioritization; tracking issues and
+  completed/owned duplicates never become newly admitted feature work.

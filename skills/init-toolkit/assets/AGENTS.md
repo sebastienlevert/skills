@@ -17,6 +17,8 @@ instead of duplicating its procedures in this file.
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
 | Deliver one issue or a finite ordered list sequentially | `factory`; `--ship` for Ship, `--merge` implies Ship through merge |
+| Rank a backlog, recommend next X issues, or publish weekly priorities | `triage`; recommendations are read-only, `--publish` saves order, optional `--setup` prepares a vanilla Project |
+| Fetch triaged issues one at a time through merge | `factory --auto`; default five admissions, `--limit N` overrides; reselect only after verified merge/cleanup |
 | Ship a finished change, watch pending work, then hand off | `ship` |
 | Publish, watch, approve, or risk-gate merge one PR independently | `pr`, `watch`, `approve`, `merge` |
 | Plan focused verification | `test-plan` |
@@ -70,10 +72,14 @@ is one-shot and never owns a watcher.
   enforce trusted policy and all native merge rules. Plain ship asks at handoff;
   `--merge` performs eligible closure or reports a real blocker, not another
   permission question. `--keep-watching` explicitly retains idle monitoring. A handoff
-  choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`
+  choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`, `--auto`
   or legacy merge mode supplies scoped caller authority for one current issue's
   PR at a time; it does not start later issues while a child is pending/queued.
   Other skills don't silently start its watcher.
+- `triage` uses the configured GitHub Project or a maintained triage issue when
+  none is configured. Denied/ambiguous Project access is a blocker, not silent
+  fallback. Weekly publication is one authorized update, not a weekly timer.
+  Factory's automatic selection never publishes, enrolls items or sets up fields.
 
 Keep local overrides and machine-specific repository registry data outside this
 managed block. Refresh the block through `init-toolkit`, not by copying skill
