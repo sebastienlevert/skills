@@ -91,8 +91,9 @@ does not rewrite existing history. Closing linkage is verified, not assumed.
 
 `/factory owner/repo#123 owner/repo#124 --merge` delivers those issues **one after
 another**, refreshing the base between items. `--merge` implies `--ship --merge`;
-legacy `--mode merge` is equivalent. Use `--ship` alone for Ship's review/proof
-lifecycle without merge, or no flags for the existing draft workflow.
+legacy `--mode merge` is equivalent. Actual `--ship` also defaults to Ship merge.
+Use `--ship --mode draft` or `--ship --mode ready` for an explicit non-merge
+endpoint, or no Ship flags for Factory's existing draft workflow.
 Default selection remains one issue; an explicit list is finite and ordered.
 The default budget is five correction cycles per issue, including review-driven
 fixes; stop earlier when complete and preserve consumed counts across Ship/resume.
@@ -148,12 +149,20 @@ available slots with fresh next-one selections; each replacement slot still
 requires its preceding item's verified merge/cleanup, and the finite total
 admission limit never resets. Manual lists and default draft behavior remain unchanged.
 
-`/ship --merge` is scoped conditional consent to ready and merge when current
+Normal `/ship` and Factory `--ship` select merge by default. `--merge` remains an
+explicit alias; `--mode draft|ready` selects an explicit non-merge endpoint.
+Standalone Ship `--ready` is ready-only unless merge is selected.
+The actual merge-selecting invocation is scoped conditional consent to ready and merge when current
 review, required tests and verified delivery proof pass: no second `--ready`,
 merge confirmation or caller sign-off prompt. It also supplies that caller's
 maintainer sign-off where the trusted base policy permits it. Native required
 reviews, CODEOWNERS and hard policy gates remain; session consent is not a
-GitHub approving review. Plain `/ship` still hands off rather than merging.
+GitHub approving review. The original invocation/consent reference, verified
+actor/scope, normalized endpoint and current evidence follow every executor and
+component handoff; no child asks for the same ready/merge approval again.
+Generated flags do not fabricate a human request. Explicit non-merge endpoints
+return their verified result without asking to merge; legacy active non-merge
+runs keep their original authority.
 
 Ship watches each PR with **one sequential checkpoint**, not separate review,
 watch, approval and merge timers. It reads a shared status snapshot, runs only

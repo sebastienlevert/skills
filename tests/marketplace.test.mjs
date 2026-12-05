@@ -187,7 +187,7 @@ test('PR missing-issue publication creates one scoped verified issue but cannot 
   }
 });
 
-test('Factory normalizes merge through Ship while keeping plain draft and Ship modes non-merging', () => {
+test('Factory defaults shipping to merge while preserving explicit non-merge endpoints', () => {
   const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
   const modes = factory.slice(factory.indexOf('### Normalize modes before execution'),
     factory.indexOf('## Per-issue owner chain'));
@@ -195,8 +195,9 @@ test('Factory normalizes merge through Ship while keeping plain draft and Ship m
   const row = (start) => rows.find((line) => line.startsWith(`| ${start} |`)) ?? '';
   assert.match(row('No flags, or `--mode draft` without `--ship`'), /no readying, approval or merge/);
   assert.match(row('`--mode ready` without `--ship`'), /no native approval or merge/);
-  assert.match(row('`--ship` or `--ship --mode draft`'), /ship --approval off[\s\S]*no readying or merge/);
-  assert.match(row('`--ship --mode ready`'), /ship --ready --approval off[\s\S]*no merge/);
+  assert.match(row('`--ship` without an explicit mode'), /ship --merge[\s\S]*original conditional consent/i);
+  assert.match(row('`--ship --mode draft`'), /ship --mode draft --approval off[\s\S]*no readying or merge/);
+  assert.match(row('`--ship --mode ready`'), /ship --mode ready --approval off[\s\S]*no merge/);
   assert.match(row('`--merge`, `--ship --merge`, or legacy `--mode merge`'), /ship --merge/);
   assert.match(modes, /non-merge mode combined with `--merge`[\s\S]*reject[\s\S]*before implementation/);
   assert.match(factory, /hand off \*\*immediately after implement's verified draft\*\*/);
@@ -422,8 +423,8 @@ test('Ship automatic callers bind the admitted candidate rather than delegating 
 test('Ship explicitly accepts scoped Factory consent and returns terminal results without advancing the batch', () => {
   const ship = readFileSync(join(root, 'skills', 'ship', 'SKILL.md'), 'utf8');
   const caller = ship.slice(ship.indexOf('### Factory caller contract'), ship.indexOf('An explicit start authorizes'));
-  assert.match(caller, /original user's conditional[\s\S]*`--merge` consent/);
-  assert.match(caller, /Direct Ship invocations keep their existing behavior/);
+  assert.match(caller, /original[\s\S]*user's conditional merge consent/);
+  assert.match(caller, /Direct Ship invocations use the endpoint normalization above/);
   assert.match(caller, /verified parent batch ID\/state path[\s\S]*frozen-list cursor/);
   assert.match(caller, /recover[\s\S]*same matching child[\s\S]*remaining budget/);
   assert.match(caller, /inactive \*\*caller handoff\*\*[\s\S]*rather than asking/);

@@ -36,7 +36,7 @@ not a new executable. Select this toolkit skill, not Copilot's native `/pr`.
 Integrated into **implement**, run assessment only: the implementation owns
 authoring, push and draft creation; this pass never recurses into publication or
 readies the draft. **Ship** explicitly selects publication, with later readying
-under its `--ready`, conditional `--merge` or explicit handoff authority.
+under its recorded ready/merge endpoint and original conditional consent.
 **Factory** readiness and
 **merge** evidence requests select assessment unless readying is authorized.
 Loading this skill never widens the caller's authority.
@@ -231,7 +231,7 @@ another skill invocation or second pipeline.
 
 ## Explicit readying and repair
 
-An explicit ready request (including ship's `--ready` or conditional `--merge`)
+An explicit ready request or Ship's recorded ready/merge endpoint with original consent
 authorizes transition only
 after the current readiness conditions pass. Re-fetch head/state immediately
 before readying; never ready a newer unassessed revision. Verify resulting state
@@ -243,6 +243,9 @@ current readiness/review, required tests and verified positive delivery proof
 allow this ready step without another flag or confirmation. This does not grant
 pr approval/merge authority, waive the merge owner's native/policy gates, or
 turn a standalone merge request into ready authority.
+For delegated work, verify the original actual invocation/consent reference,
+scope and normalized endpoint before the transition. A permitted default merge
+start is not a new human `--merge` reply, and an explicit draft endpoint remains draft.
 
 For explicitly authorized repair, preserve the same worktree/PR and project
 validation conventions; reassess changed evidence. Within implementation,

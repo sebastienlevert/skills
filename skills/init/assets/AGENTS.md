@@ -18,10 +18,10 @@ instead of duplicating its procedures in this file.
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
-| Deliver one issue or a finite ordered list | `factory`; sequential by default, `--parallel --max-agents N` for capped parallel work; `--ship` for Ship, `--merge` implies Ship through merge |
+| Deliver one issue or a finite ordered list | `factory`; sequential by default, `--parallel --max-agents N` for capped parallel work; `--ship` defaults to Ship merge, explicit `--mode draft` or `--mode ready` preserves non-merge delivery |
 | Rank a backlog, recommend next X issues, or publish weekly priorities | `triage`; recommendations are read-only, `--publish` saves order, optional `--setup` prepares a vanilla Project |
 | Fetch a bounded triaged backlog through merge | `factory --auto`; default five admissions, `--limit N` overrides; sequential by default or explicit capped parallel; replacement slots need verified merge/cleanup |
-| Ship a finished change, watch pending work, then hand off | `ship` |
+| Ship a finished change through gated merge, or an explicit non-merge endpoint | `ship`; merge by default, `--mode draft` or `--mode ready` for opt-out |
 | Publish, watch, approve, or risk-gate merge one PR independently | `pr`, `watch`, `approve`, `merge` |
 | Plan focused verification | `test-plan` |
 | Demonstrate a completed ask with experience evidence on its PR | `prove` |
@@ -105,17 +105,23 @@ is one-shot and never owns a watcher.
   because this file is present or another skill needs a workspace.
 - `ship` starts only on explicit request. Its Copilot `/every` jobs stay scoped
   to one PR; approval follows trusted root `APPROVALS.md` and GitHub eligibility,
-  never self-approves or merges by default. Explicit `--merge` supplies conditional
-  ready/merge consent and the caller's policy-permitted sign-off once current
+  never self-approves. Actual Ship and Factory `--ship` starts default to merge;
+  explicit draft/ready endpoints remain non-merging. A merge-selecting start
+  supplies original conditional ready/merge consent and the caller's
+  policy-permitted sign-off once current
   review/tests/proof pass, without another confirmation. The owning skills still
-  enforce trusted policy and all native merge rules. Plain ship asks at handoff;
-  `--merge` performs eligible closure or reports a real blocker, not another
+  enforce trusted policy and all native merge rules. A merge endpoint
+  performs eligible closure or reports a real blocker, not another
   permission question. `--keep-watching` explicitly retains idle monitoring. A handoff
   choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`, `--auto`
   or legacy merge mode supplies scoped caller authority for each admitted issue's
   PR; execution flags do not broaden it. Sequential does not start the next issue
   while its child is pending/queued; parallel never reuses an occupied slot.
   Other skills don't silently start its watcher.
+  Carry the actual invocation/consent reference, verified actor/scope and normalized
+  endpoint through each executor/session and component handoff. Do not ask for the
+  same ready/merge consent again or infer it from generated flags. Legacy non-merge
+  authority stays non-merging; native permission and independent-review gates remain.
 - `triage` uses the configured GitHub Project or a maintained triage issue when
   none is configured. Denied/ambiguous Project access is a blocker, not silent
   fallback. Weekly publication is one authorized update, not a weekly timer.

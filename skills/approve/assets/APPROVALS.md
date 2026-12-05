@@ -42,18 +42,23 @@ changing reviewers, dismissing reviews or altering permissions.
 
 ## Risk-aware automated merge (example)
 
-Automated merge additionally needs an explicit scoped merge request or
-`ship --merge`; approval alone is not authority. The merger needs repository
+Automated merge additionally needs an actual scoped merge request or a recorded
+merge-selecting Ship/Factory invocation, including permitted default merge.
+Explicit draft/ready endpoints and approval alone are not authority. The merger needs repository
 merge access and all native required independent/CODEOWNER approvals, checks,
 discussion and freshness/merge-queue requirements satisfied for the candidate.
 Being the PR author does not forbid eligible merging or waive independent reviews.
 
-The user's `ship --merge` is conditional consent for the ready and merge owners
+The user's actual merge-selecting workflow start is conditional consent for the ready and merge owners
 once current review, required tests and verified delivery proof pass; do not
 reconfirm that caller's consent. It can supply only a sign-off this adopted
 policy permits that actor to give. This example's independent-owner/native
-requirements below still need independent evidence; the flag does not turn an
+requirements below still need independent evidence; the workflow does not turn an
 author into an independent owner or authorize weakening a target's policy.
+Keep its original consent reference, invocation, actor/scope and normalized
+endpoint through delegated handoffs. Generated flags are not a new human request;
+do not repeat the same ready/merge consent question. Legacy non-merge authority
+and every stricter actual-base condition remain binding.
 
 Rules inspection is not a paid-plan prerequisite. The toolkit's checked reader
 may classify GitHub.com's exact private-repository plan-unavailable response as
