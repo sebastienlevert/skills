@@ -1,0 +1,9 @@
+attrs==26.1.0
+imageio-ffmpeg==0.6.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+numpy==2.5.2
+opencv-python-headless==5.1.0.95
+Pillow==12.2.0
+referencing==0.37.0
+rpds-py==0.30.0

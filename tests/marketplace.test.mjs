@@ -42,6 +42,7 @@ test('all native catalogs resolve the same toolkit and discover bundled skills',
   assert.match(init, /\/workloom:init --repo/);
   assert.doesNotMatch(init, /^\/init(?:\s|$)/m);
   assert(result.skills.includes('implement'));
+  assert(result.skills.includes('video'));
   assert(result.skills.includes('new-issue'));
   assert(result.skills.includes('glossary'));
   assert(result.skills.includes('clarify'));
