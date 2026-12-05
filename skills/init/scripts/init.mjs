@@ -115,7 +115,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     const targets = args.filter((arg) => !['--dry-run', '--repo'].includes(arg));
     if (targets.length !== 1 || targets[0].startsWith('--')
       || args.length !== targets.length + Number(dryRun) + Number(repo)) {
-      throw new Error('Usage: node init-toolkit.mjs <absolute-existing-directory> [--repo] [--dry-run]');
+      throw new Error('Usage: node init.mjs <absolute-existing-directory> [--repo] [--dry-run]');
     }
     const result = initializeToolkit(targets[0], { dryRun, repo });
     const action = result.changed ? (result.created ? 'create' : repo ? 'append' : 'update') : 'leave unchanged';

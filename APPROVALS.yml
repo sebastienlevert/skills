@@ -39,7 +39,7 @@ rules:
       - "skills/factory/**"
       - "skills/address/**"
       - "skills/setup-repo/**"
-      - "skills/init-toolkit/**"
+      - "skills/init/**"
       - "skills/queue/**"
       - "skills/session/**"
     verdict: { copilot: blocks, max_age: 1h }

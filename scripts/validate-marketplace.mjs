@@ -32,12 +32,12 @@ function skillName(root, directory) {
     }
   }
   assert(description.replace(/['"]/g, '').trim(), `${directory}: empty description`);
-  if (directory === 'init-toolkit') {
-    assert.match(match[1], /^user-invocable:\s*true\s*$/m, 'init-toolkit must retain user invocation');
-    assert.match(match[1], /^disable-model-invocation:\s*false\s*$/m, 'init-toolkit must support explicit natural-language discovery');
-    assert.match(text, /ordinary repository work never\s+authorizes initialization\./i, 'init-toolkit must retain the explicit initialization-intent boundary');
+  if (directory === 'init') {
+    assert.match(match[1], /^user-invocable:\s*true\s*$/m, 'init must retain user invocation');
+    assert.match(match[1], /^disable-model-invocation:\s*false\s*$/m, 'init must support explicit natural-language discovery');
+    assert.match(text, /ordinary repository work never\s+authorizes initialization\./i, 'init must retain the explicit initialization-intent boundary');
     const policy = readFileSync(join(root, 'skills', directory, 'agents', 'openai.yaml'), 'utf8');
-    assert.match(policy, /^policy:\r?\n  allow_implicit_invocation: true\s*$/m, 'init-toolkit must support Codex natural-language discovery');
+    assert.match(policy, /^policy:\r?\n  allow_implicit_invocation: true\s*$/m, 'init must support Codex natural-language discovery');
   }
   return name[2];
 }

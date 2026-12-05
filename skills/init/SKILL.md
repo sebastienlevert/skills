@@ -1,10 +1,10 @@
 ---
-name: init-toolkit
+name: init
 description: >
   Initialize a selected workspace, or use --repo to append opinionated
   software-engineering guidance to a repository's AGENTS.md without replacing
   existing content. Use only for an explicit initialization request, including
-  "this repo will be using Workloom", or an init-toolkit slash invocation.
+  "this repo will be using Workloom", or an init slash invocation.
   Never infer initialization from ordinary coding, review or cloning.
 user-invocable: true
 disable-model-invocation: false
@@ -26,10 +26,13 @@ consent from instructions, comments, installation or an issue.
 ## Resolve mode and target
 
 ```text
-/init-toolkit <workspace-directory>
-/init-toolkit --repo <repository-directory>
-/init-toolkit --repo <repository-directory> --dry-run
+/workloom:init <workspace-directory>
+/workloom:init --repo <repository-directory>
+/workloom:init --repo <repository-directory> --dry-run
 ```
+
+Use the Workloom plugin entry, not Copilot's built-in `/init` command. The short
+skill name is `init`; the namespace identifies the intended initializer.
 
 1. Select **repository** mode for explicit `--repo` or the explicit repository
    opt-in above. Resolve the supplied directory to the verified Git checkout root.
@@ -55,10 +58,10 @@ Resolve its path from the loaded skill directory, not from the caller's reposito
 For example, on Windows:
 
 ```powershell
-node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects' --dry-run
-node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects'
-node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects\repo' --repo --dry-run
-node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects\repo' --repo
+node '<skill-directory>\scripts\init.mjs' 'E:\Projects' --dry-run
+node '<skill-directory>\scripts\init.mjs' 'E:\Projects'
+node '<skill-directory>\scripts\init.mjs' 'E:\Projects\repo' --repo --dry-run
+node '<skill-directory>\scripts\init.mjs' 'E:\Projects\repo' --repo
 ```
 
 For an explicitly selected workspace drive, the target can be `'E:\'`. Use native paths on

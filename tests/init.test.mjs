@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initializeToolkit } from '../skills/init-toolkit/scripts/init-toolkit.mjs';
+import { initializeToolkit } from '../skills/init/scripts/init.mjs';
 
-const template = readFileSync(new URL('../skills/init-toolkit/assets/AGENTS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const repoTemplate = readFileSync(new URL('../skills/init-toolkit/assets/AGENTS.repo.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-const script = fileURLToPath(new URL('../skills/init-toolkit/scripts/init-toolkit.mjs', import.meta.url));
+const template = readFileSync(new URL('../skills/init/assets/AGENTS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const repoTemplate = readFileSync(new URL('../skills/init/assets/AGENTS.repo.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const script = fileURLToPath(new URL('../skills/init/scripts/init.mjs', import.meta.url));
 
 function fixture(t) {
   const directory = mkdtempSync(join(tmpdir(), 'toolkit-init-test-'));
