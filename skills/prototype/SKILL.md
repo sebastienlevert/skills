@@ -66,3 +66,12 @@ waive required tests, independent reviews, policies or owner decisions.
 - Actual central flow demonstrated; fixtures and missing functionality disclosed.
 - No production-route enablement or acceptance claims from prototype evidence.
 - Stops on a supported/unsupported/unknown result, preserving task scope and gates.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

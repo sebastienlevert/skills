@@ -249,3 +249,12 @@ re-review for a changed revision and reassess affected base/check/feedback input
 Record the actual reviewed head/base, finding dispositions, result, evidence
 limits and verified publication URL. A concurrent push leaves that result stale;
 never mark a newer revision reviewed. The separate approve tick owns approval.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

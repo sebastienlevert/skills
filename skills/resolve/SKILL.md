@@ -201,3 +201,12 @@ up someone else's work to make the run look complete.
   policy change or native queue: preserve ownership and truthful pending gates.
 - Comment requests: native evidence reply or one integration summary; no
   unrelated fixes, duplicate messages, premature thread resolution or PR merge.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

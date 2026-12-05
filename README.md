@@ -11,6 +11,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 |---|---|
 | [init-toolkit](skills/init-toolkit/SKILL.md) | Initialize a workspace with skill routing. |
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
+| [glossary](skills/glossary/SKILL.md) | Create, consult, maintain, or reverse-engineer connected project vocabulary in root GLOSSARY.md. |
 | [clarify](skills/clarify/SKILL.md) | Interview for missing ADR, epic, or issue context and confirm an artifact-ready brief. |
 | [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Post and maintain the full implementation plan in a comment on the original issue. |
@@ -36,6 +37,15 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [ship](skills/ship/SKILL.md) | Coordinate publication, review, fixes, proof, and approval. |
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
+
+`/glossary` creates or maintains the authorized repository's root `GLOSSARY.md`;
+`/glossary reverse-engineer <scope>` derives terms, aliases, relationships and
+code mappings from inspected sources, labeling inference and proposals.
+`/glossary consult <terms>` and `check`/`draft` remain read-only.
+All current skills consult shared vocabulary for repository-backed work and
+reuse it in questions, artifacts and handoffs. Missing terms do not grant writes:
+authorized updates stay in the task's existing plan/worktree/PR.
+Workloom's own [GLOSSARY.md](GLOSSARY.md) demonstrates the connected format.
 
 `/clarify adr <decision>`, `/clarify epic <outcome>`, or
 `/clarify issue <problem>` asks small, dependency-aware question rounds, challenges

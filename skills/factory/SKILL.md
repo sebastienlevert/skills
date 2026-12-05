@@ -385,3 +385,12 @@ Do not invent an ordered list of future issues that have not been selected.
   verified child cleanup; stale, partial or unknown receipts cannot admit work.
 - An active issue is never preempted by reprioritization; tracking issues and
   completed/owned duplicates never become newly admitted feature work.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

@@ -124,3 +124,12 @@ Material unresolved choices, dependencies, and canonical issue/spec links.
 - An existing open or closed issue/PR with the same outcome is linked, not copied.
 - Missing reproduction stays labeled; it is not fabricated to fill the template.
 - An uncertain create response is reconciled, never blindly retried.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.
