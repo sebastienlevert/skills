@@ -142,6 +142,31 @@ class ContractTests(unittest.TestCase):
             job.prepare()
         self.assertEqual(lease.read_bytes(), before)
 
+    def test_linked_cache_directory_is_not_adopted(self):
+        job = self.job()
+        job.workspace()
+        for method in ["is_symlink", "is_junction"]:
+            with self.subTest(method=method), patch.object(Path, method, lambda path: path == job.cache):
+                with self.assertRaisesRegex(video.VideoError, "links"):
+                    job.workspace()
+
+    def test_overlay_cache_preserves_external_edits_and_links(self):
+        shot = self.plan["shots"][0]
+        geometry = [[] for _ in range(shot["frames"])]
+        path = Path(self.temp.name) / "overlay.ass"
+        video.write_ass(path, shot, geometry, 30)
+        before = path.read_bytes()
+        video.write_ass(path, shot, geometry, 30)
+        self.assertEqual(path.read_bytes(), before)
+        path.write_bytes(b"externally edited overlay")
+        with self.assertRaisesRegex(video.VideoError, "changed"):
+            video.write_ass(path, shot, geometry, 30)
+        self.assertEqual(path.read_bytes(), b"externally edited overlay")
+        with patch.object(Path, "is_symlink", lambda candidate: candidate == path):
+            with self.assertRaisesRegex(video.VideoError, "link"):
+                video.write_ass(path, shot, geometry, 30)
+        self.assertEqual(path.read_bytes(), b"externally edited overlay")
+
     def test_unsupported_platform_fails_before_rendering(self):
         with patch.object(video.platform, "system", return_value="Unsupported"):
             with self.assertRaises(video.VideoError):

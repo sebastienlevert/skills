@@ -169,6 +169,14 @@ is unchanged, review the script and confirm the new files' cloud metadata when u
 OneDrive. Sidecars require a compatible player's caption-file loader; this command
 does not embed captions, burn text into footage or attach a track to a cloud player.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repository-backed media, consult the authorized project's root `GLOSSARY.md`

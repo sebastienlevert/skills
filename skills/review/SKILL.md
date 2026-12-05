@@ -250,6 +250,14 @@ Record the actual reviewed head/base, finding dispositions, result, evidence
 limits and verified publication URL. A concurrent push leaves that result stale;
 never mark a newer revision reviewed. The separate approve tick owns approval.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

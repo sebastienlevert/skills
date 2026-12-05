@@ -213,6 +213,14 @@ reference. No live test merges or queue submissions to validate this skill.
 - Changed head/base/policy is re-gated; policy removal in the PR cannot authorize
   itself, and queue admission remains queued rather than merged.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

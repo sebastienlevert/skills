@@ -113,6 +113,14 @@ An explicitly kept watch does not end merely because this pass had no new work.
 Include resolve's integrated/latest-observed target and ancestry status; target
 movement or integration-comment replies alone must not create duplicate repairs.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

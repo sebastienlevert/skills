@@ -164,6 +164,8 @@ Mutating phases take an exclusive job lease. A lease is removed only by its own
 operation. An existing/stale lease blocks work: inspect its precise PID and remove
 that exact file only after confirming the owner is inactive. Never kill a real app
 or assume that an interrupted operation is safe to replay.
+Workspace and cache-directory links are rejected. Overlay caches are created
+exclusively or reused only with identical bytes; externally edited overlays are preserved.
 
 Source/delivery paths may contain spaces. Generated filter filenames are controlled
 hashes; commands are never shell-interpolated. The scripts do not recursively clean

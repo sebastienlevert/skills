@@ -37,6 +37,12 @@ Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
 
+Use Workloom's bundled WRITING.md for generated prose. Technical records use
+STE-informed clarity and IETF-style requirement levels. Replies, papers and
+research use the conversational profile, even on technical subjects. Select by
+output, preserve facts/identifiers/authority, and follow project language/formats.
+Do not create a policy file in a user's repository merely to apply this guide.
+
 `new-issue` automatically invokes `triage` creation mode for each new record:
 prepare an impact-based assessment against the scoped board/backlog, then apply
 only the new issue's verified project-native priority/membership or priority

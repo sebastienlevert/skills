@@ -20,6 +20,7 @@ function fixture(t) {
     '.agents',
     'skills',
     'README.md',
+    'WRITING.md',
   ]) {
     cpSync(join(root, path), join(directory, path), { recursive: true });
   }

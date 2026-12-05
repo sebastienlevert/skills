@@ -161,6 +161,14 @@ Material unresolved choices, dependencies, and canonical issue/spec links.
 - Every new issue receives creation triage; drafts and duplicates cause no priority writes.
 - Applied priority uses verified project-native values; missing setup stays explicitly pending.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

@@ -395,7 +395,7 @@ class Job:
                 prior = end
 
     def workspace(self):
-        for path in [self.work.parent, self.work]:
+        for path in [self.work.parent, self.work, self.cache]:
             if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
                 raise VideoError("Workspace links/junctions are not supported.")
         owner = self.work / "owner.json"
@@ -547,6 +547,8 @@ def shape(w, h):
 
 
 def write_ass(path, s, geometry, fps):
+    if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+        raise VideoError("Overlay cache links are not supported.")
     width, height = s["crop"][2:]
     header = (
         f"[Script Info]\nScriptType: v4.00+\nPlayResX: {width}\nPlayResY: {height}\nScaledBorderAndShadow: yes\n"
@@ -563,7 +565,16 @@ def write_ass(path, s, geometry, fps):
                 alpha = round(255*(1-m["opacity"]*strength))
                 tags = f"{{\\an7\\pos({x},{y})\\p1\\bord{border}\\shad0\\1a&HFF&\\3c&H{color}&\\3a&H{alpha:02X}&}}"
                 events.append(f"Dialogue: {layer},{ass_timestamp(frame,fps)},{ass_timestamp(frame+1,fps)},Focus,,0,0,0,,{tags}{shape(w,h)}\n")
-    path.write_text(header+"".join(events), encoding="utf-8-sig")
+    data = (header+"".join(events)).encode("utf-8-sig")
+    if path.exists():
+        if not path.is_file() or path.read_bytes() != data:
+            raise VideoError("Overlay cache changed externally; refusing to overwrite it.")
+        return
+    try:
+        with path.open("xb") as stream:
+            stream.write(data)
+    except FileExistsError as exc:
+        raise VideoError("Overlay cache changed during creation.") from exc
 
 
 def camera_filter(s, output, fps):

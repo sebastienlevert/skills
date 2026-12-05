@@ -39,6 +39,15 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [video](skills/video/SKILL.md) | Edit and re-edit from immutable original recordings, with lossless motion caches, one high-quality final encode, tracked highlights, reading holds and optional CC speaker scripts. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
 
+Workloom uses one shared [writing guide](WRITING.md). Technical content combines
+STE-informed clarity with IETF-style requirement levels for skills, issues,
+ADRs, plans, specs and other technical records. Replies, papers and research
+use a clear conversational profile, including when the subject is technical.
+Choose the profile for each output; do not turn every paragraph into a requirement.
+Keep identifiers, source text, facts, uncertainty and authority unchanged.
+The guide references ASD-STE100 Issue 9 and RFC 2119/8174; it does not bundle the
+standard or claim formal compliance.
+
 `new-issue` automatically invokes creation triage: assess impact against the
 authorized board/backlog, then apply the project's existing priority field/options
 or labels only to the verified new issue. Missing or inaccessible priority policy
