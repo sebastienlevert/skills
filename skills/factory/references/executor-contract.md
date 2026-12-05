@@ -46,8 +46,8 @@ do not resend the original start or repeat already-executed work.
    [Implement](../../implement/SKILL.md)'s isolation rules; preserve unrelated
    work and do not create a second task worktree.
 2. Run the [Factory owner chain](../SKILL.md#one-active-issue-one-owner-chain).
-   Implement creates/verifies this execution's full-plan issue through plan-issue
-   before source edits, performs the scoped implementation and focused then
+   Implement posts/verifies the full-plan comment on the selected original issue
+   through plan-issue before source edits, performs the scoped implementation and focused then
    functional/e2e verification, completes applicable final validation, and pushes
    one draft PR. Recover the same plan/worktree/PR on a same-item follow-up.
 3. Continue in this executor after implement returns; its first draft is not
@@ -76,7 +76,7 @@ do not resend the original start or repeat already-executed work.
 
 Send concise **ready**, **progress**, **context-needed**, **blocked**,
 **waiting**, or **terminal** reports. Bind each to batch/cursor/generation and
-executor identity; include source/plan issue, exact PR/revision when known,
+executor identity; include original issue and plan-comment receipt, exact PR/revision when known,
 consumed correction count, next step or precise question, and bounded evidence.
 Report meaningful milestones, not every tool call. Do not send raw transcripts,
 tool output, credentials or unrelated private material.
@@ -105,7 +105,7 @@ If Ship is still running or native merge is queued, report **waiting**, not
 terminal success. Do not close your Flight Deck tab to simulate completion;
 ordinary sessions remain available for follow-up.
 
-Return the exact binding, source/plan issue, worktree/branch, PR/head/base,
+Return the exact binding, original issue and plan-comment receipt, worktree/branch, PR/head/base,
 actual endpoint state, checks/review/proof/merge/closure receipts, correction
 consumption, cleanup receipts, blockers and every generated artifact or a
 complete manifest. The parent independently verifies them and alone advances

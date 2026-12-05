@@ -92,7 +92,7 @@ test('PR creators require closing links for completed issues without closing par
   assert.match(pr, /default branch[\s\S]*non-default-base PR[\s\S]*automatic closure pending/);
   assert.match(pr, /Do not[\s\S]*manually close an issue to work around this limitation/);
   assert.match(pr, /After publication[\s\S]*closingIssuesReferences[\s\S]*no unintended[\s\S]*unavailable[\s\S]*delivery gap/);
-  for (const name of ['implement', 'new-spec', 'new-adr', 'plan-issue']) {
+  for (const name of ['implement', 'new-spec', 'new-adr']) {
     const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
     assert.ok(text.includes('[issue-closure contract](../pr/SKILL.md#issue-closure)'), name);
     assert.ok(text.includes('Closes #ID'), `${name}: completed issues require closing clauses`);
@@ -129,7 +129,7 @@ test('PR missing-issue publication creates one scoped verified issue but cannot 
   assert.match(missing, /parent feature\/decision remains open/);
   assert.match(missing, /not proof that an issue is already closed or a WIP candidate is validated/);
   const implement = readFileSync(join(root, 'skills', 'implement', 'SKILL.md'), 'utf8');
-  assert.match(implement, /Before committing,[\s\S]*this execution's plan issue[\s\S]*If none qualifies, block publication; do not create a second delivery/);
+  assert.match(implement, /Before committing,[\s\S]*original work issue[\s\S]*If none qualifies, block publication; do not create a second delivery/);
   for (const name of ['new-spec', 'new-adr']) {
     const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
     assert.match(text, /including one missing scoped delivery issue/);
@@ -160,7 +160,7 @@ test('Factory batch contract blocks the next issue until its selected endpoint a
   assert.match(factory, /Reject empty, ambiguous or[\s\S]*mixed-repository lists/);
   assert.match(factory, /At most one active item/);
   assert.match(factory, /Refresh the actual remote base[\s\S]*before[\s\S]*each new item/);
-  assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan\/PR/);
+  assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan-comment\/PR/);
   assert.match(factory, /pause the[\s\S]*batch; do not start the next issue/);
   assert.match(factory, /Actual verified MERGED state and merge commit/);
   assert.match(factory, /queue admission is \*\*queued, not merged\*\*/);
@@ -200,6 +200,9 @@ test('Factory executor owns the complete feature chain and communicates scoped r
   assert.match(executor, /host does not expose your own ID[\s\S]*rather than inventing one/);
   assert.match(executor, /start arrives before its receipt is recorded, return \*\*waiting\*\*/);
   assert.match(executor, /functional\/e2e verification/);
+  assert.match(executor, /full-plan comment on the selected original issue/);
+  assert.match(executor, /original issue and plan-comment receipt/);
+  assert.doesNotMatch(executor, /full-plan issue|source\/plan issue/);
   assert.match(executor, /Continue in this executor after implement returns/);
   assert.match(executor, /Do not create another agent\/session for post-implementation work/);
   assert.match(executor, /context-needed[\s\S]*Bind each to batch\/cursor\/generation/);

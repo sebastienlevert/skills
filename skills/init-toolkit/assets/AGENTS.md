@@ -12,7 +12,7 @@ instead of duplicating its procedures in this file.
 | Clone, check out, reuse, or explicitly migrate a repository | `setup-repo` |
 | Investigate a failure or establish a root cause | `investigate` |
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
-| Create a new issue containing the complete implementation plan | `plan-issue` |
+| Post or update the complete plan comment on the original issue | `plan-issue` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
@@ -33,11 +33,12 @@ Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
 
-`implement` always invokes `plan-issue` and requires its verified new full-plan
-issue before code changes, including when a source issue/PR already exists.
-Plan-issue owns the full body and updates, reusing new-issue for creation.
-Other callers reuse that owner; interrupted executions recover their own issue
-instead of creating duplicates. A local/chat plan never replaces the issue.
+`implement` resolves the original work issue, then invokes `plan-issue` for a
+verified full-plan comment before code changes. Plan-issue never creates an
+issue or edits its body; updates/resume recover the same owned comment by ID.
+Only a genuinely missing feature issue is created through new-issue before
+planning, never a linked planning tracker. Other callers reuse that comment
+owner; a local/chat or legacy issue-body plan does not replace its receipt.
 
 `factory` coordinates one end-to-end executor per selected issue, sequentially:
 use the Flight Deck plugin's native sessions when available, regular host
