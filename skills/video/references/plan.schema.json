@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deterministic demo video plan v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "fps", "inputs", "output", "shots"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "fps": {"enum": [24, 25, 30, 50, 60]},
+    "inputs": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"type": "string", "minLength": 1}},
+    "original_sources": {"type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/id"}, "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+    "reference_input": {"$ref": "#/$defs/id"},
+    "output": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "width", "height", "audio"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "width": {"type": "integer", "minimum": 32, "maximum": 7680},
+        "height": {"type": "integer", "minimum": 32, "maximum": 4320},
+        "audio": {"const": "none"}
+      }
+    },
+    "shots": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/shot"}},
+    "captions": {
+      "type": "object", "additionalProperties": false,
+      "required": ["media_sha256", "title", "cues"],
+      "properties": {
+        "media_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "title": {"type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[^\\r\\n]+$"},
+        "video_url": {"type": "string", "pattern": "^https://[^\\s]+$"},
+        "speaker_briefing": {"type": "array", "maxItems": 8, "items": {"type": "string", "minLength": 1, "maxLength": 600}},
+        "cues": {
+          "type": "array", "minItems": 1, "maxItems": 500,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["start_frame", "end_frame", "text"],
+            "properties": {
+              "start_frame": {"$ref": "#/$defs/frame"},
+              "end_frame": {"type": "integer", "minimum": 1},
+              "text": {"type": "string", "minLength": 1, "maxLength": 85},
+              "speaker_note": {"type": "string", "maxLength": 600}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"},
+    "frame": {"type": "integer", "minimum": 0},
+    "rect": {"type": "array", "prefixItems": [{"type": "integer", "minimum": 0}, {"type": "integer", "minimum": 0}, {"type": "integer", "minimum": 1}, {"type": "integer", "minimum": 1}], "minItems": 4, "maxItems": 4},
+    "zoom": {
+      "type": "object", "additionalProperties": false,
+      "required": ["peak", "center", "in_frame", "peak_frame", "out_frame", "full_frame"],
+      "properties": {
+        "peak": {"type": "number", "exclusiveMinimum": 1, "maximum": 3},
+        "center": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "minItems": 2, "maxItems": 2},
+        "in_frame": {"$ref": "#/$defs/frame"}, "peak_frame": {"$ref": "#/$defs/frame"},
+        "out_frame": {"$ref": "#/$defs/frame"}, "full_frame": {"$ref": "#/$defs/frame"}
+      }
+    },
+    "highlight": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "label", "mode", "start_frame", "end_frame", "fade_frames", "rect", "viewport"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "label": {"type": "string", "minLength": 1},
+        "mode": {"enum": ["static", "keyframes", "template"]},
+        "start_frame": {"$ref": "#/$defs/frame"}, "end_frame": {"type": "integer", "minimum": 1},
+        "fade_frames": {"$ref": "#/$defs/frame"},
+        "rect": {"$ref": "#/$defs/rect"}, "viewport": {"$ref": "#/$defs/rect"},
+        "keyframes": {
+          "type": "array", "minItems": 2,
+          "items": {"type": "object", "additionalProperties": false, "required": ["frame", "rect"], "properties": {"frame": {"$ref": "#/$defs/frame"}, "rect": {"$ref": "#/$defs/rect"}}}
+        },
+        "tracking": {
+          "type": "object", "additionalProperties": false,
+          "required": ["anchor_frame", "template", "search", "min_confidence", "max_lost_frames"],
+          "properties": {
+            "anchor_frame": {"$ref": "#/$defs/frame"},
+            "template": {"$ref": "#/$defs/rect"}, "search": {"$ref": "#/$defs/rect"},
+            "min_confidence": {"type": "number", "minimum": 0.5, "maximum": 1},
+            "max_lost_frames": {"$ref": "#/$defs/frame"}
+          }
+        }
+      },
+      "allOf": [
+        {"if": {"properties": {"mode": {"const": "keyframes"}}}, "then": {"required": ["keyframes"], "not": {"required": ["tracking"]}}},
+        {"if": {"properties": {"mode": {"const": "template"}}}, "then": {"required": ["tracking"], "not": {"required": ["keyframes"]}}},
+        {"if": {"properties": {"mode": {"const": "static"}}}, "then": {"not": {"anyOf": [{"required": ["tracking"]}, {"required": ["keyframes"]}]}}}
+      ]
+    },
+    "shot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "intent", "input", "in_frame", "out_frame", "frames", "crop", "zoom", "highlights", "pauses"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "intent": {"type": "string", "minLength": 1},
+        "input": {"$ref": "#/$defs/id"},
+        "in_frame": {"$ref": "#/$defs/frame"}, "out_frame": {"type": "integer", "minimum": 1},
+        "frames": {"type": "integer", "minimum": 2, "maximum": 36000},
+        "crop": {"$ref": "#/$defs/rect"},
+        "zoom": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/zoom"}]},
+        "preserve_existing": {"type": "boolean"},
+        "reuse_mode": {"enum": ["copy", "reencode"]},
+        "highlights": {"type": "array", "items": {"$ref": "#/$defs/highlight"}},
+        "pauses": {
+          "type": "array",
+          "items": {"type": "object", "additionalProperties": false, "required": ["after_frame", "frames"], "properties": {"after_frame": {"$ref": "#/$defs/frame"}, "frames": {"type": "integer", "minimum": 1, "maximum": 3600}}}
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"preserve_existing": {"const": true}}, "required": ["preserve_existing"]},
+          "then": {"properties": {"highlights": {"maxItems": 0}, "zoom": {"type": "null"}, "pauses": {"maxItems": 0}}},
+          "else": {"properties": {"highlights": {"minItems": 1}, "reuse_mode": false}}
+        }
+      ]
+    }
+  }
+}

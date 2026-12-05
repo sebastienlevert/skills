@@ -419,6 +419,14 @@ and report exactly what remains; never silently present it as validated delivery
 - Fully completed issues have verified PR-body closing clauses, not merely
   references; partial work stays open and stacked closure is not overstated.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

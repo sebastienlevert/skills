@@ -174,3 +174,11 @@ and verified delivery state. A chat-only draft/check makes no files or GitHub wr
 - Ambiguous aliases remain scoped or unresolved, never silently unified.
 - Every useful concept connects to related concepts without fabricated architecture.
 - Artifact language and handoffs reuse the same meanings without expanding authority.
+
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.

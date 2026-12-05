@@ -202,6 +202,14 @@ For explicitly requested repository work, obey that project's fresh-base,
 isolated-worktree, validation and draft-PR conventions. Do not create a repository
 or launch another CLI just to deliver a paper.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

@@ -14,6 +14,12 @@ delivery pipeline.
 
 ## Engineering owners
 
+Use Workloom's bundled WRITING.md for prose, not an assumed local policy file.
+Technical records use STE-informed clarity with IETF-style requirement levels.
+Replies, papers and research keep the conversational profile, even when technical.
+Preserve project language, identifiers, requirement force, evidence and authority.
+Do not create a policy file or rewrite existing instructions to apply this guide.
+
 | Task | Owner and expectation |
 |---|---|
 | Clone or change checkout layout | `setup-repo`: only when requested; preserve existing work and use the registered layout. |

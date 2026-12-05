@@ -139,6 +139,14 @@ do not claim a draft PR exists without a verified URL.
 - Unsettled choices remain visible; requirements are not rewritten to fit code.
 - Persisted spec work is validated and delivered through one draft PR.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

@@ -140,6 +140,14 @@ Only a caller with separate implementation authority proceeds to code.
 | Missing owner/access, incomplete readback or failed update | Block authoring; no local-only fallback, fabricated receipt or permission bypass. |
 | Draft/plan-only, or creation without code authority | No implementation; read-only modes publish nothing. |
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke

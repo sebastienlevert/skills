@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node --test",
     "validate": "node scripts/validate-marketplace.mjs",
-    "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs"
+    "test:paper:browser": "node --test tests/paper-browser.test.mjs tests/paper-themes.test.mjs",
+    "test:video": "python skills/video/scripts/test_video.py"
   },
   "engines": { "node": ">=22" },
   "devDependencies": {

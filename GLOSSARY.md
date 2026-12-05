@@ -31,6 +31,14 @@ tracked by issue59, not permission to launch or merge work.
 **Status:** Documented.
 **Evidence:** [Catalog](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/README.md), [discovery validator](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/scripts/validate-marketplace.mjs).
 
+### Writing profile
+**Definition:** The output-specific prose convention from Workloom's bundled WRITING.md: technical clarity with IETF requirement levels, or clear conversational narrative.
+**Scope:** Technical records use the technical profile; replies, papers and research use the conversational profile, even for technical subjects.
+**Relationships:** Guides how a [skill](#skill) writes an [artifact](#artifact) using the project's [glossary](#glossary).
+**Distinctions:** Style does not change facts, requirement force, status or authority; a clear sentence is not verified evidence or formal STE compliance.
+**Status:** Proposed.
+**Evidence:** [Writing-profile work issue](https://github.com/sebastienlevert/workloom/issues/61), [implementation plan](https://github.com/sebastienlevert/workloom/issues/61#issuecomment-7439627795).
+
 ### Workflow
 **Definition:** A scoped sequence of owning skills that delivers a requested outcome.
 **Relationships:** Invokes [skills](#skill), preserves [authority](#authority), and produces [artifacts](#artifact).

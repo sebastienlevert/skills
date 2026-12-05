@@ -505,6 +505,14 @@ do not claim session shutdown or cancelling a job retracts it. Schedules are
 session-scoped, not a durable service; resume only explicitly after recovering
 state/receipts, renewing expired authority and rechecking actual capabilities.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke
