@@ -1,7 +1,9 @@
 ---
 name: triage
 description: >
-  Rank a repository's issue backlog, recommend the next X eligible issues,
+  Automatically assess newly created issues and apply project-native board
+  priority from impact under new-issue's scoped creation authority. Rank a
+  repository's issue backlog, recommend the next X eligible issues,
   or publish an explicitly authorized periodic reprioritization to a configured
   GitHub Project or maintained triage issue. Optional --setup supports vanilla
   Projects. Supply candidate-bound selection to Factory --auto; preserve review
@@ -14,6 +16,9 @@ description: >
 
 ## Select the mode
 
+- **Creation:** new-issue's explicit creation handoff. Prepare an evidence-based
+  impact/priority assessment, then apply only to its verified new issue.
+  Draft preparation is read-only; this is not authority to reprioritize a backlog.
 - **Backlog ranking:** prioritize/order a repository's backlog. Return the
   proposed ranking without writes unless publication was explicitly requested.
 - **Next work:** "what should I work on next", "next X issues", `--next N`, or
@@ -26,6 +31,80 @@ description: >
   Follow the existing feedback procedure in sections 1-4.
 - If context does not distinguish them, ask for the target rather than applying
   review dispositions to an issue queue or selecting work from a review thread.
+
+## Creation triage and board priority
+
+The [new-issue](../new-issue/SKILL.md) owner automatically invokes this mode for
+each approved new record, including epic parents and children. It owns creation;
+triage never creates another issue or starts implementation.
+
+### Prepare: read-only impact assessment
+
+1. Resolve the exact repository, proposed record/outcome, original request and
+   priority constraints. Read project instructions, glossary when present, board
+   conventions and the inspected issue evidence. Keep user-reported demand,
+   hypotheses and verified behavior distinct.
+2. Resolve the authoritative board from explicit user/project context or a
+   verified repository association. Multiple plausible boards require a decision,
+   not selection of the first owner project. Use `gh` and supported current APIs
+   to inspect fields, option IDs, labels and priority semantics; never guess IDs,
+   create priority taxonomy, or treat an access denial as no board.
+3. Read a bounded relevant board/backlog snapshot: comparable outcomes, existing
+   priorities, dependencies, blockers and active implementation. Paginate within
+   scope and disclose incomplete evidence; do not scan unrelated boards or infer
+   priority from issue age, title, size or a user's enthusiasm alone.
+4. Assess **impact, urgency, reach, operational risk and dependency/unblocking
+   value** from evidence. Explain how the outcome compares with current board
+   commitments. Separate severity from scheduling priority and readiness; a
+   high-impact blocked issue is not necessarily the next executable issue.
+5. Map that assessment to the project's existing priority field/options or
+   priority labels. Respect explicit user priorities as constraints; conflicts
+   with mandatory project policy remain unresolved rather than silently
+   overriding them. Do not invent numeric scores, customer demand, schedules or
+   a universal P0-P3 scheme. Epic requirement priority may have different semantics
+   from board issue priority.
+6. Return the scoped impact/rationale, inspected policy/snapshot, proposed native
+   priority and exact board/field/option or label mapping, plus gaps. If missing,
+   ambiguous, denied or unsupported data prevents an authorized mapping, return **priority pending**.
+   A verified project priority-label convention remains usable without a board;
+   it is not an invented fallback or a bypass of mandatory board policy.
+   Default to publishing the assessment without invented metadata; an explicit
+   project/user pre-publication requirement still takes precedence.
+
+### Apply: only the verified newly created issue
+
+Apply requires new-issue's exact creation receipt and original authority, not an
+arbitrary issue URL or an advisory backlog result. Verify the current repository,
+issue identity, actor, prepared policy, board target and current values before
+writing. Draft/proposal and duplicate/reused issues cause no writes.
+If preparation has no complete authorized mapping, make no board/priority writes;
+return the assessment and pending state while preserving the created issue.
+
+- Recover the board item by the created issue's exact content identity first,
+  including an item added by project automation. Add only that issue to the
+  resolved authorized board when membership is needed, using supported
+  `gh project item-add`; do not create duplicate items.
+- Set the existing priority field through supported `gh project item-edit`
+  with the exact item/project/field and option IDs, or the equivalent supported
+  host API. Use the discovered field type; unsupported fields stay pending.
+  Do not change other fields, reorder the board or reprioritize unrelated items.
+- When project policy uses priority labels, apply only its existing mapping to
+  this new issue and preserve unrelated labels. Do not use labels to bypass a
+  denied board operation unless that alternative is explicitly project policy.
+- Read back board membership, actual priority value/labels and relevant write
+  receipts. Keep **applied**, **pending**, **not applicable** and unknown delivery
+  distinct. A successful command or saved item alone is not verified priority.
+- If a native form cannot carry the prepared rationale, publish one bounded owned
+  creation-triage comment on this issue and verify/recover it by exact receipt;
+  never duplicate comments or replace original requirements.
+
+On partial failure, retain the issue URL and successful item/field receipts,
+report the precise missing step and reconcile current native values before
+continuing. Never blindly retry unknown writes, recreate the issue, roll back
+publication, change permissions or add a watcher to finish triage.
+Return the assessment, actual priority, exact board/item/field or label evidence,
+application state and blockers to new-issue. Standalone backlog/review permissions
+remain unchanged.
 
 ## Backlog input and authority
 
@@ -284,6 +363,9 @@ reviewer stopped mentioning them.
 - Scope, severity and disposition remain separate.
 - Advisory triage publishes nothing and changes no source or thread state.
 - Authorized fixes reuse the same task and verify the actual changed behavior.
+- Creation preparation is read-only; application is bound to one verified new issue.
+- Board impact maps to inspected native priorities, not invented scores or taxonomy.
+- Missing board policy and partial writes retain honest pending state and the same issue.
 - Next-X separates priority/readiness, explains blocked higher priorities and
   discloses coverage without claiming unknown work is empty.
 - Publication updates one verified Project or owned triage-issue region;

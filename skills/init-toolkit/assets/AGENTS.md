@@ -37,6 +37,13 @@ Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
 
+`new-issue` automatically invokes `triage` creation mode for each new record:
+prepare an impact-based assessment against the scoped board/backlog, then apply
+only the new issue's verified project-native priority/membership or priority
+labels. Missing priority mapping stays explicitly pending. Drafts/duplicates remain
+read-only; advisory backlog/review triage does not gain write authority.
+`new-epic` routes approved parent/child creation through that same owner.
+
 For all repository-backed work, consult root `GLOSSARY.md` through `glossary`
 in read-only consult mode after resolving the authorized project. Use canonical
 terms/aliases in questions, plans, artifacts and handoffs; carry the relevant

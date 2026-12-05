@@ -218,6 +218,13 @@ owner is Proposed; pending feature changes are not presented as current contract
 **Status:** Documented.
 **Evidence:** [Clarify handoff](https://github.com/sebastienlevert/workloom/blob/34b537e87e2b77c45d83e0c21c6fdc46075865ef/skills/clarify/SKILL.md).
 
+### Creation triage
+**Definition:** The impact assessment and scoped native-priority application performed for one authorized newly created issue.
+**Relationships:** Assesses an [issue](#issue) against its [scope](#scope) and board commitments; respects the original creation [authority](#authority).
+**Distinctions:** Draft assessment is read-only; missing native mapping remains priority pending; creation does not authorize backlog reordering or Project setup.
+**Status:** Proposed.
+**Evidence:** [Creation-triage work issue](https://github.com/sebastienlevert/workloom/issues/55), [implementation plan](https://github.com/sebastienlevert/workloom/issues/55#issuecomment-7434908102).
+
 ### Ship run
 **Definition:** One exact-PR lifecycle with bound authority, current evidence, owner sequencing and one native checkpoint while useful pending work remains.
 **Relationships:** Is a [workflow](#workflow) operating on a [candidate](#candidate) and [proof](#proof), ending at a [terminal handoff](#terminal-handoff) or verified merge.

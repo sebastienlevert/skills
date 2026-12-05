@@ -13,7 +13,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
 | [glossary](skills/glossary/SKILL.md) | Create, consult, maintain, or reverse-engineer connected project vocabulary in root GLOSSARY.md. |
 | [clarify](skills/clarify/SKILL.md) | Interview for missing ADR, epic, or issue context and confirm an artifact-ready brief. |
-| [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue. |
+| [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue with automatic impact triage and project-native priority. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Post and maintain the full implementation plan in a comment on the original issue. |
 | [new-epic](skills/new-epic/SKILL.md) | Break an outcome into a scoped epic. |
 | [new-spec](skills/new-spec/SKILL.md) | Write a project-native specification. |
@@ -27,7 +27,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
 | [skill-eval](skills/skill-eval/SKILL.md) | Compare an explicitly selected workflow with a baseline using outcomes and effort. |
-| [triage](skills/triage/SKILL.md) | Rank/publish a backlog, recommend next X eligible issues, and assess review feedback. |
+| [triage](skills/triage/SKILL.md) | Assess new-issue impact/priority, rank or publish a backlog, recommend next X work, and assess review feedback. |
 | [post](skills/post/SKILL.md) | Publish reviewed findings at their PR diff lines. |
 | [address](skills/address/SKILL.md) | Fix feedback and conflicts, then reply with evidence. |
 | [resolve](skills/resolve/SKILL.md) | Merge target advances into the PR branch, reconcile conflicts, and reply with evidence. |
@@ -37,6 +37,14 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [ship](skills/ship/SKILL.md) | Coordinate publication, review, fixes, proof, and approval. |
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
+
+`new-issue` automatically invokes creation triage: assess impact against the
+authorized board/backlog, then apply the project's existing priority field/options
+or labels only to the verified new issue. Missing or inaccessible priority policy
+is reported as **priority pending**, not invented metadata or a reason to create
+the issue again. Drafts and duplicates cause no priority writes. Approved epic
+parents/children use the same creation owner; ordinary backlog/review triage stays
+advisory unless its own publication was explicitly authorized.
 
 `/glossary` creates or maintains the authorized repository's root `GLOSSARY.md`;
 `/glossary reverse-engineer <scope>` derives terms, aliases, relationships and

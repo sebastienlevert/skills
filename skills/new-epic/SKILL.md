@@ -91,10 +91,16 @@ delivery genuinely warrants a separate issue.
 ## 3. Create only the approved records
 
 1. An explicit create request authorizes the parent. Draft/proposal requests
-   authorize no publication. Use `gh issue create` with body supplied as data.
+   authorize no publication. Invoke [new-issue](../new-issue/SKILL.md) with the
+   exact approved parent body, repository, **epic parent** delivery kind and
+   creation authority. It owns publication and automatic creation triage;
+   do not bypass that owner with a separate `gh issue create`.
 2. Create only approved missing children; reuse existing issues without changing
    their scope or status. Do not move an existing issue from another parent or
    change its metadata without specific permission.
+   For each authorized new child, invoke the same new-issue owner with its exact
+   approved body and **approved child** kind. Preserve requirement IDs and
+   distinguish requirement priority from project-board priority.
 3. Prefer native parent-child links when supported by the host and permissions.
    Discover the supported operation through `gh` rather than guessing schema.
    Otherwise add clearly labeled Markdown links/checklists to the new parent,
@@ -105,7 +111,8 @@ delivery genuinely warrants a separate issue.
    to the next item. On partial failure retain/report created URLs and remaining
    work; reconcile uncertain writes before retrying.
 
-Return the parent, created/reused children, actual linking state, and unresolved
+Return the parent, created/reused children, actual linking and priority application
+states, and unresolved
 decisions. Do not start implementation, create a spec automatically, or close
 existing work as a side effect.
 
