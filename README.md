@@ -12,16 +12,16 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [init-toolkit](skills/init-toolkit/SKILL.md) | Initialize a workspace with skill routing. |
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
 | [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue. |
-| [plan-issue](skills/plan-issue/SKILL.md) | Create and maintain a new issue containing the full implementation plan. |
+| [plan-issue](skills/plan-issue/SKILL.md) | Post and maintain the full implementation plan in a comment on the original issue. |
 | [new-epic](skills/new-epic/SKILL.md) | Break an outcome into a scoped epic. |
 | [new-spec](skills/new-spec/SKILL.md) | Write a project-native specification. |
 | [new-adr](skills/new-adr/SKILL.md) | Record an architectural decision and its tradeoffs. |
 | [investigate](skills/investigate/SKILL.md) | Trace a failure and establish its root cause. |
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
-| [implement](skills/implement/SKILL.md) | Create a full-plan issue first, then deliver validated code and a draft PR. |
+| [implement](skills/implement/SKILL.md) | Verify a full-plan comment on the work issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
 | [factory](skills/factory/SKILL.md) | Deliver an ordered list sequentially, or use bounded `--auto` to fetch triaged issues one at a time through merge. |
-| [pr](skills/pr/SKILL.md) | Assess readiness, publish, or explicitly mark a PR ready. |
+| [pr](skills/pr/SKILL.md) | Assess readiness or publish with Conventional Commit subjects/titles and real closing issues. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
 | [skill-eval](skills/skill-eval/SKILL.md) | Compare an explicitly selected workflow with a baseline using outcomes and effort. |
@@ -36,11 +36,21 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
 
-`/implement` always invokes `/plan-issue` before code changes. The new tracking
-issue contains the complete current plan even when a source issue/PR already
-exists. `/plan-issue` reuses `/new-issue` for creation; other workflows reuse this
-owner rather than duplicating planning. Interrupted executions recover their
-verified issue, and material plan changes update its full body before edits.
+`/implement` always invokes `/plan-issue` before code changes. The original work
+issue owns the outcome; one owned comment holds its complete current plan.
+`/plan-issue` never creates an issue or overwrites the issue body. Updates and
+resume verify/edit that same comment by exact ID, not the last comment or a new
+linked tracker. If implementation has no work issue, `/new-issue` creates one
+real feature issue before planning; no additional planning issue is created.
+Read-only planning publishes nothing. Historical issue-body plans are preserved,
+not silently deleted or treated as the new comment receipt.
+
+PR publication always uses Conventional Commit subjects/titles and at least one
+real `Closes #ID` line in the body. Reuse the qualifying original work issue first;
+when none exists, explicit publication creates one scoped delivery-tracking issue
+through `new-issue`. Partial issues and epics remain non-closing references.
+Assessment/ready-only modes create no issues or edit metadata, and publication
+does not rewrite existing history. Closing linkage is verified, not assumed.
 
 `/factory owner/repo#123 owner/repo#124 --merge` delivers those issues **one after
 another**, refreshing the base between items. `--merge` implies `--ship --merge`;

@@ -82,6 +82,8 @@ test('renamed PR skills leave no stale routing, policy or bundled contract refer
 test('PR creators require closing links for completed issues without closing partial or stacked work early', () => {
   const pr = readFileSync(join(root, 'skills', 'pr', 'SKILL.md'), 'utf8');
   assert.match(pr, /## Issue closure/);
+  assert.match(pr, /Every newly published PR MUST have at least one real closing issue/);
+  assert.match(pr, /Refs`-only or[\s\S]*issue-less publication does not meet/);
   assert.match(pr, /For every issue the PR fully completes, require[\s\S]*`Closes #ID`[\s\S]*PR body/);
   assert.match(pr, /`Closes owner\/repo#ID`[\s\S]*Repeat the keyword/);
   assert.match(pr, /`Refs #ID`[\s\S]*is not a substitute/);
@@ -90,10 +92,48 @@ test('PR creators require closing links for completed issues without closing par
   assert.match(pr, /default branch[\s\S]*non-default-base PR[\s\S]*automatic closure pending/);
   assert.match(pr, /Do not[\s\S]*manually close an issue to work around this limitation/);
   assert.match(pr, /After publication[\s\S]*closingIssuesReferences[\s\S]*no unintended[\s\S]*unavailable[\s\S]*delivery gap/);
-  for (const name of ['implement', 'new-spec', 'new-adr', 'plan-issue']) {
+  for (const name of ['implement', 'new-spec', 'new-adr']) {
     const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
     assert.ok(text.includes('[issue-closure contract](../pr/SKILL.md#issue-closure)'), name);
     assert.ok(text.includes('Closes #ID'), `${name}: completed issues require closing clauses`);
+  }
+});
+
+test('PR publication requires Conventional Commit subjects and titles without rewriting history or read-only metadata', () => {
+  const pr = readFileSync(join(root, 'skills', 'pr', 'SKILL.md'), 'utf8');
+  const conventional = pr.slice(pr.indexOf('## Conventional publication'), pr.indexOf('## Issue closure'));
+  assert.match(conventional, /ALWAYS use Conventional Commits for new commit subjects and PR titles/);
+  assert.ok(conventional.includes('<type>[optional scope][!]: <description>'));
+  assert.match(conventional, /whole PR[\s\S]*not just the latest commit or branch/);
+  assert.match(conventional, /assessment and ready-only actions report mismatches without editing/);
+  assert.match(conventional, /read back the actual title/);
+  assert.match(conventional, /Never rewrite existing history, amend another commit or force-push/);
+  for (const name of ['implement', 'new-spec', 'new-adr']) {
+    const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.ok(text.includes('[Conventional Commit contract](../pr/SKILL.md#conventional-publication)'), name);
+    assert.match(text, /Conventional Commit title/);
+  }
+});
+
+test('PR missing-issue publication creates one scoped verified issue but cannot duplicate or close broader work', () => {
+  const pr = readFileSync(join(root, 'skills', 'pr', 'SKILL.md'), 'utf8');
+  const missing = pr.slice(pr.indexOf('### Missing issue for authorized publication'),
+    pr.indexOf('## Publishing:'));
+  assert.match(missing, /actual publication request authorizes one scoped delivery-tracking issue/);
+  assert.match(missing, /assessment,[\s\S]*ready-only requests and plan\/dry-run modes never grant issue-creation authority/);
+  assert.match(missing, /do not create a second tracking issue/);
+  assert.match(missing, /actual \[new-issue\][\s\S]*original publication request\/actor/);
+  assert.match(missing, /Recover the same[\s\S]*never create a[\s\S]*second copy/);
+  assert.match(missing, /open state, full scoped body and receipt/);
+  assert.match(missing, /block[\s\S]*publication[\s\S]*Do not silently publish without[\s\S]*an issue/);
+  assert.match(missing, /parent feature\/decision remains open/);
+  assert.match(missing, /not proof that an issue is already closed or a WIP candidate is validated/);
+  const implement = readFileSync(join(root, 'skills', 'implement', 'SKILL.md'), 'utf8');
+  assert.match(implement, /Before committing,[\s\S]*original work issue[\s\S]*If none qualifies, block publication; do not create a second delivery/);
+  for (const name of ['new-spec', 'new-adr']) {
+    const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.match(text, /including one missing scoped delivery issue/);
+    assert.match(text, /before committing\/publishing/);
   }
 });
 
@@ -120,7 +160,7 @@ test('Factory batch contract blocks the next issue until its selected endpoint a
   assert.match(factory, /Reject empty, ambiguous or[\s\S]*mixed-repository lists/);
   assert.match(factory, /At most one active item/);
   assert.match(factory, /Refresh the actual remote base[\s\S]*before[\s\S]*each new item/);
-  assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan\/PR/);
+  assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan-comment\/PR/);
   assert.match(factory, /pause the[\s\S]*batch; do not start the next issue/);
   assert.match(factory, /Actual verified MERGED state and merge commit/);
   assert.match(factory, /queue admission is \*\*queued, not merged\*\*/);

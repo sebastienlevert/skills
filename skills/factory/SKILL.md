@@ -161,7 +161,7 @@ another implementation or pretend a typed checklist executed it.
 | Root cause, only when unclear | [investigate](../investigate/SKILL.md) | Evidence and bounded correction plan. |
 | Contracts/decisions, only when warranted | [new-spec](../new-spec/SKILL.md), [new-adr](../new-adr/SKILL.md) | Necessary project-native contract, without invented approval. |
 | Verification plan | [test-plan](../test-plan/SKILL.md) | Reuse implement's integrated planning, not a second plan. |
-| Implementation and first draft | [implement](../implement/SKILL.md) | Verified full-plan issue through [plan-issue](../plan-issue/SKILL.md), validated push, task worktree and canonical draft PR. |
+| Implementation and first draft | [implement](../implement/SKILL.md) | Verified full-plan comment on the selected issue through [plan-issue](../plan-issue/SKILL.md), validated push, task worktree and canonical draft PR. |
 | Ship-selected lifecycle | [ship](../ship/SKILL.md) | Reuse that exact PR; own publication verification, resolve, review, watch/repair, proof, eligible approval and mode-bound closure. |
 | Non-Ship review | [review](../review/SKILL.md) | Current-head advisory findings and evidence limits. |
 | Non-Ship feedback/repair | [triage](../triage/SKILL.md), feedback mode; [address](../address/SKILL.md) | Scoped corrections on the same PR, validation and verified replies/resolutions. |
@@ -173,8 +173,9 @@ its component owners and reuses current evidence; Factory does not duplicate its
 proof, approval, merge mechanics or watchers. Forward the same remaining
 correction budget, not a fresh allowance. A stricter component limit still wins.
 
-Implement owns the published full-plan gate for each new issue execution.
-Do not independently create another plan issue or reuse the prior item's plan.
+Implement owns the published plan-comment gate for each selected issue.
+Do not create a separate planning issue, duplicate the owned comment or reuse
+the prior item's plan. Retain the exact comment ID/permalink and fingerprint.
 Spec/ADR prerequisites and their open PRs remain prerequisites; their creation
 alone does not complete the implementation. Preserve source issue ownership.
 Apply [PR issue closure](../pr/SKILL.md#issue-closure): completed source/tracking
@@ -191,7 +192,7 @@ artifact directory, outside source worktrees:
 | Limits | Issue/resource limits when supplied, per-issue correction maximum and consumed cycles; no resets on resume. |
 | Cursor/state | Current index; batch active/paused/blocked/stopped/completed; each item pending/active/waiting/blocked/draft/ready/merged with its actual result. At most one active item. |
 | Automatic selection | Finite admission maximum/consumed count, current admission ordinal and immutable triage receipt/fingerprint, source observation, admitted/completed exclusions and next-selection pending state. Future issues remain unselected, not a frozen pending list. |
-| Per-item ownership | Source and plan issues, refreshed base, worktree/branch, canonical PR/head/base, Ship child ID/state path when used, check/review/proof/merge/closure receipts and blockers. |
+| Per-item ownership | Canonical work issue and plan-comment ID/permalink/author/fingerprint, refreshed base, worktree/branch, canonical PR/head/base, Ship child ID/state path when used, check/review/proof/merge/closure receipts and blockers. |
 | Recovery/cleanup | Uncertain operations requiring readback, owned jobs/queue intent and verified child cleanup; later items remain pending. No credentials or raw transcripts. |
 
 Process one item completely before starting the next:
@@ -200,7 +201,7 @@ Process one item completely before starting the next:
    task/PR ownership. Refresh the actual remote base through implement before
    each new item, especially after the prior merge; never start from the previous
    feature branch or a stale pre-batch base. Give each issue its own task
-   worktree/branch/plan/PR. In a bare container, worktrees are siblings of
+   worktree/branch/plan-comment/PR. In a bare container, worktrees are siblings of
    main/default inside that container. Reuse those exact owners on follow-up.
 2. Execute only that item's owner chain under its recorded authority. No issue
    fan-out, background implementation of later items or pre-created later
@@ -264,7 +265,7 @@ Ship and its actual owning skills enforce those effects.
 
 ## Result
 
-Return an ordered per-issue table: source and plan issue, endpoint, worktree/PR,
+Return an ordered per-issue table: original issue and plan comment, endpoint, worktree/PR,
 pushed revision, actual draft/ready/blocked/waiting/queued/merged state and
 validation/review/proof/closure references. Include batch ID, cursor, blockers,
 owned child/job state and untouched pending issues. `completed` means every item
