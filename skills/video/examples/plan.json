@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "fps": 30,
+  "inputs": {"recording": "recording.mp4"},
+  "original_sources": {"recording": "0000000000000000000000000000000000000000000000000000000000000000"},
+  "output": {"path": "demo.mp4", "width": 1920, "height": 1080, "audio": "none"},
+  "shots": [
+    {
+      "id": "inspect-manifest",
+      "intent": "Show the actual plugin manifest and its tool connection.",
+      "input": "recording",
+      "in_frame": 300,
+      "out_frame": 450,
+      "frames": 150,
+      "crop": [0, 0, 1920, 1080],
+      "zoom": {"peak": 1.2, "center": [0.5, 0.5], "in_frame": 20, "peak_frame": 45, "out_frame": 105, "full_frame": 130},
+      "highlights": [
+        {
+          "id": "manifest",
+          "label": "Manifest fields",
+          "mode": "static",
+          "start_frame": 0,
+          "end_frame": 150,
+          "fade_frames": 4,
+          "rect": [480, 270, 960, 500],
+          "viewport": [0, 0, 1920, 1080]
+        }
+      ],
+      "pauses": [{"after_frame": 12, "frames": 60}]
+    }
+  ]
+}

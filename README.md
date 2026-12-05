@@ -36,6 +36,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [merge](skills/merge/SKILL.md) | Merge when risk, confidence, and repository rules permit. |
 | [ship](skills/ship/SKILL.md) | Coordinate publication, review, fixes, proof, and approval. |
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
+| [video](skills/video/SKILL.md) | Edit and re-edit from immutable original recordings, with lossless motion caches, one high-quality final encode, tracked highlights, reading holds and optional CC speaker scripts. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
 
 `new-issue` automatically invokes creation triage: assess impact against the
