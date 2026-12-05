@@ -31,7 +31,7 @@ delivery pipeline.
 | Repair authorized pending PR work | `watch`: handle scoped feedback/CI; Ship owns its checkpoint, not extra child schedules. |
 | Assess or publish a finished change | `pr`: reuse existing evidence and the same task PR; readiness alone grants no ready/merge authority. |
 | Demonstrate delivery when required | `prove`: exercise acceptance and publish verified revision-bound evidence; green CI or a screenshot alone is not proof. |
-| Coordinate post-implementation delivery | `ship`: own resolve/review/repair/proof and permitted closure without duplicate pipelines or watchers. |
+| Coordinate post-implementation delivery | `ship`: default gated merge with original conditional consent; explicit draft/ready modes preserve non-merge delivery, without duplicate pipelines or watchers. |
 | Deliver several issues | `factory`: sequential by default or `--parallel --max-agents N` with one executor/worktree per issue; only the parent releases verified endpoint/cleanup slots, and shared-branch merges use an exclusive turn. |
 | Approve or merge | `approve`, `merge`: enforce the actual policy/native gates and exact candidate under explicit authority. |
 
@@ -57,10 +57,14 @@ delivery pipeline.
    issues and verify closing linkage. `Refs #ID` is only for partial/related work;
    do not manually close issues to hide incomplete delivery.
 6. **Keep lifecycle authority explicit.** Ship/Factory reuse existing owners and
-   correction budgets. `--ship` alone does not merge; explicit merge mode is
-   conditional consent after current review/tests/proof and normal policy/native
+   correction budgets. Actual Ship and Factory `--ship` starts default to merge;
+   explicit draft/ready endpoints remain non-merging. Original conditional consent
+   remains bound to current review/tests/proof and normal policy/native
    gates. Do not ask for that same consent again, self-approve, bypass rules,
    enable auto-merge or treat queue admission as a completed merge.
+   Retain the actual invocation/consent reference, verified actor/scope and
+   normalized endpoint in every downstream agent/session handoff; generated
+   flags are not a new human request or native approving review.
 7. **Report observed results.** Name the exact PR/revision, executed versus reused
    checks, real blockers and verification limits. Draft, ready, queued, merged
    and issue-closed are distinct states. Stop owned helpers when no longer needed.

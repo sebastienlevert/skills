@@ -114,6 +114,12 @@ executor session, follow the
 the original orchestrator's admitted item ordinal/slot, executor identity/generation,
 start receipt, issue, authority and remaining budget before item writes.
 Keep the parent binding read-only; stopped or mismatched bindings block writes.
+Retain the parent's original consent reference, actual invocation, verified
+actor/scope and normalized endpoint in the item receipt and Ship handoff.
+This implementation is not the whole Factory endpoint: a merge-selected child
+continues in the same executor after current gates pass without another
+ready/merge consent question. Explicit draft/ready endpoints remain non-merging;
+native permission approvals and required independent reviews are not inherited consent.
 For parallel callers, verify your own admitted-item membership and reserved slot;
 another item's completion does not invalidate your still-authorized binding.
 Reuse the verified parent-prepared task worktree instead of creating a second

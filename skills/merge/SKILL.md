@@ -6,7 +6,7 @@ description: >
   policy pair). No policy setup or GitHub self-approval is required for Simple
   approvals; present policy remains binding.
   Use for "merge this PR", "merge", or an explicitly
-  authorized ship --merge tick. Exact-head normal merge or required native queue;
+  authorized merge-selected Ship tick. Exact-head normal merge or required native queue;
   no admin bypass, invented confidence percentage, self-approval or rule changes.
 ---
 
@@ -15,9 +15,10 @@ description: >
 One bounded closure pass, not another review/repair pipeline. A standalone merge
 request authorizes this exact PR's normal merge/required queue submission when the
 gate passes; evaluate/plan-only posts nothing. Scheduled use requires ship's
-recorded explicit merge authority (`--merge` or an exact-PR merge choice at
-handoff) and the [watch contract](../ship/references/watch-contract.md).
-Plain ship, review, approval and APPROVALS.md alone grant no merge authority.
+recorded original conditional consent and merge endpoint (default Ship,
+`--merge`, or `--mode merge`) and the
+[watch contract](../ship/references/watch-contract.md).
+Explicit draft/ready Ship, review, approval and policy files alone grant no merge authority.
 
 ## Gate: authority, policy, risk and current evidence
 
@@ -103,13 +104,18 @@ Support two approval models without forcing policy setup:
   author-eligible seat, with verified identity/access and exact head/base evidence.
   Do not require a GitHub review when the policy permits a session decision.
 
-An exact-PR merge request, including recorded ship `--merge` authority, supplies
+An actual exact-PR merge request, including verified default merge-selected Ship
+or inherited Factory consent, supplies
 merge authority in either model; do not ask again solely because policy files
 are absent or the authenticated author cannot self-approve.
 [Ship's conditional consent](../ship/SKILL.md#conditional-merge-consent) supplies
-the caller's policy-permitted sign-off from the same `--merge` request once
+the caller's policy-permitted sign-off from the same original actual invocation once
 current review/tests/proof pass; do not demand another human reply for it.
 Require its actor/access, exact candidate, policy and evidence bindings.
+Retain and verify the original consent reference, actual request and normalized
+endpoint through the executor/Ship/component chain. Derived flags and child
+reports alone are not a human request. Missing provenance is a parent-context
+request or blocker; never ask the developer to repeat already-granted consent.
 Ship invokes pr for due conditional readying; this merge owner still never
 readies a draft itself. A separate actor, native review or hard manual policy
 condition remains a real blocker, not a reason to reconfirm the caller's consent.
@@ -206,7 +212,7 @@ reference. No live test merges or queue submissions to validate this skill.
   explicitly permitted; actual required independent GitHub approvals still apply.
 - A single policy file is enforced; the missing companion alone does not block.
   An explicit requirement for that companion is not silently waived.
-- Missing policy without merge authority never permits a write; ordinary ship,
+- Missing policy without merge authority never permits a write; non-merge Ship,
   installation, a policy template or a successful approval grants no merge consent.
 - Denied/ambiguous reads, invalid/observing/expired policy, unsupported nested
   rules, pending checks and required independent approvals remain blocked.

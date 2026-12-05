@@ -14,9 +14,10 @@ or CODEOWNER approvals.
 ## Authority and common gates
 
 - Policy grants no action by itself. Approval needs an explicit approval/ship
-  request; merge needs a scoped merge request, `ship --merge`, or an exact-PR
-  merge choice at handoff. Ready transitions need `--ready`, an explicit ready
-  choice, or the conditional `ship --merge` authority described below.
+  request; merge needs an actual scoped merge request or merge-selecting Ship/
+  Factory start under the conditional-consent route below. Explicit draft/ready
+  endpoints do not authorize merge. Ready transitions need an explicit ready
+  request or the recorded conditional merge authority.
 - The PR must target `main`, be open and non-draft, and have no merge conflicts,
   unresolved consequential findings, changes-requested reviews or required
   unresolved discussion before approval or merge submission. Advisory review,
@@ -51,7 +52,9 @@ or CODEOWNER approvals.
 
 For moderate changes, sign-off must be an explicit decision by a verified human
 with repository `maintain` or `admin` access. This policy accepts that maintainer's
-explicit **`ship --merge` as conditional session sign-off**, including readiness:
+actual **merge-selecting Ship or Factory start as conditional session sign-off**,
+including readiness. This includes default Ship and Factory `--ship` without a
+non-merge override, plus explicit `--merge` and existing merge-mode aliases:
 once current substantive review, required tests and verified positive delivery
 proof pass, record the assessed risk/recovery and proceed through the normal
 ready/merge owners without another confirmation or sign-off question.
@@ -61,11 +64,20 @@ exact PR/head/base, trusted policy blobs, risk/recovery and current
 review/test/proof receipts. Record conditional consent, not a fabricated new
 human reply or native approval. The author may be that maintainer; actual
 independent/CODEOWNER approvals, YAML seats and every hard/native gate still apply.
-High/unknown risk and manual-only conditions above are not waived by the flag.
-A generic merge request without this conditional mode, co-author trailer, YAML
+High/unknown risk and manual-only conditions above are not waived by the workflow.
+A generic merge request without this conditional workflow, co-author trailer, YAML
 seat, bot review or this policy's adoption alone is not sign-off on a future
 change. This route must be present in the trusted actual-base policy; a PR cannot adopt its own
 proposed consent rules to authorize itself.
+
+Carry the original consent reference, actual user invocation, verified initiating
+actor/access, exact scope and normalized endpoint through all executor/session
+and component handoffs. Rebind that consent to a new valid candidate after
+affected checks; do not ask the same actor to approve that scope's merge again.
+Generated flags, a child report or a new default cannot fabricate an original
+human request. Older non-merge runs retain their original authority. This route
+does not waive independent/native reviews, tool permissions, changed-policy
+renewal or manual-only/high-risk conditions.
 
 Protected paths include policy/owner/Git configuration, `.github/**`, and the
 approval, merge, ship, review, watch, PR, implementation, factory, feedback,

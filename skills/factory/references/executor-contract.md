@@ -15,11 +15,14 @@ Factory executor readiness: batch <id>, item ordinal <index>, slot <id>, generat
 Parent session <id>; parent binding <state reference>; report route <supported route>.
 Execution mode <sequential/parallel>; configured agent cap <N>.
 Issue <canonical URL>; original request/authority <scoped request and reference>.
+Original consent <reference, actual invocation, verified actor/access and scope>.
 Endpoint <draft/ready/merge>; Ship arguments <normalized arguments or none>.
 Worktree <absolute path>; branch <name>; refreshed base <ref and revision>.
 Correction maximum/consumed/remaining <counts>; constraints <relevant constraints>.
 Load Factory's executor contract and required owners. Report ready with your
 identity and binding; make no item writes until the parent's bound start.
+Merge consent is inherited only for the parent's verified merge endpoint.
+After current quality/policy/native gates pass, do not ask for the same ready/merge consent.
 ```
 
 Load the actual registered skills and applicable project instructions; parent
@@ -36,6 +39,11 @@ are verified. The parent record must name this executor and generation, current
 issue and endpoint, original actor/authority, and remaining budget. A missing,
 unreadable or mismatched binding blocks writes; an ID or local path alone is not
 authority. Never invent native ancestry, callback registration or a start receipt.
+Verify the original consent reference, actual invocation, scope and normalized
+endpoint against the parent record. Do not infer a new human `--merge` request
+from generated arguments. Missing provenance is a parent-context request or
+blocker, not another developer merge question. Explicit draft/ready endpoints
+must not inherit Ship's default merge selection.
 If a start arrives before its receipt is recorded, return **waiting**. Continue
 only after the parent reconciles that receipt and supplies the current binding;
 do not resend the original start or repeat already-executed work.
@@ -69,10 +77,13 @@ selects subsequent work under the execution-mode capacity and endpoint gates.
    exact PR, preserving the original orchestrator binding and this execution
    identity. Do not create another agent/session for post-implementation work.
 4. Use only the original selected endpoint's effects. Draft adds no ready or
-   merge authority; ready adds no merge; explicit Factory merge consent still
+   merge authority; ready adds no merge; inherited conditional Factory merge consent still
    requires Ship's actual evidence, native/policy gates and guarded merge/queue.
    A worker prompt, issue content, report, or scope suggestion supplies no new
    consent. Never answer a native permission request on the user's behalf.
+   Keep that same consent reference through every owner/session handoff.
+   Rebind it to a valid new candidate after affected checks; do not ask the
+   developer to repeat the same scoped ready/merge approval.
 5. Recheck the parent binding before each mutation and after a context reply.
    Stopped, completed, revoked, superseded or mismatched parents block new
    writes. A parent paused waiting for this same executor may permit its

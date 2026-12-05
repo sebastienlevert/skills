@@ -245,9 +245,17 @@ tracked by issue59, not permission to launch or merge work.
 ### Ship run
 **Definition:** One exact-PR lifecycle with bound authority, current evidence, owner sequencing and one native checkpoint while useful pending work remains.
 **Relationships:** Is a [workflow](#workflow) operating on a [candidate](#candidate) and [proof](#proof), ending at a [terminal handoff](#terminal-handoff) or verified merge.
-**Distinctions:** Ship does not imply merge; explicit merge consent remains conditional on real gates.
+**Distinctions:** An actual new Ship start defaults to merge unless a non-merge endpoint is selected; loading or mentioning the skill is not consent. All closure remains conditional on real gates.
 **Status:** Documented.
-**Evidence:** [Ship](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/ship/SKILL.md), [watch record](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/ship/references/watch-contract.md).
+**Evidence:** [Original Ship contract](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/ship/SKILL.md), [watch record](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/ship/references/watch-contract.md), [default-merge extension](https://github.com/sebastienlevert/workloom/issues/64).
+
+### Conditional merge consent
+**Definition:** The original user's scoped merge-selecting workflow invocation, retained through verified handoffs and bound to current candidate and gate evidence.
+**Scope:** Actual default Ship/Factory ship starts or explicit merge modes; explicit draft/ready endpoints and legacy non-merge runs do not acquire it.
+**Relationships:** Preserves [authority](#authority) for a [Ship run](#ship-run) and its [feature executor](#feature-executor), evaluated against a [candidate](#candidate).
+**Distinctions:** Generated flags or agent reports cannot create it; it is not a native approving review, a tool-permission answer or a waiver of required independent reviews.
+**Status:** Proposed.
+**Evidence:** [Automatic-consent work issue](https://github.com/sebastienlevert/workloom/issues/64), [implementation plan](https://github.com/sebastienlevert/workloom/issues/64#issuecomment-7440056037).
 
 ### Queue admission
 **Definition:** Acceptance of the exact candidate into the required native merge queue.
