@@ -111,9 +111,11 @@ closed work, change original scope or create another PR.
 An actual Factory start authorizes its bound single-item delegation. In that
 executor session, follow the
 [Factory executor contract](../factory/references/executor-contract.md): verify
-the original orchestrator's current batch/cursor, executor identity/generation,
+the original orchestrator's admitted item ordinal/slot, executor identity/generation,
 start receipt, issue, authority and remaining budget before item writes.
 Keep the parent binding read-only; stopped or mismatched bindings block writes.
+For parallel callers, verify your own admitted-item membership and reserved slot;
+another item's completion does not invalidate your still-authorized binding.
 Reuse the verified parent-prepared task worktree instead of creating a second
 one, while still refreshing/verifying its base and satisfying this execution's
 plan-issue gate with the selected issue's exact comment receipt. Return

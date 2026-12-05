@@ -280,10 +280,13 @@ return **blocked**, not empty, and name the smallest readiness action.
 Factory `--auto` requests **one** eligible issue with its frozen scope/source
 binding and admitted/completed exclusions. Return a read-only current selection;
 never publish, enroll items, set up fields, claim issues or invoke implement/Ship
-from triage. Factory owns admission, authority and sequential delivery.
+from triage. Factory owns admission, authority and execution-mode capacity.
 A recommendation is not a full implementation plan or merge permission.
 Once Factory admits an issue, changing the ranking cannot preempt its active
-work; the next selection happens only after that issue's verified merge/cleanup.
+work. Sequential reselection waits for that issue's verified merge/cleanup;
+parallel requests one fresh selection per verified available slot, excluding all
+admitted/completed items. Never infer capacity, launch workers or release slots
+from triage; a prerequisite still running is blocked readiness, not empty work.
 
 ## Review feedback
 

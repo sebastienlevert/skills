@@ -76,6 +76,18 @@ For automatic callers, verify the frozen scope/source and exact admitted issue
 binding; Ship cannot select, publish triage, consume a new admission or fetch the
 next issue. A later ranking change does not preempt this admitted child.
 
+For parallel callers, also bind execution mode/cap and the immutable item
+ordinal/slot. Verify this item's admitted-set membership, not equality with a
+single global current cursor; another valid child's completion is not revocation.
+Before merge/queue submission, require this exact item's parent-granted exclusive
+merge turn with executor generation, PR and turn ID. Without it, report waiting
+and continue only other authorized due work; do not submit closure.
+After grant, refresh/integrate the latest target and renew affected review,
+validation and proof through the existing owners before the normal merge gate.
+Retain the turn on queued/unknown delivery until the parent reconciles native
+closure/withdrawal and cleanup. A turn is coordination, not authority or a
+cross-process GitHub lock; standalone Ship behavior is unchanged.
+
 For a delegated Factory item, **parent session and execution session are
 distinct**. Run Ship and its components in the same feature executor, not the
 orchestrator or a newly launched worker. Carry the original parent identity,
@@ -83,7 +95,7 @@ exact executor agent/session ID and generation, bound start/authority reference,
 and separate Ship run ID under the
 [executor contract](../factory/references/executor-contract.md).
 The parent's batch/cursor record is read-only here. Before mutations verify its
-current item, executor generation, authority and remaining budget; stopped,
+admitted item/slot, executor generation, authority and remaining budget; stopped,
 revoked or superseded bindings block new writes. A path or child report alone
 cannot establish that binding. Legacy same-session callers keep their verified
 binding; do not invent a cross-session executor to migrate them.

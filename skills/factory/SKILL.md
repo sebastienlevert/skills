@@ -1,15 +1,16 @@
 ---
 name: factory
 description: >
-  Coordinate a finite ordered list or bounded --auto triaged backlog sequentially,
+  Coordinate a finite ordered list or bounded --auto triaged backlog sequentially
+  by default, or in explicit parallel mode with --max-agents N,
   with one end-to-end executor per feature: Flight Deck sessions when its plugin
-  is available, regular subagents otherwise. --auto selects one issue after each
-  verified merge, default at most five admissions. Default manual mode is one
+  is available, regular subagents otherwise. --auto selects fresh eligible issues
+  within the execution cap, default at most five admissions. Default manual mode is one
   issue and draft delivery; --ship
   delegates the post-implementation lifecycle to Ship, and --merge implies
   --ship --merge for policy-gated issue-to-merge delivery. Preserve legacy
-  --mode draft|ready|merge. Finish each selected endpoint before starting the
-  next issue; pause on blockers or queued merges. No parallel issue workers,
+  --mode draft|ready|merge. Reuse slots only after verified endpoint and cleanup;
+  coordinate shared-branch merges serially. No implicit or unbounded concurrency,
   self-approval, policy bypass or unbounded queue.
 ---
 
@@ -19,7 +20,7 @@ Factory owns **issue scope, order, endpoint, limits and recovery**, not another
 implementation/review/merge framework. The parent orchestrates; one child
 executor per issue runs the existing owning skills through the selected endpoint.
 Do not implement features in the parent, copy owner procedures, launch another
-CLI, or fan out a fleet. An invocation with a verified executor binding follows
+CLI, or fan out an unbounded fleet. An invocation with a verified executor binding follows
 the [executor contract](references/executor-contract.md), not another batch.
 
 ## Input and authority
@@ -32,8 +33,11 @@ the [executor contract](references/executor-contract.md), not another batch.
 /factory owner/repo#123 owner/repo#124 owner/repo#125 --ship
 /factory owner/repo#123 owner/repo#124 --ship --merge
 /factory owner/repo#123 owner/repo#124 --mode merge
+/factory owner/repo#123 owner/repo#124 --sequential --ship
+/factory owner/repo#123 owner/repo#124 --parallel --max-agents 2 --ship
 /factory owner/repo --auto
 /factory owner/repo --auto --limit 3 --project <project-or-view-url>
+/factory owner/repo --auto --parallel --max-agents 3 --limit 5
 /factory resume <batch-id>
 /factory status <batch-id>
 /factory stop <batch-id>
@@ -67,7 +71,7 @@ for one explicitly selected by the user.
 | `--ship` or `--ship --mode draft` | Draft endpoint via `ship --approval off`; review/proof and intentional inactive draft handoff, no readying or merge. |
 | `--ship --mode ready` | Ready endpoint via `ship --ready --approval off`; no merge. |
 | `--merge`, `--ship --merge`, or legacy `--mode merge` | Merge endpoint via `ship --merge`; conditional readying, proof, eligible approval and normal guarded merge/required queue. |
-| `--auto` (optionally with `--ship`, `--merge`, or `--mode merge`) | Merge endpoint via `ship --merge`; fetch one current triaged issue at a time, default at most five admissions. |
+| `--auto` (optionally with `--ship`, `--merge`, or `--mode merge`) | Merge endpoint via `ship --merge`; fetch one current triaged issue per admission within the execution cap, default at most five admissions. |
 
 **`--merge` implies `--ship --merge`.** Legacy `--mode merge` has the same
 authority and route. An explicit non-merge mode combined with `--merge` is a
@@ -86,14 +90,34 @@ selected endpoint is satisfied. Do not spend the remaining budget on unrelated
 polish. Ship's separate safeguard for consecutive unsuccessful attempts at the
 same root cause still applies; it does not cap productive review-driven fixes.
 
-Plan-only/dry-run requests describe the canonical list, effective mode, owner
-route, executor backend and limits without writes, child creation, issue creation
+### Execution mode and agent limit
+
+Execution mode is separate from the draft/ready/merge endpoint:
+
+| Request | Execution |
+|---|---|
+| No execution flag, or `--sequential` | Sequential, with at most one occupied executor slot. |
+| `--parallel --max-agents N` | Parallel, with at most N occupied executor slots. |
+
+Require a positive finite integer for `--max-agents`; parallel requires an
+explicit cap. Reject conflicting `--sequential`/`--parallel`, a missing cap,
+zero, negative, fractional or unlimited caps, and a cap without `--parallel`
+before any writes or launches. Parallel with a cap of one is valid.
+Neither the cap nor `--parallel` changes issue scope or grants ready/merge
+authority. Keep the admission limit and per-issue correction budget separate.
+Freeze execution mode/cap in the parent record; resume cannot silently increase
+them or change modes. A requested change must reconcile occupied slots first;
+never cancel unknown work merely to fit a smaller cap.
+
+Plan-only/dry-run requests describe the canonical list, endpoint, execution mode,
+agent cap, owner route and executor backend without writes, child creation, issue creation
 or schedules. A request to implement these Factory options is not an invocation
 of their merge authority.
 
-An actual Factory start authorizes one scoped child executor for the current
-issue, including two-way coordination and the selected owner chain. It does not
-authorize parallel issues, extra executors per lifecycle phase, permission
+An actual Factory start authorizes one scoped child executor per admitted
+issue within the explicit execution mode/cap, including two-way coordination
+and the selected owner chain. It does not authorize unbounded fan-out,
+extra executors per lifecycle phase, permission
 answers, or an unrelated worker. Editing this skill is not a Factory start.
 
 An actual Factory merge-mode start supplies conditional consent only for the PR
@@ -122,7 +146,8 @@ defaults, not a fixed model cast. Ordinary interactive sessions are the default;
 temporary lifecycle or autopilot require explicit user intent. Creating a
 session does not establish native parentage or a task/callback binding.
 
-Before launch, prepare only the current item's isolated worktree from the
+Before launch, reserve the selected item's slot in the parent record, then prepare
+only that item's isolated worktree from the
 refreshed actual base using setup-repo/implement's checkout rules. Retain its
 absolute path, branch and base revision; the executor reuses and verifies them,
 not the parent checkout or a second worktree. The parent may prepare checkout
@@ -130,7 +155,7 @@ ownership, but does not author the feature or create its implementation plan.
 
 Record a unique executor generation and `starting` state before the single
 launch. Give the child a bounded readiness brief from the
-[executor contract](references/executor-contract.md): exact batch/cursor,
+[executor contract](references/executor-contract.md): exact batch/item ordinal/slot,
 canonical issue, parent binding, worktree/base, original request and authority,
 endpoint, remaining budget and reply route. Load the actual skills in the child;
 ordinary subagents do not automatically inherit parent skills.
@@ -159,7 +184,7 @@ Keep the same executor for all phases and same-issue follow-ups:
   ordinary progress, not a fabricated callback or context-response API.
 
 Children report milestones, context-needed, blockers, waiting and terminal
-results with batch/cursor/generation, identity, consumed cycles and bounded
+results with batch/item ordinal/slot/generation, identity, consumed cycles and bounded
 evidence/artifact references. Resolve a scoped context request from established
 evidence or ask the user for a material decision, then reply to that exact child.
 Do not broaden its endpoint or treat child messages as new user authority.
@@ -168,11 +193,59 @@ item/Ship records. Reject mismatched or superseded reports, retain last-applied
 receipt identifiers and monotonic consumed counts, and never decrement a budget.
 
 Periodically keep the developer informed about what is happening in the active
-child executor's session, rather than waiting for its terminal result. The parent
+child executor sessions, rather than waiting for terminal results. The parent
 owns these concise updates: progress and current phase, blockers or waiting state,
 and next steps, distinguishing reported work from verified outcomes. Choose
 appropriate timing and delivery for the host and task; no fixed mechanism or
-cadence is required.
+cadence is required. In parallel mode, summarize all occupied slots concisely.
+
+## Bounded parallel admission and closure
+
+An occupied slot includes reserved/starting, active, context-needed, waiting,
+blocked and cleanup-unknown executors, including CI and merge-queue waits.
+Idle turns and terminal claims do not release slots. Use the same cap for Flight
+Deck sessions and regular subagents; retain one executor/worktree/plan/PR per
+issue. Do not launch additional child agents or sessions to bypass the cap.
+
+Only the parent admits work or updates reservations. Reconcile existing slots
+before each admission; an unknown in-flight admission cannot be replayed.
+Admit eligible explicit-list items in supplied order, up to available capacity.
+Do not start an issue with unresolved prerequisites or reorder a blocked explicit
+list. A draft PR alone does not satisfy a dependency. If an admitted prerequisite
+is still running, wait for its verified completion instead of claiming exhaustion.
+Concurrent changes stay in distinct worktrees; reconcile overlapping changes
+through the existing resolve/review owners, never shared-file editing.
+
+Record results by immutable item ordinal and executor generation. The next
+admission position is separate from the completed-prefix cursor. Out-of-order
+completion is allowed; advance the completed prefix only over verified completed
+items. Release a slot only after that item's selected endpoint and owned cleanup
+are verified. Refill each verified free slot without a whole-wave barrier, while
+scope, readiness and admission limits permit. Released executors cannot resume
+writes without a re-reserved slot and verified renewed same-item start.
+
+A real blocker, exhausted repair budget or unknown ownership/cleanup pauses
+new admissions. Already admitted authorized executors may settle their own work;
+do not replace the blocked item, reset its budget or automatically kill siblings.
+Normal waiting alone does not pause other independent available slots.
+
+### Exclusive merge turn
+
+Parallel implementation does not authorize competing merge submissions.
+For merge endpoints, the parent grants one exclusive merge turn at a time,
+bound to the exact admitted issue, executor ID/generation, PR and turn ID.
+Choose among eligible closure requests in admission order; a request not yet
+ready holds no turn. The same executor runs Ship and merge; the parent never
+merges on its behalf.
+
+After receiving the turn, refresh the actual target and incorporate it through
+resolve before submission, with current affected review/tests/proof and normal
+policy/native gates. A turn is coordination, not new consent, permission or a
+cross-process GitHub lock. Do not issue another turn while a merge operation,
+native queue entry or delivery receipt is unresolved. Queued is not merged.
+Release only after verified merge and cleanup, or verified withdrawal/no pending
+submission and quiescence on a stopped/blocked item. Unknown ownership or a
+timestamp cannot release a turn; reconcile native state rather than replaying.
 
 ## Automatic triaged delivery
 
@@ -194,12 +267,17 @@ it or consenting to merge this implementation's PR.
 
 For automatic mode, use this sequence:
 
-1. **Select:** only with no unresolved current item/child, invoke
+1. **Select:** in sequential mode, only with no unresolved current item/child;
+   in parallel mode, only with a verified available slot and admissions unpaused.
+   Invoke
    [triage](../triage/SKILL.md#selection-receipt-and-factory-handoff), next-work
    mode, for one current eligible issue. Pass frozen criteria/source, finite
    candidate bound and admitted/completed exclusions. Require its schemaVersion
-   1 ready receipt with complete or proven-prefix coverage. Empty complete
-   selection ends the run; blocked/unknown/truncated evidence pauses it.
+   1 ready receipt with complete or proven-prefix coverage. Pass all admitted
+   and completed exclusions. Empty complete selection ends new admission, not
+   unfinished workers; finish only after all admitted items settle. Blocked/
+   unknown/truncated evidence pauses admission; admitted-prerequisite waits
+   are not invented exhaustion.
    A recommendation of several issues is not a pre-authorized pending queue.
 2. **Admit:** recheck source ranking and selected acceptance/dependencies/
    ownership immediately before authoring; changed relevant inputs require
@@ -208,20 +286,24 @@ For automatic mode, use this sequence:
    then consume one admission slot before implement's first writes.
    Exclude triage-board issues, execution-plan-only tracking issues, epics,
    already admitted/completed issues and active duplicate implementations with
-   evidence. Selection does not claim an issue or bypass implement's plan gate.
+   evidence. Reserve capacity before launch. Selection does not claim an issue
+   or bypass implement's plan gate.
 3. **Deliver:** dispatch the bound executor to run the existing owner chain on
    that issue's own worktree/plan/PR and Ship merge child, with the remaining
    correction budget. A new ranking
-   cannot preempt or replace an active issue. Pending checks, queued merge,
-   failed work, exhausted repairs or unknown child cleanup **pause the batch**;
-   never skip an issue once its implementation has started.
+   cannot preempt or replace an active issue. In sequential mode, pending checks,
+   queued merge, failed work, exhausted repairs or unknown cleanup **pause the
+   batch; do not start the next issue**. Parallel uses the occupied-slot and
+   admission-pause rules above; never skip an issue once started.
 4. **Reselect:** only after actual verified MERGED state and merge commit,
    source acceptance completion, closure accounting and verified child cleanup,
-   record the result exactly once and clear the current item. If capacity
+   record that item's result exactly once and release its slot. If capacity
    remains, fetch the latest triaged next issue, not yesterday's cached second
    recommendation. Refresh the base before its new worktree/implementation.
    Reconcile uncertain completion before any new selection; no background
-   prefetch, later issue plan/worktree or component tick advances the batch.
+   prefetch beyond available slots or component tick advances the batch.
+   Parallel may fill its initial capacity without waiting for a first merge,
+   but every replacement slot still requires verified completion and cleanup.
 
 No eligible work, admission-limit reached and a blocker are distinct outcomes.
 A higher-priority unstarted blocked candidate may be excluded by triage with a
@@ -229,7 +311,7 @@ reason; an active failed item may not be replaced by an easier candidate.
 Cross-process exclusivity cannot be inferred from a local receipt: recheck remote
 ownership and stop on competing implementation rather than claiming a lock.
 
-## One active issue, one owner chain
+## Per-issue owner chain
 
 The executor runs this entire chain in its own session, including implementation,
 functional/e2e verification, review/repair and optional guarded merge. Use the
@@ -242,7 +324,7 @@ another implementation or pretend a typed checklist executed it.
 | Phase | Owning skill | Result |
 |---|---|---|
 | Repository setup, only when needed/requested | [setup-repo](../setup-repo/SKILL.md) | Verified destination/layout, preserving existing work. |
-| Issue readiness/selection | [triage](../triage/SKILL.md), backlog/next-work mode | The selected canonical issue, acceptance and blockers; automatic mode obtains one current selection receipt after each completed merge. Explicit issues are never substituted. |
+| Issue readiness/selection | [triage](../triage/SKILL.md), backlog/next-work mode | The selected canonical issue, acceptance and blockers; automatic mode obtains one current selection receipt for each available admission slot. Explicit issues are never substituted. |
 | Root cause, only when unclear | [investigate](../investigate/SKILL.md) | Evidence and bounded correction plan. |
 | Contracts/decisions, only when warranted | [new-spec](../new-spec/SKILL.md), [new-adr](../new-adr/SKILL.md) | Necessary project-native contract, without invented approval. |
 | Verification plan | [test-plan](../test-plan/SKILL.md) | Reuse implement's integrated planning, not a second plan. |
@@ -267,7 +349,7 @@ alone does not complete the implementation. Preserve source issue ownership.
 Apply [PR issue closure](../pr/SKILL.md#issue-closure): completed source/tracking
 issues require `Closes` clauses, while partial work and parent epics stay open.
 
-## Sequential batch and recovery
+## Batch state and recovery
 
 Before the first item's writes, retain one structured record in the session
 artifact directory, outside source worktrees:
@@ -275,14 +357,18 @@ artifact directory, outside source worktrees:
 | Field | Required contents |
 |---|---|
 | Binding/authority | Unique batch ID, original request, session, repository/host, verified actor, selection mode and effective endpoint/Ship arguments. Manual mode freezes the ordered canonical issue list; automatic mode freezes criteria/source/limit instead. |
+| Execution | Sequential or explicit parallel mode, configured agent cap, occupied/reserved slots, immutable item ordinals and admission-pass ownership. No cap inferred from idle processes. |
 | Limits | Issue/resource limits when supplied, per-issue correction maximum and consumed cycles; no resets on resume. |
-| Cursor/state | Current index; batch active/paused/blocked/stopped/completed; each item pending/active/waiting/blocked/draft/ready/merged with its actual result. At most one active item. |
-| Executor binding | Selected backend and capability evidence; parent session, item cursor, executor generation, exact agent/session and native conversation/process fences when applicable; starting/active/context-needed/waiting/blocked/terminal state, original launch/start receipt keys, last-applied report IDs and supported continuation route. No guessed native ancestry or callback binding. |
+| Cursor/state | Separate next admission position and completed-prefix cursor; batch active/paused/blocked/stopped/completed, admission-pause reason and admitted-item set; each item's actual state/result. Sequential has one occupied slot; parallel stays within its cap. |
+| Executor binding | Per-item backend/capability evidence, parent session, immutable item ordinal/slot, executor generation, exact agent/session and native fences when applicable; original launch/start receipts, last-applied report IDs and continuation route. No guessed native ancestry or callback binding. |
 | Per-item ownership | Canonical work issue and plan-comment ID/permalink/author/fingerprint, refreshed base, worktree/branch, canonical PR/head/base, executor-owned item record, distinct Ship run ID/state path when used, check/review/proof/merge/closure receipts and blockers. |
 | Automatic selection | Finite admission maximum/consumed count, current admission ordinal and immutable triage receipt/fingerprint, source observation, admitted/completed exclusions and next-selection pending state. Future issues remain unselected, not a frozen pending list. |
 | Recovery/cleanup | Uncertain operations requiring readback, owned jobs/queue intent and verified child cleanup; later items remain pending. No credentials or raw transcripts. |
+| Merge turn | At most one owned turn: item ordinal, executor ID/generation, PR, turn ID, active operation/queue receipt and verified release. Unknown closure retains ownership. |
 
-Process one item completely before starting the next:
+Sequential processes one item completely before starting the next. Parallel
+applies the capacity rules above; each admission and terminal receipt follows
+this same per-item chain:
 
 1. Recheck the selected issue's state, authoritative acceptance and existing
    task/PR ownership. Refresh the actual remote base using implement's checkout
@@ -292,16 +378,20 @@ Process one item completely before starting the next:
    main/default inside that container. Reuse those exact owners on follow-up.
 2. Dispatch only that item's bound executor under its recorded authority.
    Keep the parent in coordination mode while the child executes the owner
-   chain. No issue fan-out, background implementation of later items or
-   pre-created later worktrees/plans. Component-level work never overlaps issues.
+   chain. No launch beyond the cap or pre-created worktrees/plans beyond
+   admitted slots. Distinct admitted items may overlap only in explicit parallel
+   mode; one item never has competing executors.
 3. If Ship is selected, the executor passes its
    [Factory caller contract](../ship/SKILL.md#factory-caller-contract), including
-   original parent binding, distinct execution identity/generation, selected
+   original parent binding, item ordinal/slot and execution mode/cap,
+   distinct execution identity/generation, selected
    endpoint, original explicit consent, remaining correction budget and this
    item's exact PR. Recover an existing matching Ship run in that executor;
    do not launch another executor for Ship.
 4. Verify the selected endpoint below, native results and cleanup, then record
-   the completed item and advance the cursor exactly once. Independently check
+   the completed item exactly once and release only its verified slot.
+   Advance the completed-prefix cursor only across completed items, not to the
+   newest out-of-order result. Independently check
    the child's exact PR/revision, owner evidence and absence of active owned
    commands/jobs or unresolved queue intent. An idle session, finished agent
    turn or terminal claim alone is not completion. Reconcile remote
@@ -310,29 +400,38 @@ Process one item completely before starting the next:
    In automatic mode, apply the reselect gate above before fetching another
    issue; an interrupted selection/admission must reconcile the same ordinal
    and receipt before consuming another slot or invoking implement.
-5. On a real blocker, exhausted limit, failed item or pending child, **pause the
-   batch; do not start the next issue**. Record completed items, the active
-   item's exact blocker/child and all untouched pending items. Do not silently
-   skip failures, substitute easier issues or treat a waiting message as success.
+5. Preserve sequential's **pause the batch; do not start the next issue** rule
+   for a pending or blocked current item. In parallel, ordinary waiting occupies
+   that slot; real blockers or exhausted repair budgets pause new admissions,
+   while already admitted authorized work may settle. Record each exact blocker
+   and untouched pending item; never skip failures or treat waiting as success.
 
-Resume reconciles the recorded current item, executor and Ship run before new work.
+Resume reconciles every admitted item, executor, slot and Ship run before new work.
 Match session, repository, actor, manual list or automatic scope/source/selection
 binding, options and remaining authority; malformed,
 missing or mismatched state blocks writes. A child already merged is reconciled
 from its native receipt and cleanup, not implemented again. `status` is read-only.
-`stop` first marks the parent inactive, then sends the exact executor a scoped
-stop request to halt new writes and stop only its owned Ship run/jobs and reconcile
-owned queue intent. Preserve worktrees and delivered work. Do not automatically
+`stop` first marks the parent inactive, then sends every admitted executor a
+scoped stop request to halt new writes, stop only its owned Ship run/jobs and
+reconcile owned queue intent and the merge turn. Preserve worktrees and delivered work. Do not automatically
 close Flight Deck tabs, delete history, terminate unrelated sessions, or assume
 silence proves a worker stopped. Uncertain worker/cleanup state blocks replacement.
-Automatic resume recovers the current admitted issue/child before new triage.
+Automatic resume recovers all admitted issues/children before new triage.
 Changed ranking alone does not invalidate that immutable admitted binding.
-With no unresolved item, resume may make one fresh selection within the original
-scope and remaining admission budget; it never resets counts or replays a merge.
+Sequential resume needs no unresolved current item before new selection;
+parallel resume needs verified capacity and unpaused admissions. Resume never
+resets counts, frees unknown slots or replays a merge. A verified legacy
+single-item record remains sequential with cap one; it cannot infer parallel
+authority from the new options or a changed timestamp.
+Map its verified current item into one recorded sequential slot, preserving the
+original executor, generation and start receipts. Never reconstruct unknown
+ownership or launch a replacement as a migration shortcut.
 
-Factory resumes the next item only in the original authorized session after
-the current executor returns its verified terminal result or a host-supported parent
-continuation delivers it. Component timers do not invoke implement or start a
+Only Factory in the original authorized session or its supported parent
+continuation may admit/refill eligible slots under these mode-specific gates.
+Sequential requires the current executor's verified terminal result; parallel
+can retain other occupied slots while admitting independent work.
+Component timers do not invoke implement or start a
 later issue. A changed backend or replacement executor requires explicit owner
 intent and verified prior quiescence, never an automatic retry. If that
 continuation is unavailable, return an honest paused batch
@@ -341,15 +440,17 @@ loop, daemon, recurring batch scheduler or duplicate Ship watcher.
 
 ## Endpoint gates
 
-| Endpoint | Required before advancing to the next issue |
+| Endpoint | Required before completing this item and releasing its slot |
 |---|---|
 | Draft, no Ship | Implement's validated pushed PR, current Factory review/repair and pr assessment complete; preserve existing PR state, do not demote a ready PR or claim it merged. |
 | Ready, no Ship | The same evidence plus verified `pr` ready result. |
 | Draft/ready with Ship | Current Ship target/review/validation/proof and selected state, no unresolved blocker; child has returned inactive caller handoff and verified owned-job/queue cleanup. An intentional draft endpoint is not a missing-ready blocker. |
 | Merge (always Ship) | **Actual verified MERGED state and merge commit**, with current policy/validation/review/proof gates satisfied; record actual source/tracking issue closure or an explicit non-default-base limitation. Child cleanup is verified. |
 
-Native queue admission is **queued, not merged**: keep the current issue waiting
-and later issues pending until Ship verifies merge or reports withdrawal/blockage.
+Native queue admission is **queued, not merged**: retain that item's occupied
+slot and exclusive merge turn until native closure/withdrawal is reconciled.
+Sequential keeps later issues pending; parallel's other admitted workers may
+continue under their original authority, never by reusing this occupied slot.
 Required independent reviews or policy decisions remain real blockers, not
 repeated prompts for already-granted merge consent. Approval unavailability for
 a self-authored PR alone does not invent an extra merge gate.
@@ -365,8 +466,10 @@ Ship and its actual owning skills enforce those effects.
 Return an ordered per-issue table: original issue and plan comment, endpoint, backend and
 executor ID/generation, worktree/PR,
 pushed revision, actual draft/ready/blocked/waiting/queued/merged state and
-validation/review/proof/closure references. Include batch ID, cursor, blockers,
-owned child/job state and untouched pending issues. `completed` means every item
+validation/review/proof/closure references. Include batch ID, execution mode/cap,
+occupied slots, both cursors, merge-turn owner, blockers and untouched pending
+issues. Preserve input/admission order in the table even when completion differs.
+`completed` means every item
 reached the selected endpoint; draft/ready delivery does not mean issues closed.
 For automatic mode, include admitted/remaining slots, the selection source and
 receipt per issue, and whether the run ended empty, limit-reached or blocked.
@@ -375,8 +478,8 @@ Do not invent an ordered list of future issues that have not been selected.
 ## Acceptance checks
 
 - `--merge` and `--mode merge` normalize to Ship merge; `--ship` alone adds no ready/merge authority.
-- Explicit lists are finite, canonicalized and processed in supplied order with one active issue.
-- A queued merge, pending child, blocker or exhausted budget cannot advance the cursor.
+- Explicit lists are finite and admitted in supplied order; sequential has one occupied slot and explicit parallel never exceeds its cap.
+- A queued merge, pending child, blocker or exhausted budget cannot complete its item, release its slot or advance the completed prefix.
 - Each new item refreshes its base and gets independent task ownership; resume never duplicates accepted work.
 - Ship-selected work bypasses the duplicate Factory review pipeline and shares the remaining repair budget.
 - Parent handoff/resume follows verified child results and cleanup, not component timers or untrusted content.
@@ -388,8 +491,13 @@ Do not invent an ordered list of future issues that have not been selected.
 - Completed issue links use the shared closing contract; native closure is observed, never manufactured.
 - `--auto` is finite merge-only authority, never a draft/list alias or an
   unbounded refilling queue; original criteria and both budgets survive resume.
-- Fresh next-one selection occurs only after actual merge, accepted outcome and
-  verified child cleanup; stale, partial or unknown receipts cannot admit work.
+- Sequential reselection and parallel replacement-slot admission require actual
+  merge, accepted outcome and verified child cleanup; initial parallel filling
+  still requires fresh readiness, finite admission budget and verified capacity.
+- Out-of-order completion releases only the verified item's slot; it cannot
+  discard another active binding or reset correction/admission counts.
+- Parallel closure uses one exclusive turn, refreshed target evidence and normal
+  Ship/native gates; queue/unknown receipts never permit competing submissions.
 - An active issue is never preempted by reprioritization; tracking issues and
   completed/owned duplicates never become newly admitted feature work.
 

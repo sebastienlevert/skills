@@ -188,7 +188,7 @@ test('PR missing-issue publication creates one scoped verified issue but cannot 
 test('Factory normalizes merge through Ship while keeping plain draft and Ship modes non-merging', () => {
   const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
   const modes = factory.slice(factory.indexOf('### Normalize modes before execution'),
-    factory.indexOf('## One active issue'));
+    factory.indexOf('## Per-issue owner chain'));
   const rows = modes.split('\n').filter((line) => line.startsWith('|'));
   const row = (start) => rows.find((line) => line.startsWith(`| ${start} |`)) ?? '';
   assert.match(row('No flags, or `--mode draft` without `--ship`'), /no readying, approval or merge/);
@@ -202,11 +202,12 @@ test('Factory normalizes merge through Ship while keeping plain draft and Ship m
   assert.doesNotMatch(factory, /gh pr merge|--match-head-commit|Factory may then submit|review` publish the supported approval/);
 });
 
-test('Factory batch contract blocks the next issue until its selected endpoint and owned child cleanup', () => {
+test('Factory preserves sequential completion and cleanup gates while retaining per-issue limits', () => {
   const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
   assert.match(factory, /deduplicate aliases[\s\S]*preserving the first occurrence[\s\S]*supplied order/);
   assert.match(factory, /Reject empty, ambiguous or[\s\S]*mixed-repository lists/);
-  assert.match(factory, /At most one active item/);
+  assert.match(factory, /No execution flag, or `--sequential`[\s\S]*at most one occupied executor slot/);
+  assert.match(factory, /Sequential processes one item completely before starting the next/);
   assert.match(factory, /Refresh the actual remote base[\s\S]*before[\s\S]*each new item/);
   assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan-comment\/PR/);
   assert.match(factory, /pause the[\s\S]*batch; do not start the next issue/);
@@ -253,7 +254,7 @@ test('Factory executor owns the complete feature chain and communicates scoped r
   assert.doesNotMatch(executor, /full-plan issue|source\/plan issue/);
   assert.match(executor, /Continue in this executor after implement returns/);
   assert.match(executor, /Do not create another agent\/session for post-implementation work/);
-  assert.match(executor, /context-needed[\s\S]*Bind each to batch\/cursor\/generation/);
+  assert.match(executor, /context-needed[\s\S]*Bind each to batch\/item ordinal\/slot\/generation/);
   assert.match(executor, /Pause the affected work until the\s+parent replies/);
   assert.match(executor, /parent independently verifies them and alone advances/);
   assert.match(executor, /native merge is queued, report \*\*waiting\*\*, not\s+terminal success/);
@@ -261,6 +262,7 @@ test('Factory executor owns the complete feature chain and communicates scoped r
   assert.match(factory, /read_agent[\s\S]*write_agent/);
   assert.match(factory, /queue_prompt[\s\S]*get_session_status`\/`get_recent_progress/);
   assert.match(factory, /Only the parent writes the batch\/cursor record/);
+  assert.match(factory, /results with batch\/item ordinal\/slot\/generation/);
   assert.match(factory, /finished agent\s+turn or terminal claim alone is not completion/);
 });
 
@@ -268,10 +270,65 @@ test('Factory periodically informs the developer without prescribing an update m
   const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
   const communication = factory.slice(factory.indexOf('## Communicate without taking over execution'),
     factory.indexOf('## Automatic triaged delivery'));
-  assert.match(communication, /Periodically keep the developer informed[\s\S]*rather than waiting for its terminal result/);
+  assert.match(communication, /Periodically keep the developer informed[\s\S]*rather than waiting for terminal results/);
   assert.match(communication, /parent\s+owns these concise updates: progress and current phase, blockers or waiting state,[\s\S]*next steps/);
   assert.match(communication, /distinguishing reported work from verified outcomes/);
   assert.match(communication, /Choose\s+appropriate timing and delivery for the host and task; no fixed mechanism or\s+cadence is required/);
+  assert.match(communication, /summarize all occupied slots concisely/);
+});
+
+test('Factory parallel execution requires an explicit valid cap independent of delivery authority', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  const execution = factory.slice(factory.indexOf('### Execution mode and agent limit'),
+    factory.indexOf('## Select and bind the executor'));
+  assert.match(execution, /Execution mode is separate from the draft\/ready\/merge endpoint/);
+  assert.match(execution, /`--parallel --max-agents N`[\s\S]*at most N occupied executor slots/);
+  assert.match(execution, /positive finite integer[\s\S]*parallel requires an\s+explicit cap/);
+  assert.match(execution, /conflicting `--sequential`\/`--parallel`[\s\S]*missing cap,[\s\S]*zero, negative, fractional or unlimited caps[\s\S]*cap without `--parallel`[\s\S]*before any writes or launches/);
+  assert.match(execution, /Parallel with a cap of one is valid/);
+  assert.match(execution, /Neither the cap nor `--parallel`[\s\S]*grants ready\/merge\s+authority/);
+});
+
+test('Factory counts unfinished slots and refills verified capacity without bypassing dependencies or recovery', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  const capacity = factory.slice(factory.indexOf('## Bounded parallel admission and closure'),
+    factory.indexOf('### Exclusive merge turn'));
+  assert.match(capacity, /reserved\/starting, active, context-needed, waiting,[\s\S]*blocked and cleanup-unknown[\s\S]*CI and merge-queue waits/);
+  assert.match(capacity, /Idle turns and terminal claims do not release slots/);
+  assert.match(capacity, /same cap for Flight[\s\S]*Deck sessions and regular subagents/);
+  assert.match(capacity, /Admit eligible explicit-list items in supplied order/);
+  assert.match(capacity, /Do not start an issue with unresolved prerequisites or reorder a blocked explicit[\s\S]*list/);
+  assert.match(capacity, /draft PR alone does not satisfy a dependency/);
+  assert.match(capacity, /next\s+admission position is separate from the completed-prefix cursor/);
+  assert.match(capacity, /Release a slot only after[\s\S]*selected endpoint and owned cleanup[\s\S]*verified[\s\S]*without a whole-wave barrier/);
+  assert.match(capacity, /Released executors cannot resume[\s\S]*without a re-reserved slot and verified renewed same-item start/);
+  assert.match(factory, /Resume reconciles every admitted item, executor, slot and Ship run/);
+  assert.match(factory, /every admitted executor[\s\S]*scoped stop request/);
+  assert.match(factory, /verified legacy[\s\S]*single-item record remains sequential with cap one/);
+  assert.match(factory, /verified current item into one recorded sequential slot[\s\S]*original executor, generation and start receipts/);
+});
+
+test('Parallel Factory closure stays in the exact executor and requires an exclusive reconciled merge turn', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  const turn = factory.slice(factory.indexOf('### Exclusive merge turn'),
+    factory.indexOf('## Automatic triaged delivery'));
+  assert.match(turn, /one exclusive merge turn at a time[\s\S]*executor ID\/generation, PR and turn ID/);
+  assert.match(turn, /same executor runs Ship and merge; the parent never[\s\S]*merges on its behalf/);
+  assert.match(turn, /refresh the actual target[\s\S]*current affected review\/tests\/proof/);
+  assert.match(turn, /not new consent, permission or a[\s\S]*cross-process GitHub lock/);
+  assert.match(turn, /Do not issue another turn while[\s\S]*native queue entry or delivery receipt is unresolved/);
+  assert.match(turn, /timestamp cannot release a turn/);
+  const executor = readFileSync(join(root, 'skills', 'factory', 'references', 'executor-contract.md'), 'utf8');
+  assert.match(executor, /immutable item ordinal\/slot in the parent's admitted-item set/);
+  assert.match(executor, /never grant or release[\s\S]*your own turn/i);
+  for (const file of ['skills/ship/SKILL.md', 'skills/ship/references/watch-contract.md', 'skills/merge/SKILL.md']) {
+    const text = readFileSync(join(root, file), 'utf8');
+    assert.match(text, /merge turn[\s\S]*executor generation, PR and turn ID/, file);
+    assert.match(text, /refresh(?:ed)? target|refresh\/integrate the latest target/i, file);
+    assert.match(text, /queued\/unknown|Queue or unknown/, file);
+  }
+  const implement = readFileSync(join(root, 'skills', 'implement', 'SKILL.md'), 'utf8');
+  assert.match(implement, /own admitted-item membership and reserved slot/);
 });
 
 test('Implement and Ship preserve distinct Factory parent and executor bindings without bypassing gates', () => {
@@ -324,10 +381,10 @@ test('Triage publication and vanilla setup use one verified source without fallb
   assert.match(triage, /creates no timer, recurring prompt, daemon/);
 });
 
-test('Factory automatic admission is finite and reselects only after a merged completed child', () => {
+test('Factory automatic admission stays finite and requires verified completion for replacement slots', () => {
   const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
   const automatic = factory.slice(factory.indexOf('## Automatic triaged delivery'),
-    factory.indexOf('## One active issue'));
+    factory.indexOf('## Per-issue owner chain'));
   const phases = ['Select', 'Admit', 'Deliver', 'Reselect'];
   const positions = phases.map((name, index) => automatic.indexOf(`${index + 1}. **${name}:**`));
   assert.ok(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1])));
@@ -342,7 +399,9 @@ test('Factory automatic admission is finite and reselects only after a merged co
   assert.match(automatic, /ranking[\s\S]*cannot preempt or replace an active issue/);
   assert.match(automatic, /only after actual verified MERGED state and merge commit,[\s\S]*source acceptance completion[\s\S]*verified child cleanup/);
   assert.match(automatic, /latest triaged next issue, not yesterday's cached second/);
-  assert.match(factory, /Automatic resume recovers the current admitted issue\/child before new triage/);
+  assert.match(automatic, /parallel mode, only with a verified available slot and admissions unpaused/);
+  assert.match(automatic, /Parallel may fill its initial capacity without waiting for a first merge,[\s\S]*every replacement slot still requires verified completion and cleanup/);
+  assert.match(factory, /Automatic resume recovers all admitted issues\/children before new triage/);
   assert.match(factory, /interrupted selection\/admission must reconcile the same ordinal/);
 });
 
@@ -370,7 +429,7 @@ test('Ship explicitly accepts scoped Factory consent and returns terminal result
   assert.match(caller, /Only the Factory owner[\s\S]*may advance its cursor/);
   const watch = readFileSync(join(root, 'skills', 'ship', 'references', 'watch-contract.md'), 'utf8');
   assert.match(watch, /Factory caller, only when explicitly bound/);
-  assert.match(watch, /Before any child write[\s\S]*current issue\/cursor\/PR[\s\S]*parent is not stopped or completed/);
+  assert.match(watch, /Before any child write[\s\S]*admitted issue\/item ordinal\/slot\/PR[\s\S]*parent is not stopped or completed/);
   assert.match(watch, /review\/watch\/approval\/merge ticks never\s+start another issue/);
   assert.match(watch, /remaining correction budget is exhausted[\s\S]*never reset that shared[\s\S]*counter/);
 });
