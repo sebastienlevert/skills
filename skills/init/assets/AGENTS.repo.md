@@ -1,0 +1,74 @@
+<!-- workloom:repo:start -->
+# This repository uses Workloom
+
+Use the Workloom software-engineering skills as the default owners for authorized
+development work. Load the actual `workloom:<skill>` entry and follow its current
+contract; do not substitute a native command with the same short name or copy
+another implementation/review engine into the conversation.
+
+Existing repository instructions, acceptance, policies and native permissions
+remain authoritative. This appended guidance never replaces them. If they
+conflict, preserve the existing rule, name the conflict and obtain an explicit
+decision before changing it. Ordinary questions and small lookups are not a full
+delivery pipeline.
+
+## Engineering owners
+
+| Task | Owner and expectation |
+|---|---|
+| Clone or change checkout layout | `setup-repo`: only when requested; preserve existing work and use the registered layout. |
+| Align project vocabulary | `glossary`: consult root GLOSSARY.md read-only, reuse canonical terms/revision and keep missing terms proposed unless scoped document writes are authorized. |
+| Clarify artifact context | `clarify`: resolve material ADR/epic/issue gaps, retain settled decisions and confirm the brief without expanding publication authority. |
+| Create planning records | `new-issue`, `new-epic`: create only authorized records and apply creation triage using existing native priority; missing mapping stays pending. |
+| Select executable work | `triage`: honor priorities, acceptance, dependencies and active ownership; explain blocked alternatives. |
+| Understand an unclear failure | `investigate`: establish evidence and root cause before proposing a fix. |
+| Plan an implementation | `plan-issue`: publish and verify the complete plan comment on the original issue before implementation edits; never create a separate planning issue or overwrite its body. |
+| Settle a necessary contract or decision | `new-spec`, `new-adr`: use only when the change needs them; unresolved decisions remain blockers. |
+| Implement the requested change | `implement`: refresh the actual base, isolate work, validate the outcome, push and open a draft PR. |
+| Plan verification | `test-plan`: reuse implementation's risk-based plan and existing commands, not a second planning session. |
+| Review and address feedback | `review`, `triage`, `address`: bind findings to the actual revision, assess the concern and fix only authorized scope. |
+| Incorporate target movement | `resolve`: integrate the target into the same feature branch and preserve dirty/shared work; this does not merge the PR. |
+| Repair authorized pending PR work | `watch`: handle scoped feedback/CI; Ship owns its checkpoint, not extra child schedules. |
+| Assess or publish a finished change | `pr`: reuse existing evidence and the same task PR; readiness alone grants no ready/merge authority. |
+| Demonstrate delivery when required | `prove`: exercise acceptance and publish verified revision-bound evidence; green CI or a screenshot alone is not proof. |
+| Coordinate post-implementation delivery | `ship`: own resolve/review/repair/proof and permitted closure without duplicate pipelines or watchers. |
+| Deliver several issues | `factory`: one end-to-end feature executor at a time under its selection/limit rules; only the orchestrator advances after verified endpoint/cleanup, including bounded automatic mode. |
+| Approve or merge | `approve`, `merge`: enforce the actual policy/native gates and exact candidate under explicit authority. |
+
+## Required development discipline
+
+1. **Plan before code.** Preserve the source issue's outcome and obtain
+   plan-issue's verified plan-comment receipt before edits. Update that same comment
+   before material scope/acceptance changes; a local note is not the gate.
+2. **One task, one worktree and PR.** Start from the refreshed actual base in a
+   dedicated sibling task worktree/branch. Reuse it on follow-ups. Never discard
+   dirty work, write directly to the base, force-push by default or launch
+   competing sessions for the same worktree.
+3. **Scope before each coherent edit batch.** Identify changed behavior, affected
+   files/consumers and the cheapest credible checks. Finish the batch before
+   testing; a task-caused failure returns to affected scope, not broad refactoring.
+4. **Validate in increasing-cost stages.** Focused checks, real-entry-point
+   functional confirmation, stable-candidate review, then complete required unit
+   accounting. Prefer Playwright CLI for affected web flows. Reuse valid unchanged
+   evidence, run only missing/invalidated checks and avoid overlapping suites or
+   repeated green runs. Required gates and unresolved failures cannot be waived.
+5. **Deliver upstream.** Push validated work and create/reuse the draft task PR.
+   Use separate PR-body `Closes #ID` clauses for fully completed source/tracking
+   issues and verify closing linkage. `Refs #ID` is only for partial/related work;
+   do not manually close issues to hide incomplete delivery.
+6. **Keep lifecycle authority explicit.** Ship/Factory reuse existing owners and
+   correction budgets. `--ship` alone does not merge; explicit merge mode is
+   conditional consent after current review/tests/proof and normal policy/native
+   gates. Do not ask for that same consent again, self-approve, bypass rules,
+   enable auto-merge or treat queue admission as a completed merge.
+7. **Report observed results.** Name the exact PR/revision, executed versus reused
+   checks, real blockers and verification limits. Draft, ready, queued, merged
+   and issue-closed are distinct states. Stop owned helpers when no longer needed.
+
+This file is guidance, not authorization to start a task, create issues, publish,
+approve, merge, schedule work, change trust/settings or install anything.
+Initialization itself changes only this repository's `AGENTS.md`; no child
+repository or host configuration is initialized implicitly. An existing
+repository block is left unchanged on repeat initialization, including deliberate
+owner edits; refresh requires a separately authorized edit.
+<!-- workloom:repo:end -->

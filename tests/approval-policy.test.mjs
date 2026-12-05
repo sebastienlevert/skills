@@ -207,7 +207,8 @@ test('repository policy gates actual text, tooling and lifecycle changes on curr
 
   await t.test('protected and executable paths require moderate risk and explicit sign-off', () => {
     for (const path of ['APPROVALS.md', 'APPROVALS.yml', '.github/workflows/check.yml', 'docs/AGENTS.md',
-      'skills/ship/SKILL.md', 'skills/merge/SKILL.md', 'skills/review/SKILL.md', 'skills/init-toolkit/assets/AGENTS.md',
+      'skills/ship/SKILL.md', 'skills/merge/SKILL.md', 'skills/review/SKILL.md', 'skills/init/assets/AGENTS.md',
+      'skills/init/SKILL.md', 'skills/init/assets/AGENTS.repo.md',
       'skills/plan-issue/SKILL.md',
       'scripts/check.mjs', 'package-lock.json', 'plugin.json', 'docs/demo.js']) {
       assert.equal(decide([path], 'low', 'pass').policySatisfied, false, path);

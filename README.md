@@ -9,7 +9,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 
 | Skill | What it does |
 |---|---|
-| [init-toolkit](skills/init-toolkit/SKILL.md) | Initialize a workspace with skill routing. |
+| [init](skills/init/SKILL.md) | Initialize a workspace, or append engineering-only repository guidance with `--repo`. |
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
 | [glossary](skills/glossary/SKILL.md) | Create, consult, maintain, or reverse-engineer connected project vocabulary in root GLOSSARY.md. |
 | [clarify](skills/clarify/SKILL.md) | Interview for missing ADR, epic, or issue context and confirm an artifact-ready brief. |
@@ -159,6 +159,25 @@ to remain available.
 | Codex | `codex plugin marketplace add sebastienlevert/skills` | `codex plugin add workloom@skills` |
 
 Restart your session after installing.
+
+## Repository opt-in
+
+Explicitly say **"this repo will be using Workloom"**, or invoke
+`/workloom:init --repo <repository-directory>`. This resolves a verified
+Git checkout root and appends opinionated software-engineering guidance to its
+`AGENTS.md`: issue-first planning, scoped implementation/validation, worktrees,
+draft-PR delivery, closing links, review and explicit Ship/Factory merge gates.
+Ordinary coding, review or cloning never implies initialization.
+Use the qualified plugin command; Copilot's built-in `/init` is a different
+initializer.
+
+Repository mode preserves every existing byte, BOM and line ending. It adds one
+separate block and leaves an existing repository block untouched on repeat runs,
+including owner edits or older guidance. Malformed markers fail instead of
+overwriting. Use `--dry-run` to preview; refresh requires a separately authorized
+edit. No plugin installation, child-repository changes or workflow starts occur.
+Without `--repo`, existing workspace initialization/managed-block refresh remains
+unchanged.
 
 ## HTML papers
 

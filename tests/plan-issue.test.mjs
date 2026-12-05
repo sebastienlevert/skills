@@ -47,7 +47,7 @@ test('implementation, Factory, PR provenance and routing use one work issue plus
   for (const text of [implement, factory, pr]) {
     assert.doesNotMatch(text, /new execution-plan issue|new full-plan issue|source and plan issue/i);
   }
-  const workspace = readFileSync(join(root, 'skills', 'init-toolkit', 'assets', 'AGENTS.md'), 'utf8');
+  const workspace = readFileSync(join(root, 'skills', 'init', 'assets', 'AGENTS.md'), 'utf8');
   assert.match(workspace, /Plan-issue never creates an\s+issue or edits its body/);
   assert.match(workspace, /same owned comment by ID/);
 });

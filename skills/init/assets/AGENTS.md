@@ -92,7 +92,7 @@ is one-shot and never owns a watcher.
 - Use `gh` for GitHub operations. Review or preparation alone doesn't authorize
   posting, pushing fixes, approving, resolving threads, or merging.
 - Installation and initialization don't authorize any downstream workflow.
-  Run `init-toolkit` only when explicitly invoked by the user, never implicitly
+  Run `workloom:init` only when explicitly invoked by the user, never implicitly
   because this file is present or another skill needs a workspace.
 - `ship` starts only on explicit request. Its Copilot `/every` jobs stay scoped
   to one PR; approval follows trusted root `APPROVALS.md` and GitHub eligibility,
@@ -112,7 +112,7 @@ is one-shot and never owns a watcher.
   Factory's automatic selection never publishes, enrolls items or sets up fields.
 
 Keep local overrides and machine-specific repository registry data outside this
-managed block. Refresh the block through `init-toolkit`, not by copying skill
+managed block. Refresh the block through `workloom:init`, not by copying skill
 procedures here. This file doesn't install skills, change host settings or trust,
 or guarantee that every host loads it across child repository boundaries.
 <!-- workloom:end -->

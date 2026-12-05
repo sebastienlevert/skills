@@ -1,5 +1,0 @@
-interface:
-  display_name: "Initialize Workloom"
-  short_description: "Explicitly initialize a folder or drive workspace"
-policy:
-  allow_implicit_invocation: false

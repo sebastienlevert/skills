@@ -48,6 +48,6 @@ test('drafts, missing policy, duplicate delivery and epic creation retain scoped
   assert.match(epic, /Invoke \[new-issue\][\s\S]*\*\*epic parent\*\*/);
   assert.match(epic, /authorized new child, invoke the same new-issue owner/);
   assert.match(epic, /distinguish requirement priority from project-board priority/);
-  const workspace = readFileSync(join(root, 'skills', 'init-toolkit', 'assets', 'AGENTS.md'), 'utf8');
+  const workspace = readFileSync(join(root, 'skills', 'init', 'assets', 'AGENTS.md'), 'utf8');
   assert.match(workspace, /automatically invokes `triage` creation mode/);
 });

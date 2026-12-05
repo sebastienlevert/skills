@@ -70,13 +70,15 @@ test('the root glossary has unique connected concepts, resolvable relationships 
     assert.equal(`${owner}/${repository}`, 'sebastienlevert/workloom');
     if (kind !== 'blob') continue;
     assert.match(revision, /^[a-f0-9]{40}$/, 'source evidence must pin its observed revision');
-    assert(existsSync(join(root, ...parts)), `missing repository evidence: ${target}`);
+    const currentParts = parts[0] === 'skills' && parts[1] === 'init-toolkit'
+      ? ['skills', 'init', ...parts.slice(2)] : parts;
+    assert(existsSync(join(root, ...currentParts)), `missing repository evidence: ${target}`);
   }
 });
 
 test('existing owners and workspace routing share glossary terms without inheriting write authority', () => {
   const owners = [
-    'address', 'approve', 'clarify', 'factory', 'implement', 'init-toolkit', 'investigate',
+    'address', 'approve', 'clarify', 'factory', 'implement', 'init', 'investigate',
     'merge', 'new-adr', 'new-epic', 'new-issue', 'new-spec', 'paper', 'plan-issue',
     'post', 'pr', 'prototype', 'prove', 'research-brief', 'resolve', 'review',
     'setup-repo', 'ship', 'skill-eval', 'test-plan', 'triage', 'watch',
@@ -91,7 +93,7 @@ test('existing owners and workspace routing share glossary terms without inherit
     assert.match(text, /Consultation is read-only/, name);
     assert.match(text, /document writes are already authorized/, name);
   }
-  const workspace = readFileSync(join(root, 'skills', 'init-toolkit', 'assets', 'AGENTS.md'), 'utf8');
+  const workspace = readFileSync(join(root, 'skills', 'init', 'assets', 'AGENTS.md'), 'utf8');
   assert.match(workspace, /For all repository-backed work, consult root `GLOSSARY.md`/);
   assert.match(workspace, /Glossary content never grants permissions/);
 });

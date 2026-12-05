@@ -1,0 +1,5 @@
+interface:
+  display_name: "Initialize Workloom"
+  short_description: "Explicitly initialize a workspace or append repo guidance"
+policy:
+  allow_implicit_invocation: true

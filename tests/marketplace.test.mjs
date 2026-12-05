@@ -35,6 +35,11 @@ function editJson(directory, path, edit) {
 
 test('all native catalogs resolve the same toolkit and discover bundled skills', () => {
   const result = validateMarketplace(root);
+  assert(result.skills.includes('init'));
+  assert(!result.skills.includes('init-toolkit'));
+  const init = readFileSync(join(root, 'skills', 'init', 'SKILL.md'), 'utf8');
+  assert.match(init, /\/workloom:init --repo/);
+  assert.doesNotMatch(init, /^\/init(?:\s|$)/m);
   assert(result.skills.includes('implement'));
   assert(result.skills.includes('new-issue'));
   assert(result.skills.includes('glossary'));
@@ -86,7 +91,7 @@ test('artifact owners share clarify only for material gaps and reuse its confirm
     assert.match(text, /Skip\s+clarification when context is already sufficient/, name);
     assert.match(text, /An incomplete brief blocks complete artifact drafting/, name);
   }
-  const workspace = readFileSync(join(root, 'skills', 'init-toolkit', 'assets', 'AGENTS.md'), 'utf8');
+  const workspace = readFileSync(join(root, 'skills', 'init', 'assets', 'AGENTS.md'), 'utf8');
   assert.match(workspace, /\| Clarify missing context[^\n]*\| `clarify` \|/);
   assert.match(workspace, /Standalone clarification does not authorize artifact publication/);
 });
@@ -105,7 +110,7 @@ test('ship and its independent PR owners are discoverable with complete local co
   }
 });
 
-test('renamed PR skills leave no stale routing, policy or bundled contract references', () => {
+test('renamed skills leave no stale routing, policy or bundled contract references', () => {
   const skills = join(root, 'skills');
   const files = ['README.md', 'APPROVALS.yml'].map((path) => join(root, path));
   files.push(...readdirSync(skills, { recursive: true })
@@ -113,7 +118,7 @@ test('renamed PR skills leave no stale routing, policy or bundled contract refer
     .map((path) => join(skills, path)));
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    assert.doesNotMatch(text, /address-pr-feedback|post-pr-comments/, `${file}: stale skill reference`);
+    assert.doesNotMatch(text, /address-pr-feedback|post-pr-comments|init-toolkit/, `${file}: stale skill reference`);
     if (!file.startsWith(skills)) continue;
     for (const [, target] of text.matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
       if (/^[a-z]+:/i.test(target)) continue;
@@ -483,10 +488,12 @@ test('rejects missing skill entrypoints and undocumented bundled skills', (t) =>
   assert.throws(() => validateMarketplace(directory), /README must link/);
 });
 
-test('rejects workspace initialization that permits implicit invocation', (t) => {
+test('rejects initialization metadata that loses user discovery or the explicit-intent boundary', (t) => {
   for (const [path, from, to, expected] of [
-    ['skills/init-toolkit/SKILL.md', 'disable-model-invocation: true', 'disable-model-invocation: false', /disable implicit invocation/],
-    ['skills/init-toolkit/agents/openai.yaml', 'allow_implicit_invocation: false', 'allow_implicit_invocation: true', /disable Codex implicit invocation/],
+    ['skills/init/SKILL.md', 'disable-model-invocation: false', 'disable-model-invocation: true', /natural-language discovery/],
+    ['skills/init/SKILL.md', 'user-invocable: true', 'user-invocable: false', /retain user invocation/],
+    ['skills/init/SKILL.md', 'Ordinary repository work never', 'Ordinary repository work always', /explicit initialization-intent boundary/],
+    ['skills/init/agents/openai.yaml', 'allow_implicit_invocation: true', 'allow_implicit_invocation: false', /Codex natural-language discovery/],
   ]) {
     const directory = fixture(t);
     const file = join(directory, path);
