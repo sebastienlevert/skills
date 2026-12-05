@@ -3,7 +3,7 @@ name: implement
 description: >
   Deliver an authorized issue, feature, or bug fix end to end in any repository:
   refresh the actual base, use a dedicated sibling worktree and branch, always
-  invoke plan-issue to create a new issue with the full plan before code, implement
+  invoke plan-issue to verify a full-plan comment on the original issue before code, implement
   the smallest complete change in scoped edit batches, run focused then functional
   checks before a final unit-validation gate, then push and open a draft PR. Reuse the
   same worktree and PR for follow-ups. Use for "implement this",
@@ -19,7 +19,7 @@ handoff or delegation. Do not spawn another CLI, choose fixed models, approve
 permissions, or invent a workflow merely because this skill was loaded.
 
 **Required delivery rules:** refresh latest remote state, use a dedicated task
-worktree/branch, always invoke **plan-issue** and verify its **new full-plan issue
+worktree/branch, always invoke **plan-issue** and verify its **full-plan comment
 before any implementation edits**, validate the exact changed tree, self-review,
 push the branch, and create a **draft PR**. Code alone is not delivered work.
 Never push directly to the base branch, force-push without permission, ready a
@@ -43,8 +43,11 @@ draft, enable auto-merge, or merge.
    implementation choices from project patterns; escalate only material missing
    decisions, unavailable permissions or contradictory commitments.
 
-A new execution-tracking issue is mandatory through
-[plan-issue](../plan-issue/SKILL.md), even when a source issue or PR was supplied.
+Resolve one canonical original work issue. If no issue exists for the requested
+feature, this implementation request authorizes [new-issue](../new-issue/SKILL.md)
+to research/create that one actual work item before planning. Reuse an existing
+issue when it owns the outcome; never create a separate linked planning issue.
+[plan-issue](../plan-issue/SKILL.md) owns the full plan comment on that issue.
 Do not create unrelated issues, epics, specs, ADRs or branches. Preserve source
 ownership and update existing contracts when needed; do not manufacture a spec
 change for a bug fix that restores agreed behavior.
@@ -85,24 +88,24 @@ change for a bug fix that restores agreed behavior.
 
 Before any implementation source edit, invoke the actual
 [plan-issue](../plan-issue/SKILL.md) owner in this session. Pass the full original
-request, exact repository/base, constraints, source references, current plan and
-read/edit/test scope derived with section 3. This implementation request
-authorizes its one new execution-plan issue; plan-issue owns the full body,
-creation through new-issue, verification, recovery and later plan updates.
+request, original issue, exact repository/base, constraints, source references,
+current plan and read/edit/test scope derived with section 3. This request
+authorizes the owned plan comment; plan-issue owns its complete content,
+exact-ID publication/readback, recovery and same-comment updates.
 Do not duplicate those procedures here or silently replace a missing owner.
 
-Always require its verified canonical issue and complete plan receipt before
+Always require the original issue and verified plan-comment receipt before
 source edits, source generation/formatting or dependency changes. Read-only research
 and safe checkout preparation may precede it. Missing access/owner, uncertain
-publication, incomplete readback or an unresolved material decision blocks the
-affected authoring; a chat/local plan or existing source issue is not a fallback.
+publication, incomplete comment readback or an unresolved material decision blocks
+affected authoring; a chat/local plan, issue body or issue number alone is not a fallback.
 Read-only planning requests publish nothing and never authorize implementation.
 
-The same gate applies when another workflow invokes implement. A new execution
-gets a new tracking issue; an interrupted/current execution recovers its already
-created issue through plan-issue, not a duplicate. Follow-ups still reuse the
-correct task worktree/branch/PR. The issue is the authoritative full plan, not
-permission to reopen closed work, change the original scope or create another PR.
+The same gate applies when another workflow invokes implement. Reuse the original
+work issue and recover its exact owned plan comment on follow-up/resume, not a
+new issue or duplicate comment. Keep the same task worktree/branch/PR. The issue
+owns the outcome; its verified comment owns planning, not permission to reopen
+closed work, change original scope or create another PR.
 
 ## Implementation loop
 
@@ -140,11 +143,11 @@ Mandatory repository gates take precedence over this default ordering.
    and invariants in the plan. Use existing property/model tooling only where
    warranted; label sampled/bounded/finite-model results and assumptions honestly.
 3. Reuse a supplied current plan through plan-issue; keep the complete current
-   plan in its verified issue body, not only in-session. Session state may track
+   plan in its verified plan comment, not only in-session. Session state may track
    execution evidence without a mandatory committed plan, separate session or
    reviewer cast. Scope is a starting boundary, not a claim every dependency is
    known. If impact, approach, acceptance or tests materially change, invoke
-   plan-issue to update and verify that body before editing affected paths.
+   plan-issue to update and verify that same comment before editing affected paths.
    Do not reread unchanged context or repeat planning on every loop.
 
 ## 4. Make one coherent edit batch
@@ -319,7 +322,7 @@ and report exactly what remains; never silently present it as validated delivery
 
 ## 7. Push and open a draft PR
 
-1. Before committing, verify that the PR can close this execution's plan issue
+1. Before committing, verify that the PR can close its original work issue
    or another qualifying issue under [pr's issue-closure contract](../pr/SKILL.md#issue-closure).
    If none qualifies, block publication; do not create a second delivery issue.
    Review status and stage only task-owned paths. Inspect the staged diff and
@@ -336,11 +339,12 @@ and report exactly what remains; never silently present it as validated delivery
    gh pr create --draft --repo <owner/repo> --base <base> --head <branch> --title <title> --body-file -
    ```
 
-   Include the outcome, bounded changes, verified execution-plan issue, relevant
+   Include the outcome, bounded changes, original issue and verified plan-comment
+   permalink, relevant
    source issue/spec references, checks and material limitations. Follow the
    [issue-closure contract](../pr/SKILL.md#issue-closure): require `Closes #ID` in
-   the PR body for every fully completed issue, including the execution-plan issue
-   when its whole plan is satisfied. Do not substitute `Refs #ID` for completed
+   the PR body for every fully completed work issue. The comment is provenance,
+   not another closing issue. Do not substitute `Refs #ID` for completed
    work; reserve non-closing references for partial/related work and incomplete
    source issues or parent epics. Use the verified closing issue from step 1.
 5. Verify the canonical PR URL/title, draft state, base/head revisions and
@@ -354,11 +358,11 @@ and report exactly what remains; never silently present it as validated delivery
 
 ## Acceptance checks
 
-- Plan-issue creates and verifies a new full-plan issue before the first source
-  edit, including when a source issue/PR or caller workflow already exists.
+- Plan-issue verifies a full-plan comment on the original issue before the first
+  source edit; a supplied issue/PR never triggers a separate planning issue.
 - Interrupted/current execution recovers its planning receipt without another
   issue; missing owner/access or incomplete publication blocks authoring.
-- Material plan changes are verified in the full issue body before affected edits.
+- Material plan changes update and verify the same full comment before affected edits.
 - A new task starts from refreshed remote state in a new sibling worktree.
 - Dirty, shared, or diverged base checkouts are preserved without destructive repair.
 - Follow-up fixes reuse the same worktree/PR rather than creating duplicate work.
