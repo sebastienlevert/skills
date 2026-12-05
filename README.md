@@ -21,7 +21,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [implement](skills/implement/SKILL.md) | Create a full-plan issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
 | [factory](skills/factory/SKILL.md) | Deliver an ordered issue list sequentially; `--ship` uses Ship and `--merge` implies Ship through merge. |
-| [pr](skills/pr/SKILL.md) | Assess readiness, publish, or explicitly mark a PR ready. |
+| [pr](skills/pr/SKILL.md) | Assess readiness or publish with Conventional Commit subjects/titles and real closing issues. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
 | [skill-eval](skills/skill-eval/SKILL.md) | Compare an explicitly selected workflow with a baseline using outcomes and effort. |
@@ -41,6 +41,13 @@ issue contains the complete current plan even when a source issue/PR already
 exists. `/plan-issue` reuses `/new-issue` for creation; other workflows reuse this
 owner rather than duplicating planning. Interrupted executions recover their
 verified issue, and material plan changes update its full body before edits.
+
+PR publication always uses Conventional Commit subjects/titles and at least one
+real `Closes #ID` line in the body. Reuse the qualifying source/plan issue first;
+when none exists, explicit publication creates one scoped delivery-tracking issue
+through `new-issue`. Partial issues and epics remain non-closing references.
+Assessment/ready-only modes create no issues or edit metadata, and publication
+does not rewrite existing history. Closing linkage is verified, not assumed.
 
 `/factory owner/repo#123 owner/repo#124 --merge` delivers those issues **one after
 another**, refreshing the base between items. `--merge` implies `--ship --merge`;

@@ -319,17 +319,21 @@ and report exactly what remains; never silently present it as validated delivery
 
 ## 7. Push and open a draft PR
 
-1. Review status and stage only task-owned paths. Inspect the staged diff and
-   whitespace; use project commit conventions and applicable attribution trailers.
+1. Before committing, verify that the PR can close this execution's plan issue
+   or another qualifying issue under [pr's issue-closure contract](../pr/SKILL.md#issue-closure).
+   If none qualifies, block publication; do not create a second delivery issue.
+   Review status and stage only task-owned paths. Inspect the staged diff and
+   whitespace; follow the [Conventional Commit contract](../pr/SKILL.md#conventional-publication)
+   for new commit subjects and PR titles, with applicable attribution trailers.
    Do not amend existing commits without permission.
 2. Push the dedicated branch to the authorized remote. Never push the base branch
    or force-push by default.
 3. Search for a PR with this branch before creating one. Reuse the existing task PR
    for follow-ups; do not silently change its base, draft state, reviewers or scope.
-4. For a new PR, use the project's template and:
+4. For a new PR, use a Conventional Commit title, the project's template and:
 
    ```text
-   gh pr create --draft --repo <owner/repo> --base <base> --head <branch> --body-file -
+   gh pr create --draft --repo <owner/repo> --base <base> --head <branch> --title <title> --body-file -
    ```
 
    Include the outcome, bounded changes, verified execution-plan issue, relevant
@@ -338,8 +342,9 @@ and report exactly what remains; never silently present it as validated delivery
    the PR body for every fully completed issue, including the execution-plan issue
    when its whole plan is satisfied. Do not substitute `Refs #ID` for completed
    work; reserve non-closing references for partial/related work and incomplete
-   source issues or parent epics.
-5. Verify the canonical PR URL, draft state, base/head revisions and changed files.
+   source issues or parent epics. Use the verified closing issue from step 1.
+5. Verify the canonical PR URL/title, draft state, base/head revisions and
+   changed files.
    Read back the closing clauses and verify GitHub's closing-issue linkage as
    specified by that contract; report non-default-base closure as pending.
    Reconcile uncertain push/create delivery before retrying; do not duplicate PRs.
