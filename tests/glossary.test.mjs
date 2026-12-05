@@ -14,7 +14,7 @@ test('glossary separates consultation from scoped writes and evidence from infer
   assert.match(text, /Missing glossaries or terms remain proposals unless document writes are/);
   assert.match(text, /do not block otherwise\s+well-defined work/);
   assert.match(text, /Never\s+recursively invoke the caller or initialize a glossary to complete a lookup/);
-  assert.match(text, /Reuse its worktree, issue and PR; satisfy its\s+existing plan-issue gate before edits/);
+  assert.match(text, /Reuse its worktree, issue and PR; satisfy its\s+existing verified plan-comment gate before edits/);
   assert.match(text, /symbol name alone does not establish\s+business meaning/);
   assert.match(text, /\*\*Documented\*\*[\s\S]*\*\*Inferred\*\*[\s\S]*\*\*Proposed\*\*/);
   assert.match(text, /representative scan is not a claim that the whole repository/);
@@ -58,8 +58,10 @@ test('the root glossary has unique connected concepts, resolvable relationships 
     pending.push(...graph.get(id));
   }
   assert.equal(visited.size, entries.length, 'concept relationships must form a connected vocabulary');
-  const executionPlan = entries.find(({ id }) => id === 'execution-plan-issue');
-  assert.match(executionPlan.body, /source-issue\) when supplied/, 'source issues must not become an invented prerequisite');
+  const planComment = entries.find(({ id }) => id === 'plan-comment');
+  assert.match(planComment.body, /owned, verified comment on the original work issue/, 'plans must stay on the original issue');
+  const legacyPlan = entries.find(({ id }) => id === 'execution-plan-issue');
+  assert.match(legacyPlan.body, /\*\*Status:\*\* Deprecated\./, 'legacy planning issue references must not direct new work');
   assert.doesNotMatch(text, /\]\((?!#|https:\/\/)[^)]+\)/, 'shared vocabulary must not rely on local file links');
   for (const [, target] of text.matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
     const url = new URL(target);

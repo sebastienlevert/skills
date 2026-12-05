@@ -4,8 +4,9 @@ Use this vocabulary when developers and agents discuss Workloom's workflows.
 Definitions describe documented contracts, not proof of runtime success or
 permission to perform an action. Native state names and user authority stay intact.
 
-Coverage: current workflow contracts and representative skill-discovery code at
-`b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0`. This is not an inventory of every
+Coverage: workflow contracts and representative skill-discovery code at
+`b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0`, with comment-based planning updated at
+`86fa93b33859f31b9d1a8202cc9e1a327b7186cd`. This is not an inventory of every
 identifier or a reconstruction of hidden business intent. The new glossary
 owner is Proposed; pending feature changes are not presented as current contracts.
 
@@ -16,7 +17,7 @@ owner is Proposed; pending feature changes are not presented as current contract
 **Scope:** Shared project language; not a permission or architecture-approval gate.
 **Relationships:** Defines terms used by [skills](#skill), [workflows](#workflow) and their [artifacts](#artifact).
 **Status:** Proposed.
-**Evidence:** [Glossary execution plan](https://github.com/sebastienlevert/workloom/issues/51).
+**Evidence:** [Glossary work issue](https://github.com/sebastienlevert/workloom/issues/51), [current plan comment](https://github.com/sebastienlevert/workloom/issues/51#issuecomment-7434532279).
 
 ### Skill
 **Definition:** A reusable, discoverable instruction entry that owns a focused task.
@@ -71,25 +72,33 @@ owner is Proposed; pending feature changes are not presented as current contract
 
 ### Issue
 **Definition:** A project-native GitHub work item describing one coherent outcome, its evidence, scope and observable acceptance.
-**Relationships:** Expresses [scope](#scope) and [acceptance criteria](#acceptance-criterion); may serve as a [source issue](#source-issue) or [execution-plan issue](#execution-plan-issue).
+**Relationships:** Expresses [scope](#scope) and [acceptance criteria](#acceptance-criterion); a [source issue](#source-issue) carries its [plan comment](#plan-comment).
 **Distinctions:** Creating an issue does not authorize implementation.
 **Status:** Documented.
 **Evidence:** [New issue](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/new-issue/SKILL.md).
 
 ### Source issue
 **Definition:** The existing issue whose original outcome and acceptance an implementation execution must preserve.
-**Relationships:** Is an [issue](#issue), tracked by a distinct [execution-plan issue](#execution-plan-issue).
-**Distinctions:** An existing source issue does not replace the published full-plan gate.
+**Relationships:** Is an [issue](#issue), with implementation planning in its [plan comment](#plan-comment).
+**Distinctions:** The issue body owns outcome/acceptance; the verified comment owns planning. The issue number alone does not satisfy the plan gate.
 **Status:** Documented.
-**Evidence:** [Plan-issue source ownership](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/plan-issue/SKILL.md).
+**Evidence:** [Plan-issue source ownership](https://github.com/sebastienlevert/workloom/blob/86fa93b33859f31b9d1a8202cc9e1a327b7186cd/skills/plan-issue/SKILL.md).
+
+### Plan comment
+**Definition:** The complete current implementation plan in an owned, verified comment on the original work issue, maintained by exact comment ID.
+**Scope:** Planning provenance and the pre-edit gate; not another work item or implementation authority.
+**Relationships:** Belongs to the [source issue](#source-issue), records the [task worktree](#task-worktree) and verification plan, and replaces the legacy [execution-plan issue](#execution-plan-issue) model.
+**Distinctions:** Updates and resume reuse the same comment; a chat/local plan or issue body does not replace its verified receipt.
+**Status:** Documented.
+**Evidence:** [Comment owner](https://github.com/sebastienlevert/workloom/blob/86fa93b33859f31b9d1a8202cc9e1a327b7186cd/skills/plan-issue/SKILL.md), [implementation gate](https://github.com/sebastienlevert/workloom/blob/86fa93b33859f31b9d1a8202cc9e1a327b7186cd/skills/implement/SKILL.md).
 
 ### Execution-plan issue
-**Definition:** The new, verified issue containing the complete current plan for one authorized implementation execution.
-**Scope:** Created before edits; recovered rather than duplicated on interruption.
-**Relationships:** Is an [issue](#issue), preserves a [source issue](#source-issue) when supplied, and records the [task worktree](#task-worktree) and verification plan.
-**Distinctions:** A chat plan or local checklist is not this published record.
-**Status:** Documented.
-**Evidence:** [Plan-issue](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/plan-issue/SKILL.md), [implementation gate](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/implement/SKILL.md).
+**Definition:** The legacy separate planning-issue model used before plans moved into comments on the original issue.
+**Scope:** Historical references only; no new linked planning issues are created.
+**Relationships:** Was an [issue](#issue); current planning uses a [plan comment](#plan-comment) on the [source issue](#source-issue).
+**Distinctions:** Existing records and this anchor are preserved, not recreated or accepted as the current plan-comment gate.
+**Status:** Deprecated.
+**Evidence:** [Historical owner](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/plan-issue/SKILL.md), [replacement contract](https://github.com/sebastienlevert/workloom/blob/86fa93b33859f31b9d1a8202cc9e1a327b7186cd/skills/plan-issue/SKILL.md).
 
 ### Epic
 **Definition:** A parent planning surface for a product outcome and its boundaries; coherent child issues are independently verifiable slices.
@@ -116,7 +125,7 @@ owner is Proposed; pending feature changes are not presented as current contract
 ### Task worktree
 **Definition:** An isolated checkout and branch for the exact task, placed beside the base checkout under the repository's layout.
 **Aliases:** Task checkout.
-**Relationships:** Hosts implementation tracked by an [execution-plan issue](#execution-plan-issue) and produces a [candidate](#candidate).
+**Relationships:** Hosts implementation tracked by a [source issue](#source-issue) and its [plan comment](#plan-comment), producing a [candidate](#candidate).
 **Distinctions:** It is not the repository container or an unrelated shared checkout.
 **Status:** Documented.
 **Evidence:** [Repository layout](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/setup-repo/SKILL.md), [implementation isolation](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/implement/SKILL.md).

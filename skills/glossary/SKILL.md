@@ -139,7 +139,7 @@ the new meaning; do not silently break existing artifacts' references.
 
 For a caller's authorized task, include needed glossary edits in that task's
 scope/plan and coherent edit batch. Reuse its worktree, issue and PR; satisfy its
-existing plan-issue gate before edits. Do not start a separate publication chain
+existing verified plan-comment gate before edits. Do not start a separate publication chain
 or create another tracking issue just for vocabulary. Consult mode itself still
 does not write.
 
