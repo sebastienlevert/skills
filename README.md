@@ -13,20 +13,20 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
 | [clarify](skills/clarify/SKILL.md) | Interview for missing ADR, epic, or issue context and confirm an artifact-ready brief. |
 | [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue. |
-| [plan-issue](skills/plan-issue/SKILL.md) | Create and maintain a new issue containing the full implementation plan. |
+| [plan-issue](skills/plan-issue/SKILL.md) | Post and maintain the full implementation plan in a comment on the original issue. |
 | [new-epic](skills/new-epic/SKILL.md) | Break an outcome into a scoped epic. |
 | [new-spec](skills/new-spec/SKILL.md) | Write a project-native specification. |
 | [new-adr](skills/new-adr/SKILL.md) | Record an architectural decision and its tradeoffs. |
 | [investigate](skills/investigate/SKILL.md) | Trace a failure and establish its root cause. |
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
-| [implement](skills/implement/SKILL.md) | Create a full-plan issue first, then deliver validated code and a draft PR. |
+| [implement](skills/implement/SKILL.md) | Verify a full-plan comment on the work issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
-| [factory](skills/factory/SKILL.md) | Deliver an ordered issue list sequentially; `--ship` uses Ship and `--merge` implies Ship through merge. |
+| [factory](skills/factory/SKILL.md) | Deliver an ordered list sequentially, or use bounded `--auto` to fetch triaged issues one at a time through merge. |
 | [pr](skills/pr/SKILL.md) | Assess readiness or publish with Conventional Commit subjects/titles and real closing issues. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
 | [skill-eval](skills/skill-eval/SKILL.md) | Compare an explicitly selected workflow with a baseline using outcomes and effort. |
-| [triage](skills/triage/SKILL.md) | Prioritize work and assess review feedback. |
+| [triage](skills/triage/SKILL.md) | Rank/publish a backlog, recommend next X eligible issues, and assess review feedback. |
 | [post](skills/post/SKILL.md) | Publish reviewed findings at their PR diff lines. |
 | [address](skills/address/SKILL.md) | Fix feedback and conflicts, then reply with evidence. |
 | [resolve](skills/resolve/SKILL.md) | Merge target advances into the PR branch, reconcile conflicts, and reply with evidence. |
@@ -45,14 +45,17 @@ deferred for exploratory work; it does not invent missing context.
 ADR, epic, and issue authoring reuse this interview only when needed.
 Standalone `/clarify` stops at the brief and publishes nothing.
 
-`/implement` always invokes `/plan-issue` before code changes. The new tracking
-issue contains the complete current plan even when a source issue/PR already
-exists. `/plan-issue` reuses `/new-issue` for creation; other workflows reuse this
-owner rather than duplicating planning. Interrupted executions recover their
-verified issue, and material plan changes update its full body before edits.
+`/implement` always invokes `/plan-issue` before code changes. The original work
+issue owns the outcome; one owned comment holds its complete current plan.
+`/plan-issue` never creates an issue or overwrites the issue body. Updates and
+resume verify/edit that same comment by exact ID, not the last comment or a new
+linked tracker. If implementation has no work issue, `/new-issue` creates one
+real feature issue before planning; no additional planning issue is created.
+Read-only planning publishes nothing. Historical issue-body plans are preserved,
+not silently deleted or treated as the new comment receipt.
 
 PR publication always uses Conventional Commit subjects/titles and at least one
-real `Closes #ID` line in the body. Reuse the qualifying source/plan issue first;
+real `Closes #ID` line in the body. Reuse the qualifying original work issue first;
 when none exists, explicit publication creates one scoped delivery-tracking issue
 through `new-issue`. Partial issues and epics remain non-closing references.
 Assessment/ready-only modes create no issues or edit metadata, and publication
@@ -68,6 +71,28 @@ fixes; stop earlier when complete and preserve consumed counts across Ship/resum
 Each item reaches its selected endpoint before the next starts. A blocker,
 pending Ship child or queued merge pauses the batch, preserving its cursor and
 receipts for resume; queue admission is not a completed merge.
+
+`/triage owner/repo --next 5` answers "what should I work on next?" without writes,
+using current priorities and readiness and explaining blocked higher priorities.
+`/triage owner/repo --publish` saves one reprioritization to the configured
+GitHub Project, otherwise the same maintained backlog-triage issue. The fallback
+does not reorder GitHub's default repository issue list. Periodic/weekly use
+updates that source; it does not automatically start a schedule.
+
+Use `--project <project-or-view-url>` for an explicit Project, for example
+`https://github.com/users/sebastienlevert/projects/4/views/1`. A vanilla Project
+works for recommendations; `--publish --setup` can idempotently add missing
+Priority and Triage rank fields. Publishing may enroll missing scoped issues,
+but preserves unrelated items, labels, statuses and views. Missing Project
+access blocks that source instead of silently replacing it.
+
+`/factory owner/repo --auto --limit 3` uses Ship through merge and then fetches
+the **current** triaged next issue, strictly one at a time. The default limit is
+five issue admissions, distinct from the per-issue correction budget. It freezes
+the repository/selection scope and source, not tomorrow's issue list, and never
+publishes triage or sets up a Project. A queued/pending/blocked current issue
+pauses the run; only actual merge, completion evidence and verified child cleanup
+allow reselection. Manual lists and default draft behavior remain unchanged.
 
 `/ship --merge` is scoped conditional consent to ready and merge when current
 review, required tests and verified delivery proof pass: no second `--ready`,

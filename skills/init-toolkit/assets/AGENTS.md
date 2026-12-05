@@ -13,11 +13,13 @@ instead of duplicating its procedures in this file.
 | Investigate a failure or establish a root cause | `investigate` |
 | Clarify missing context or stress-test an ADR, epic, or issue before drafting | `clarify` |
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
-| Create a new issue containing the complete implementation plan | `plan-issue` |
+| Post or update the complete plan comment on the original issue | `plan-issue` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
 | Deliver one issue or a finite ordered list sequentially | `factory`; `--ship` for Ship, `--merge` implies Ship through merge |
+| Rank a backlog, recommend next X issues, or publish weekly priorities | `triage`; recommendations are read-only, `--publish` saves order, optional `--setup` prepares a vanilla Project |
+| Fetch triaged issues one at a time through merge | `factory --auto`; default five admissions, `--limit N` overrides; reselect only after verified merge/cleanup |
 | Ship a finished change, watch pending work, then hand off | `ship` |
 | Publish, watch, approve, or risk-gate merge one PR independently | `pr`, `watch`, `approve`, `merge` |
 | Plan focused verification | `test-plan` |
@@ -39,11 +41,12 @@ before drafting, then continue from its confirmed brief. Complete requests skip
 the interview. Standalone clarification does not authorize artifact publication
 or implementation; deferred decisions remain explicit.
 
-`implement` always invokes `plan-issue` and requires its verified new full-plan
-issue before code changes, including when a source issue/PR already exists.
-Plan-issue owns the full body and updates, reusing new-issue for creation.
-Other callers reuse that owner; interrupted executions recover their own issue
-instead of creating duplicates. A local/chat plan never replaces the issue.
+`implement` resolves the original work issue, then invokes `plan-issue` for a
+verified full-plan comment before code changes. Plan-issue never creates an
+issue or edits its body; updates/resume recover the same owned comment by ID.
+Only a genuinely missing feature issue is created through new-issue before
+planning, never a linked planning tracker. Other callers reuse that comment
+owner; a local/chat or legacy issue-body plan does not replace its receipt.
 
 `address`, `resolve` and `review` accept explicit `--watch`: run now, then after
 1h, 2h, 4h, 12h and every 24h until stopped, within the original operation's
@@ -75,10 +78,14 @@ is one-shot and never owns a watcher.
   enforce trusted policy and all native merge rules. Plain ship asks at handoff;
   `--merge` performs eligible closure or reports a real blocker, not another
   permission question. `--keep-watching` explicitly retains idle monitoring. A handoff
-  choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`
+  choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`, `--auto`
   or legacy merge mode supplies scoped caller authority for one current issue's
   PR at a time; it does not start later issues while a child is pending/queued.
   Other skills don't silently start its watcher.
+- `triage` uses the configured GitHub Project or a maintained triage issue when
+  none is configured. Denied/ambiguous Project access is a blocker, not silent
+  fallback. Weekly publication is one authorized update, not a weekly timer.
+  Factory's automatic selection never publishes, enrolls items or sets up fields.
 
 Keep local overrides and machine-specific repository registry data outside this
 managed block. Refresh the block through `init-toolkit`, not by copying skill

@@ -93,7 +93,7 @@ test('artifact owners share clarify only for material gaps and reuse its confirm
 test('ship and its independent PR owners are discoverable with complete local contracts', () => {
   const result = validateMarketplace(root);
   assert(!result.skills.includes('prepare-pr'), 'readiness must be owned by pr, not a duplicate skill');
-  for (const name of ['ship', 'pr', 'review', 'watch', 'address', 'post', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'plan-issue', 'factory']) {
+  for (const name of ['ship', 'pr', 'review', 'watch', 'address', 'post', 'resolve', 'prove', 'prototype', 'skill-eval', 'test-plan', 'approve', 'merge', 'implement', 'plan-issue', 'factory', 'triage']) {
     assert(result.skills.includes(name), `${name} must be discoverable`);
     const file = join(root, 'skills', name, 'SKILL.md');
     const text = readFileSync(file, 'utf8');
@@ -134,7 +134,7 @@ test('PR creators require closing links for completed issues without closing par
   assert.match(pr, /default branch[\s\S]*non-default-base PR[\s\S]*automatic closure pending/);
   assert.match(pr, /Do not[\s\S]*manually close an issue to work around this limitation/);
   assert.match(pr, /After publication[\s\S]*closingIssuesReferences[\s\S]*no unintended[\s\S]*unavailable[\s\S]*delivery gap/);
-  for (const name of ['implement', 'new-spec', 'new-adr', 'plan-issue']) {
+  for (const name of ['implement', 'new-spec', 'new-adr']) {
     const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
     assert.ok(text.includes('[issue-closure contract](../pr/SKILL.md#issue-closure)'), name);
     assert.ok(text.includes('Closes #ID'), `${name}: completed issues require closing clauses`);
@@ -171,7 +171,7 @@ test('PR missing-issue publication creates one scoped verified issue but cannot 
   assert.match(missing, /parent feature\/decision remains open/);
   assert.match(missing, /not proof that an issue is already closed or a WIP candidate is validated/);
   const implement = readFileSync(join(root, 'skills', 'implement', 'SKILL.md'), 'utf8');
-  assert.match(implement, /Before committing,[\s\S]*this execution's plan issue[\s\S]*If none qualifies, block publication; do not create a second delivery/);
+  assert.match(implement, /Before committing,[\s\S]*original work issue[\s\S]*If none qualifies, block publication; do not create a second delivery/);
   for (const name of ['new-spec', 'new-adr']) {
     const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
     assert.match(text, /including one missing scoped delivery issue/);
@@ -202,7 +202,7 @@ test('Factory batch contract blocks the next issue until its selected endpoint a
   assert.match(factory, /Reject empty, ambiguous or[\s\S]*mixed-repository lists/);
   assert.match(factory, /At most one active item/);
   assert.match(factory, /Refresh the actual remote base[\s\S]*before[\s\S]*each new item/);
-  assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan\/PR/);
+  assert.match(factory, /each issue its own task[\s\S]*worktree\/branch\/plan-comment\/PR/);
   assert.match(factory, /pause the[\s\S]*batch; do not start the next issue/);
   assert.match(factory, /Actual verified MERGED state and merge commit/);
   assert.match(factory, /queue admission is \*\*queued, not merged\*\*/);
@@ -217,6 +217,72 @@ test('Factory batch contract blocks the next issue until its selected endpoint a
   assert.match(factory, /separate safeguard[\s\S]*same root cause still applies/);
   assert.match(factory, /continuation is unavailable[\s\S]*paused batch[\s\S]*awaiting resume/);
   assert.match(factory, /\[PR issue closure\]\(\.\.\/pr\/SKILL\.md#issue-closure\)/);
+});
+
+test('Triage next-work selection separates priority from readiness and cannot publish or hide unknown coverage', () => {
+  const triage = readFileSync(join(root, 'skills', 'triage', 'SKILL.md'), 'utf8');
+  assert.match(triage, /\*\*Next work:\*\*[\s\S]*default \*\*one\*\*[\s\S]*always read-only/);
+  assert.match(triage, /Do not combine `--next` with `--publish` or `--setup`/);
+  assert.match(triage, /critical but blocked issue remains[\s\S]*critical/);
+  assert.match(triage, /higher-priority blocked issue was skipped/);
+  assert.match(triage, /authoritative relative order[\s\S]*oldest creation time/);
+  assert.match(triage, /New unranked issues must be compared/);
+  assert.match(triage, /Failed reads are unknown, not an empty backlog/);
+  assert.match(triage, /Automatic admission needs complete or[\s\S]*proven-prefix evidence/);
+  assert.match(triage, /every candidate needs a prerequisite[\s\S]*return \*\*blocked\*\*, not empty/);
+  assert.match(triage, /Factory `--auto` requests \*\*one\*\*[\s\S]*never publish, enroll items, set up fields/);
+  assert.match(triage, /A recommendation is not a full implementation plan or merge permission/);
+  assert.match(triage, /## Review feedback[\s\S]*\| Fix \|[\s\S]*\| Clarify \|[\s\S]*\| Defer \|[\s\S]*\| No change \|[\s\S]*\| Needs information \|/);
+});
+
+test('Triage publication and vanilla setup use one verified source without fallback or duplicate-write shortcuts', () => {
+  const triage = readFileSync(join(root, 'skills', 'triage', 'SKILL.md'), 'utf8');
+  assert.match(triage, /`--setup` requires[\s\S]*`--publish`[\s\S]*selected or unambiguously configured Project/);
+  assert.match(triage, /read:project[\s\S]*never refresh scopes, switch credentials,[\s\S]*silently fall back/);
+  assert.match(triage, /Only with explicit `--publish --setup`[\s\S]*Priority[\s\S]*Triage rank/);
+  assert.match(triage, /incompatible field\/name collision is a[\s\S]*blocker/);
+  assert.match(triage, /reconcile existing items before retrying/);
+  assert.match(triage, /updateProjectV2ItemPosition[\s\S]*Preserve unrelated items/);
+  assert.match(triage, /saved view sorted by another field[\s\S]*Never claim the supplied view was reordered/);
+  assert.match(triage, /recover[\s\S]*never create a weekly issue/i);
+  assert.match(triage, /Preserve content outside it[\s\S]*verify complete[\s\S]*readback/);
+  assert.match(triage, /does not reorder GitHub's[\s\S]*default repository issue list/);
+  assert.match(triage, /reconcile uncertain writes[\s\S]*do not retry blindly/);
+  assert.match(triage, /creates no timer, recurring prompt, daemon/);
+});
+
+test('Factory automatic admission is finite and reselects only after a merged completed child', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  const automatic = factory.slice(factory.indexOf('## Automatic triaged delivery'),
+    factory.indexOf('## One active issue'));
+  const phases = ['Select', 'Admit', 'Deliver', 'Reselect'];
+  const positions = phases.map((name, index) => automatic.indexOf(`${index + 1}. **${name}:**`));
+  assert.ok(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1])));
+  assert.match(factory, /`--auto` implies `--ship --merge`/);
+  assert.match(factory, /reject `--auto` with an[\s\S]*explicit issue list or draft\/ready mode/);
+  assert.match(automatic, /five newly admitted issues[\s\S]*`--limit N`[\s\S]*separate from[\s\S]*correction cycles/);
+  assert.match(automatic, /Preserve both counters on resume[\s\S]*failed admission does not refund/);
+  assert.match(automatic, /not a future issue list/);
+  assert.match(automatic, /no unresolved current item\/child[\s\S]*schemaVersion[\s\S]*complete or proven-prefix/);
+  assert.match(automatic, /consume one admission slot before implement's first writes/);
+  assert.match(automatic, /tracking issues[\s\S]*active duplicate implementations/);
+  assert.match(automatic, /ranking[\s\S]*cannot preempt or replace an active issue/);
+  assert.match(automatic, /only after actual verified MERGED state and merge commit,[\s\S]*source acceptance completion[\s\S]*verified child cleanup/);
+  assert.match(automatic, /latest triaged next issue, not yesterday's cached second/);
+  assert.match(factory, /Automatic resume recovers the current admitted issue\/child before new triage/);
+  assert.match(factory, /interrupted selection\/admission must reconcile the same ordinal/);
+});
+
+test('Ship automatic callers bind the admitted candidate rather than delegating live backlog selection', () => {
+  const ship = readFileSync(join(root, 'skills', 'ship', 'SKILL.md'), 'utf8');
+  const caller = ship.slice(ship.indexOf('### Factory caller contract'), ship.indexOf('An explicit start authorizes'));
+  assert.match(caller, /frozen-list cursor or automatic admission ordinal and immutable[\s\S]*triage selection receipt\/fingerprint/);
+  assert.match(caller, /Ship cannot select, publish triage, consume a new admission/);
+  assert.match(caller, /ranking change does not preempt this admitted child/);
+  const watch = readFileSync(join(root, 'skills', 'ship', 'references', 'watch-contract.md'), 'utf8');
+  assert.match(watch, /match the admission ordinal and immutable selection[\s\S]*receipt fingerprint/);
+  assert.match(watch, /Changed live backlog ranking[\s\S]*does not revoke this already admitted binding/);
+  assert.match(watch, /Never select another issue, publish triage or reset the admission counter/);
 });
 
 test('Ship explicitly accepts scoped Factory consent and returns terminal results without advancing the batch', () => {
