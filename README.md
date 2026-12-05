@@ -21,7 +21,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
 | [implement](skills/implement/SKILL.md) | Verify a full-plan comment on the work issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
-| [factory](skills/factory/SKILL.md) | Deliver an ordered list sequentially, or use bounded `--auto` to fetch triaged issues one at a time through merge. |
+| [factory](skills/factory/SKILL.md) | Coordinate sequential feature executors for ordered lists or bounded `--auto`; use Flight Deck sessions when available, regular subagents otherwise. |
 | [pr](skills/pr/SKILL.md) | Assess readiness or publish with Conventional Commit subjects/titles and real closing issues. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
@@ -71,6 +71,17 @@ fixes; stop earlier when complete and preserve consumed counts across Ship/resum
 Each item reaches its selected endpoint before the next starts. A blocker,
 pending Ship child or queued merge pauses the batch, preserving its cursor and
 receipts for resume; queue admission is not a completed merge.
+
+Factory stays the orchestrator; **one fresh executor per issue** runs the whole
+implementation, verification and review/Ship lifecycle through the selected
+endpoint. It uses Flight Deck sub sessions when that plugin and its native tools
+are available, otherwise regular host subagents. Parent and executor exchange
+scoped progress, context requests, replies and terminal evidence. Their IDs and
+budgets survive resume; uncertain launch/cleanup or an unusable advertised
+Flight Deck route never triggers a silent fallback or duplicate worker.
+The parent alone verifies completion and advances the batch. Without supported
+parent continuation, the batch pauses for resume rather than promising unattended
+progress. Child sessions are not automatically closed.
 
 `/triage owner/repo --next 5` answers "what should I work on next?" without writes,
 using current priorities and readiness and explaining blocked higher priorities.

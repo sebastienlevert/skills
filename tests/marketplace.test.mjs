@@ -219,6 +219,63 @@ test('Factory batch contract blocks the next issue until its selected endpoint a
   assert.match(factory, /\[PR issue closure\]\(\.\.\/pr\/SKILL\.md#issue-closure\)/);
 });
 
+test('Factory selects native sessions or regular subagents without duplicating or silently replacing workers', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  assert.match(factory, /Flight Deck plugin available in this host[\s\S]*flight_deck_status[\s\S]*ordinary session in the prepared worktree/);
+  assert.match(factory, /No Flight Deck plugin available in this host[\s\S]*full-capability subagent tool/);
+  assert.match(factory, /fresh agent for each independent issue, not a recycled worker pool/);
+  assert.match(factory, /Plugin presence alone does not prove native availability/);
+  assert.match(factory, /Do not silently fall back to a regular subagent or another CLI/);
+  assert.match(factory, /readiness handshake[\s\S]*not implementation/);
+  assert.match(factory, /Record[\s\S]*launch receipt[\s\S]*send one bound start message/);
+  assert.match(factory, /Never automatically launch a\s+second executor for the same worktree/);
+  assert.match(factory, /changed backend or replacement executor requires explicit owner\s+intent and verified prior quiescence/);
+});
+
+test('Factory executor owns the complete feature chain and communicates scoped results to the parent', () => {
+  const file = join(root, 'skills', 'factory', 'references', 'executor-contract.md');
+  const executor = readFileSync(file, 'utf8');
+  assert.match(executor, /one selected feature end to end/);
+  assert.match(executor, /Do not dispatch\s+another feature executor, advance the parent cursor/);
+  assert.match(executor, /first\s+turn performs no item writes/);
+  assert.match(executor, /Begin only after a matching parent start message and recorded launch identity/);
+  assert.match(executor, /host does not expose your own ID[\s\S]*rather than inventing one/);
+  assert.match(executor, /start arrives before its receipt is recorded, return \*\*waiting\*\*/);
+  assert.match(executor, /functional\/e2e verification/);
+  assert.match(executor, /full-plan comment on the selected original issue/);
+  assert.match(executor, /original issue and plan-comment receipt/);
+  assert.doesNotMatch(executor, /full-plan issue|source\/plan issue/);
+  assert.match(executor, /Continue in this executor after implement returns/);
+  assert.match(executor, /Do not create another agent\/session for post-implementation work/);
+  assert.match(executor, /context-needed[\s\S]*Bind each to batch\/cursor\/generation/);
+  assert.match(executor, /Pause the affected work until the\s+parent replies/);
+  assert.match(executor, /parent independently verifies them and alone advances/);
+  assert.match(executor, /native merge is queued, report \*\*waiting\*\*, not\s+terminal success/);
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  assert.match(factory, /read_agent[\s\S]*write_agent/);
+  assert.match(factory, /queue_prompt[\s\S]*get_session_status`\/`get_recent_progress/);
+  assert.match(factory, /Only the parent writes the batch\/cursor record/);
+  assert.match(factory, /finished agent\s+turn or terminal claim alone is not completion/);
+});
+
+test('Implement and Ship preserve distinct Factory parent and executor bindings without bypassing gates', () => {
+  const implement = readFileSync(join(root, 'skills', 'implement', 'SKILL.md'), 'utf8');
+  assert.match(implement, /Factory executor contract/);
+  assert.match(implement, /stopped or mismatched bindings block writes/);
+  assert.match(implement, /parent-prepared task worktree instead of creating a second/);
+  assert.match(implement, /satisfying this execution's\s+plan-issue gate/);
+  const ship = readFileSync(join(root, 'skills', 'ship', 'SKILL.md'), 'utf8');
+  assert.match(ship, /parent session and execution session are\s+distinct/);
+  assert.match(ship, /same feature executor, not the\s+orchestrator or a newly launched worker/);
+  assert.match(ship, /separate Ship run ID/);
+  const watch = readFileSync(join(root, 'skills', 'ship', 'references', 'watch-contract.md'), 'utf8');
+  assert.match(watch, /executor identity\/generation\s+and start binding/);
+  assert.match(watch, /watch's session is the executor, not the original\s+orchestrator/);
+  assert.match(watch, /superseded executor blocks new writes/);
+  assert.match(watch, /without\s+editing the parent cursor/);
+  assert.match(watch, /Legacy same-session bindings remain same-session/);
+});
+
 test('Triage next-work selection separates priority from readiness and cannot publish or hide unknown coverage', () => {
   const triage = readFileSync(join(root, 'skills', 'triage', 'SKILL.md'), 'utf8');
   assert.match(triage, /\*\*Next work:\*\*[\s\S]*default \*\*one\*\*[\s\S]*always read-only/);

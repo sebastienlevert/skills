@@ -76,6 +76,18 @@ For automatic callers, verify the frozen scope/source and exact admitted issue
 binding; Ship cannot select, publish triage, consume a new admission or fetch the
 next issue. A later ranking change does not preempt this admitted child.
 
+For a delegated Factory item, **parent session and execution session are
+distinct**. Run Ship and its components in the same feature executor, not the
+orchestrator or a newly launched worker. Carry the original parent identity,
+exact executor agent/session ID and generation, bound start/authority reference,
+and separate Ship run ID under the
+[executor contract](../factory/references/executor-contract.md).
+The parent's batch/cursor record is read-only here. Before mutations verify its
+current item, executor generation, authority and remaining budget; stopped,
+revoked or superseded bindings block new writes. A path or child report alone
+cannot establish that binding. Legacy same-session callers keep their verified
+binding; do not invent a cross-session executor to migrate them.
+
 Factory maps draft to `--approval off`, ready to `--ready --approval off`, and
 merge to `--merge`. An intentional draft endpoint is valid after current target,
 review, validation and verified proof; it needs no ready transition or native
@@ -89,7 +101,8 @@ for this item or creating idle timers. For merge mode, return verified merge or
 the real pending/blocked state without another consent question. Before a terminal
 return, stop only this child's owned jobs and reconcile owned queue intent under
 the existing rules; report uncertain cleanup instead of authorizing advancement.
-Return the parent binding and consumed correction count with the receipt.
+Return the parent and executor bindings, consumed correction count, evidence and
+owned cleanup receipts to the executor, which reports them to the orchestrator.
 Only the Factory owner in the original session may advance its cursor; component
 ticks never implement the next issue. When host continuation is unavailable,
 leave the parent paused for explicit resume. This contract grants no extra
