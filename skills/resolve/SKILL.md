@@ -202,6 +202,14 @@ up someone else's work to make the run look complete.
 - Comment requests: native evidence reply or one integration summary; no
   unrelated fixes, duplicate messages, premature thread resolution or PR merge.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke
