@@ -264,6 +264,16 @@ test('Factory executor owns the complete feature chain and communicates scoped r
   assert.match(factory, /finished agent\s+turn or terminal claim alone is not completion/);
 });
 
+test('Factory periodically informs the developer without prescribing an update mechanism or cadence', () => {
+  const factory = readFileSync(join(root, 'skills', 'factory', 'SKILL.md'), 'utf8');
+  const communication = factory.slice(factory.indexOf('## Communicate without taking over execution'),
+    factory.indexOf('## Automatic triaged delivery'));
+  assert.match(communication, /Periodically keep the developer informed[\s\S]*rather than waiting for its terminal result/);
+  assert.match(communication, /parent\s+owns these concise updates: progress and current phase, blockers or waiting state,[\s\S]*next steps/);
+  assert.match(communication, /distinguishing reported work from verified outcomes/);
+  assert.match(communication, /Choose\s+appropriate timing and delivery for the host and task; no fixed mechanism or\s+cadence is required/);
+});
+
 test('Implement and Ship preserve distinct Factory parent and executor bindings without bypassing gates', () => {
   const implement = readFileSync(join(root, 'skills', 'implement', 'SKILL.md'), 'utf8');
   assert.match(implement, /Factory executor contract/);

@@ -167,6 +167,13 @@ Only the parent writes the batch/cursor record; the executor owns its separate
 item/Ship records. Reject mismatched or superseded reports, retain last-applied
 receipt identifiers and monotonic consumed counts, and never decrement a budget.
 
+Periodically keep the developer informed about what is happening in the active
+child executor's session, rather than waiting for its terminal result. The parent
+owns these concise updates: progress and current phase, blockers or waiting state,
+and next steps, distinguishing reported work from verified outcomes. Choose
+appropriate timing and delivery for the host and task; no fixed mechanism or
+cadence is required.
+
 ## Automatic triaged delivery
 
 An actual `/factory owner/repo --auto` start authorizes a finite **maximum of
