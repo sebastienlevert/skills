@@ -39,6 +39,10 @@ test('repo initialization creates engineering guidance at the verified root and 
   const actual = readFileSync(path, 'utf8');
   assert.equal(actual, repoTemplate);
   assert.match(actual, /plan-issue[\s\S]*focused[\s\S]*functional[\s\S]*Closes #ID/i);
+  assert.match(actual, /complete plan comment on the original issue/);
+  assert.doesNotMatch(actual, /execution-plan issue|full-body receipt/);
+  assert.match(actual, /`glossary`[\s\S]*read-only/);
+  assert.match(actual, /`clarify`[\s\S]*confirm the brief/);
   assert.doesNotMatch(actual, /`paper`|`research-brief`|`video`|`pensieve`|`workiq`/);
   assert.equal(initializeToolkit(directory, { repo: true }).changed, false);
   assert.deepEqual(readdirSync(directory).sort(), ['.git', 'AGENTS.md']);

@@ -25,7 +25,13 @@ renaming, helper extraction, or a small bug fix does not require an ADR.
    choice, or records a genuinely new choice. Reuse existing records where
    appropriate; preserve supersession links and historical context.
 4. Distinguish established facts from proposed choices and reconstructed rationale.
-   Ask only about material unresolved decisions; never invent their approval.
+   When material context or decisions are missing, invoke
+   [clarify](../clarify/SKILL.md) before writing the record. Pass the original
+   request and researched evidence; reuse its confirmed brief without restarting
+   the interview. Skip clarification when context is already sufficient.
+   An incomplete brief blocks complete artifact drafting.
+   Deferred choices remain Proposed or explicitly unresolved; confirmation never
+   supplies architectural approval.
 
 ## Write the smallest useful record
 
@@ -61,7 +67,9 @@ Link contracts instead of duplicating requirements and acceptance lists.
 
 A chat-only draft makes no files or GitHub changes. `/new-adr <request>` or an
 explicit request to save the decision in the repository authorizes scoped document
-changes and a draft PR, not source implementation.
+changes and a draft PR, including one missing scoped delivery issue under
+[pr's closing contract](../pr/SKILL.md#issue-closure), not source implementation.
+Reuse a qualifying existing issue first; a chat-only draft creates none.
 
 For persisted work:
 
@@ -76,12 +84,19 @@ For persisted work:
 - Change only the decision and directly affected navigation/references. Run the
   project's relevant document/link checks and review consistency; do not run
   unrelated application builds or add a documentation gate to ordinary tasks.
-- Inspect/stage owned files, use project commit conventions and applicable
-  attribution, push the branch, and open a **draft PR**. Apply the
+- Resolve a qualifying closing issue before committing/publishing, or obtain
+  the one missing record-delivery issue through new-issue under
+  [pr's closing contract](../pr/SKILL.md#issue-closure). Proposed status and broader
+  work stay honest.
+- Inspect/stage owned files, follow the
+  [Conventional Commit contract](../pr/SKILL.md#conventional-publication) for new
+  subjects/PR titles with applicable attribution, push the branch, and open a
+  **draft PR** with a Conventional Commit title. Apply the
   [issue-closure contract](../pr/SKILL.md#issue-closure): use `Closes #ID` for a
   fully completed decision-record issue, not broader implementation or acceptance
   work that remains open. Partial/related issues use non-closing references.
-  Verify repository, base/head, changed files, draft state, canonical URL and
+  Use the verified issue receipt from the preceding step.
+  Verify repository, title, base/head, changed files, draft state, canonical URL and
   closing clauses/linkage under that contract.
 
 If the repository has no ADR convention, choose a minimal Markdown location,
@@ -96,3 +111,12 @@ or require other work to wait for an ADR unless project policy actually says so.
 - The record explains alternatives and consequences without duplicating a spec.
 - Document-only work preserves source behavior and avoids unrelated gates.
 - Persisted delivery uses an isolated fresh-base worktree and one draft PR.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

@@ -17,9 +17,12 @@ delivery pipeline.
 | Task | Owner and expectation |
 |---|---|
 | Clone or change checkout layout | `setup-repo`: only when requested; preserve existing work and use the registered layout. |
+| Align project vocabulary | `glossary`: consult root GLOSSARY.md read-only, reuse canonical terms/revision and keep missing terms proposed unless scoped document writes are authorized. |
+| Clarify artifact context | `clarify`: resolve material ADR/epic/issue gaps, retain settled decisions and confirm the brief without expanding publication authority. |
+| Create planning records | `new-issue`, `new-epic`: create only authorized records and apply creation triage using existing native priority; missing mapping stays pending. |
 | Select executable work | `triage`: honor priorities, acceptance, dependencies and active ownership; explain blocked alternatives. |
 | Understand an unclear failure | `investigate`: establish evidence and root cause before proposing a fix. |
-| Plan an implementation | `plan-issue`: publish and verify a new complete execution-plan issue before implementation edits, even with a source issue. |
+| Plan an implementation | `plan-issue`: publish and verify the complete plan comment on the original issue before implementation edits; never create a separate planning issue or overwrite its body. |
 | Settle a necessary contract or decision | `new-spec`, `new-adr`: use only when the change needs them; unresolved decisions remain blockers. |
 | Implement the requested change | `implement`: refresh the actual base, isolate work, validate the outcome, push and open a draft PR. |
 | Plan verification | `test-plan`: reuse implementation's risk-based plan and existing commands, not a second planning session. |
@@ -29,13 +32,13 @@ delivery pipeline.
 | Assess or publish a finished change | `pr`: reuse existing evidence and the same task PR; readiness alone grants no ready/merge authority. |
 | Demonstrate delivery when required | `prove`: exercise acceptance and publish verified revision-bound evidence; green CI or a screenshot alone is not proof. |
 | Coordinate post-implementation delivery | `ship`: own resolve/review/repair/proof and permitted closure without duplicate pipelines or watchers. |
-| Deliver several issues | `factory`: one issue at a time under its current selection/limit rules; queued or blocked work cannot start the next issue. |
+| Deliver several issues | `factory`: one end-to-end feature executor at a time under its selection/limit rules; only the orchestrator advances after verified endpoint/cleanup, including bounded automatic mode. |
 | Approve or merge | `approve`, `merge`: enforce the actual policy/native gates and exact candidate under explicit authority. |
 
 ## Required development discipline
 
 1. **Plan before code.** Preserve the source issue's outcome and obtain
-   plan-issue's verified full-body receipt before edits. Update that same plan
+   plan-issue's verified plan-comment receipt before edits. Update that same comment
    before material scope/acceptance changes; a local note is not the gate.
 2. **One task, one worktree and PR.** Start from the refreshed actual base in a
    dedicated sibling task worktree/branch. Reuse it on follow-ups. Never discard

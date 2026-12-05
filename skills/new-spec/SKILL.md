@@ -19,7 +19,10 @@ a specific framework, document generator, diagramming tool, or spec per issue.
 1. Resolve the original request, intended repository, related issue/epic, audience
    and requested deliverable. A chat-only draft does not authorize file changes,
    commits, or publication. `/new-spec <request>` or an explicit request to persist
-   a spec in the resolved repo authorizes the scoped branch and draft PR.
+   a spec in the resolved repo authorizes the scoped branch and draft PR,
+   including one missing scoped delivery issue under
+   [pr's closing contract](../pr/SKILL.md#issue-closure). Reuse a qualifying
+   existing issue first; a chat-only draft creates none.
 2. Verify repository/host and read applicable instructions, spec indexes,
    templates, relevant contracts and decisions. Use `gh` for GitHub operations;
    never use GitHub MCP or silently switch accounts.
@@ -102,19 +105,26 @@ invent ADRs for routine local design choices.
 2. Run existing relevant documentation/link/schema checks and whitespace checks.
    No application build is needed for prose alone unless the project requires
    it. Distinguish document validation from implementation verification.
-3. Stage only owned files, inspect the exact diff, and commit using project
-   conventions and applicable attribution trailers.
+3. Resolve the closing issue before committing/publishing: reuse a qualifying
+   issue, or obtain the one missing document-delivery issue through new-issue
+   under [pr's closing contract](../pr/SKILL.md#issue-closure).
+   Stage only owned files, inspect the exact diff, and commit using project
+   types/scopes within the [Conventional Commit contract](../pr/SKILL.md#conventional-publication)
+   for subjects/PR titles, with applicable attribution trailers.
 4. Refresh remote refs before publishing; inspect any base/branch movement.
    Integrate only safely and revalidate affected changes; do not claim an old
    validation run covers a modified tree.
 5. Push only the dedicated branch. Reconcile any existing PR, otherwise create
-   with `gh pr create --draft --base <base> --head <branch>`, following the
-   project's PR template. Include scope, issue links, open decisions and checks.
+   with `gh pr create --draft --base <base> --head <branch> --title <title>`, following the
+   project's PR template and a Conventional Commit title. Include scope, issue
+   links, open decisions and checks.
    Apply the [issue-closure contract](../pr/SKILL.md#issue-closure): use
    `Closes #ID` for a fully completed specification issue, not a broader feature
    whose implementation remains open. Partial/related issues use non-closing references.
-6. Verify the PR is a draft with the intended repository, base, head, commit and
-   files, and verify closing clauses/linkage under that contract. Return its
+   Use the verified closing issue from step 3, without claiming the broader
+   feature is done.
+6. Verify the PR is a draft with the intended repository, title, base, head,
+   commit and files, and verify closing clauses/linkage under that contract. Return its
    canonical URL and blockers. Do not ready, merge, or implement
    the spec as an automatic follow-on.
 
@@ -128,3 +138,12 @@ do not claim a draft PR exists without a verified URL.
 - An existing governing spec is updated rather than duplicated.
 - Unsettled choices remain visible; requirements are not rewritten to fit code.
 - Persisted spec work is validated and delivered through one draft PR.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

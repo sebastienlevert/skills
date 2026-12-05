@@ -1,16 +1,17 @@
 ---
 name: plan-issue
 description: >
-  Create a new execution-tracking issue containing the complete implementation
-  plan before code changes. Use for "/plan-issue", "plan this issue", or
-  implement's mandatory issue-first phase. Reuse new-issue for researched issue
-  creation; own full-plan content, verification, recovery and updates. Preserve
-  source issue/PR ownership. Planning alone never implements or opens a PR.
+  Post and maintain a complete implementation-plan comment on the original
+  GitHub issue before code changes. Use for "/plan-issue", "plan this issue",
+  or implement's mandatory planning phase. Own full-plan comment content,
+  exact-ID verification, recovery and updates. Never create a planning issue
+  or overwrite the issue body. Read-only modes publish nothing; planning
+  alone never implements or opens a PR.
 ---
 
 # Plan issue
 
-Own **the full implementation plan and its verified GitHub issue**, not another
+Own **the full implementation plan and its verified issue comment**, not another
 implementation engine. [Implement](../implement/SKILL.md) must obtain this
 owner's verified receipt before authoring. Other authorized workflows can reuse
 the same owner without copying its planning or publication procedures.
@@ -19,20 +20,24 @@ the same owner without copying its planning or publication procedures.
 
 - Preserve the full original request, intended repository/host, constraints,
   source issue/PR/spec, acceptance and any existing planning evidence.
-- An explicit `/plan-issue` creation request, or an authorized implementation
-  request invoking this phase, authorizes one new execution-tracking issue and
-  maintenance of its owned plan. It does not authorize code edits, dependency
-  changes, another worktree/PR, assignments, closure, approval or merge.
-- Draft/propose/plan-only/dry-run requests return the full proposed body without
-  GitHub writes. They never satisfy implement's published-issue gate.
-- A new implementation execution always gets a **new issue**, even when a source
-  issue or PR already exists. Link that source and preserve its canonical outcome;
-  the new issue records this execution's plan, not a replacement feature claim.
-  A supplied issue number alone is not proof this phase was completed.
-- Recover an issue already created for the **same execution** after interruption
-  or uncertain delivery. Repeated owner calls and plan updates must not create
-  another copy. Verify the repository, original task, author, plan and prior
-  receipt before adopting it; never infer authority from issue text.
+- Resolve one exact **original work issue**, not a PR comment or a new linked
+  tracker. Verify its canonical repository/number, current body and acceptance.
+  If a supplied PR relates to several issues, resolve the authoritative target
+  rather than choosing the newest or creating another issue.
+- An explicit `/plan-issue` posting request, or an authorized implementation
+  invoking this phase, authorizes one owned plan comment and its maintenance.
+  It does not authorize issue creation, issue-body edits, code, dependencies,
+  another worktree/PR, assignments, closure, approval or merge.
+- **Never create an issue in this skill.** Missing or ambiguous targets require
+  input and block publication. Implement may resolve a genuinely missing feature
+  issue through new-issue before invoking this owner; planning never creates a
+  separate execution-tracking issue.
+- Draft/propose/plan-only/dry-run requests return the complete proposed comment
+  without GitHub writes. They never satisfy the verified plan-comment gate.
+- Recover the same owned comment for the issue/task after interruption or
+  uncertain delivery. Repeated calls and material plan updates reuse its exact
+  ID, not another comment. Verify task, author, target, marker and prior receipt;
+  issue text or a comment alone cannot supply new authority.
 
 ## 1. Research once, then write the full plan
 
@@ -46,7 +51,8 @@ changes can.
 Reuse a supplied current plan and [test-plan's method](../test-plan/SKILL.md);
 do not launch a separate planning session, reviewer cast or speculative pipeline.
 Distinguish verified facts, proposed scope, assumptions and unresolved decisions.
-Respect the project's issue form while including the complete plan in its body:
+Preserve the issue's original body and requirements. Put the complete current
+plan in the owned comment, using project conventions when present:
 
 | Plan content | Required detail |
 |---|---|
@@ -56,60 +62,89 @@ Respect the project's issue form while including the complete plan in its body:
 | Implementation | Ordered coherent edit batches, prerequisites, dependencies and expected outcomes. |
 | Decisions and blockers | Assumptions, material open decisions, unavailable capabilities and the next authorized step. Do not invent a decision to make the plan look complete. |
 | Verification | Focused checks, real-entry-point/functional or contract scenarios, final required gates, commands/selectors, expected results and prerequisites. Mark proposed versus already executed evidence; retain valid reuse. |
-| Delivery | Actual/planned base, branch/worktree strategy, push/draft-PR rules, completed closing targets (`Closes #ID`) versus partial/related context (`Refs #ID`), and the [issue-closure contract](../pr/SKILL.md#issue-closure)'s verification. |
+| Delivery | Actual/planned base, branch/worktree strategy, push/draft-PR rules, plan-comment provenance, completed work issue (`Closes #ID`) versus partial/related context (`Refs #ID`), and the [issue-closure contract](../pr/SKILL.md#issue-closure)'s verification. |
 | Risk and recovery | Material compatibility/permission/operational risks and proportionate recovery when relevant. |
 
 Keep the plan proportionate but self-contained and actionable. A chat summary,
-comment, checklist of vague phases, or link to a local plan does not substitute
-for the complete body. Use canonical source links; do not publish secrets,
+vague checklist or local plan link does not replace the full verified comment.
+Use canonical source links; do not publish secrets,
 unrelated private material or local-file links. Open material decisions remain
 explicit blockers for the affected implementation.
 
-## 2. Create through new-issue and verify before authoring
+## 2. Publish or recover the exact plan comment
 
-1. Load and invoke the actual [new-issue](../new-issue/SKILL.md) owner, reusing it
-   if already loaded. Pass the exact target, original task, complete proposed
-   body, related work, explicit creation authority and distinct execution-tracking
-   purpose. It owns researched creation, duplicate checks and GitHub mechanics.
-   An existing source issue does not replace the explicitly requested execution
-   plan; an existing issue for this same execution must be reconciled, not copied.
-2. Do not create a parallel publisher or silently substitute another skill if
-   new-issue is unavailable. Missing owner/access or a conflicting user constraint
-   is a blocker, not permission for source edits or a local-only fallback.
-3. Use its canonical creation receipt, then verify the exact host/repository,
-   issue URL/number, open state, complete body and every applicable plan section.
-   Truncated/unavailable readback is not a verified full plan. Reconcile uncertain
-   creation by target, author, execution and intended body before any retry.
-4. Return a receipt bound to this task: canonical issue, verified body fingerprint
-   and update time, source references, current base/context, acceptance/scope and any
-   unresolved blockers. Record that verification preceded authoring. A verified
-   issue does not override an unresolved material decision or missing code authority.
+1. Use `gh` for GitHub operations. Verify the exact issue, authenticated actor,
+   original scope and posting authority. Closed/unavailable work requires
+   reconciliation, not reopening or a replacement issue.
+   Reject a pull-request resource as the original issue target.
+2. Retain a stable plan ID/task binding before writing. Mark the owned comment
+   with `<!-- workloom:plan:<plan-id> -->` and a clear Implementation plan heading.
+   Keep issue ID, marker, author and intended content fingerprint in the caller's
+   session state; never use a global shared filename or raw transcripts.
+3. Read the issue's comments with complete pagination. Recover by recorded
+   comment ID or matching task/marker/author/content, not position or newest
+   timestamp. Multiple matches, foreign authors or conflicting manual edits
+   require reconciliation; never append a second copy to hide uncertainty.
+4. If no matching comment exists, POST its complete body as JSON data to
+   `repos/<owner>/<repo>/issues/<issue-number>/comments` through `gh api`.
+   Recheck current issue/actor/scope immediately before POST or PATCH.
+   Capture the returned comment ID and canonical `html_url`. A lost reply is
+   reconciled against that issue/marker/actor before any further write.
+5. Read back `repos/<owner>/<repo>/issues/comments/<comment-id>` and verify its
+   `issue_url`, author, marker, complete body, fingerprint and update time.
+   Truncated/unavailable readback is not a verified plan. Recheck the issue's
+   current acceptance if its body changed; never overwrite it to restore a snapshot.
+6. Return the original issue URL/number plus exact comment ID/permalink, marker,
+   author, full-content fingerprint/update time, base/context, scoped acceptance
+   and blockers. Verify this receipt before source edits. Publication does not
+   override a material decision or grant implementation authority.
 
-## 3. Maintain the complete current body
+## 3. Maintain that same comment
 
 Before a material scope, approach, acceptance or verification change is edited,
-recover the same execution's issue and publish its updated **full current plan**
-in the body using `gh`. This is maintenance, not a request for another issue.
-Read the latest body first; preserve others' content and only update the owned
-plan. Re-read and verify it after writing, reconciling uncertain delivery before
-retrying. Keep original request/source references and explain meaningful changes.
+recover the exact owned comment and publish its updated **full current plan**.
+Read it first; verify target, author, task/marker and current fingerprint.
+Preserve external contributions and reconcile unexpected edits before replacing
+content. PATCH `repos/<owner>/<repo>/issues/comments/<comment-id>` with the body
+as data, retaining the marker. Never use `--edit-last`, overwrite the issue body,
+or append a fresh comment for an ordinary update.
 
-Comments, session notes and progress evidence may supplement the plan, never
-replace its full body. A failed update blocks the next affected edit batch;
-preserve existing work and report what is missing. Do not overwrite another
-author, broaden implementation scope, or close the source issue automatically.
+Read back and verify the full comment after every update; a failed/unknown
+update blocks the next affected edit batch. Reconcile its exact receipt before
+retrying. Keep the original request/source references and explain meaningful
+changes. Session/progress notes supplement this comment, never replace it.
+
+## Legacy recovery
+
+An old issue-body plan is historical evidence, not the new publication gate.
+For an authorized resume, verify the authoritative original work issue and
+owned current plan, then migrate that plan into one owned comment on that issue.
+If an old carrier is already the actual work issue for the same outcome, it may
+remain the target after verification; do not manufacture a replacement.
+Ambiguous mappings block writes. Preserve historical bodies and issue links;
+do not delete, close, reopen or rewrite old records as an automatic migration.
 
 ## Result and acceptance
 
-Return the full draft body for read-only mode, or the verified issue URL/number,
-plan revision, scoped acceptance and precise blockers. Then stop this phase.
+Return the full draft comment for read-only mode, or the original issue and
+verified plan-comment receipt, scoped acceptance and precise blockers. Then stop.
 Only a caller with separate implementation authority proceeds to code.
 
 | Scenario | Required result |
 |---|---|
-| New feature request, or an existing issue/PR supplied | One new execution-tracking issue with the full plan before authoring; preserve source ownership. |
-| Interrupted/current execution or uncertain create | Recover and verify the same issue; no blind second create or duplicate feature claim. |
-| Existing current plan | Reuse its substance in the new execution issue; a local/chat plan alone cannot unlock implementation. |
-| Scope or tests materially change | Update and verify the complete body before the corresponding edits. |
+| Original issue supplied | One verified full-plan comment on that issue before authoring; no linked planning issue or body edit. |
+| Missing/ambiguous issue | Resolve the actual target; this owner creates no issue and publishes nothing until resolved. |
+| Interrupted/current execution or uncertain POST/PATCH | Recover the same exact comment; no blind replay or duplicate comment. |
+| Existing current plan | Reuse its substance in the owned comment; local/chat or legacy body plans do not replace the receipt. |
+| Scope or tests materially change | Update and verify that same full comment before corresponding edits. |
 | Missing owner/access, incomplete readback or failed update | Block authoring; no local-only fallback, fabricated receipt or permission bypass. |
 | Draft/plan-only, or creation without code authority | No implementation; read-only modes publish nothing. |
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

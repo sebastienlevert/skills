@@ -42,6 +42,13 @@ independently verifiable slices of that outcome.
 5. Keep user scenarios separate from implementation choices. Record dependencies
    and open decisions honestly; a POC or design proposal is not production proof.
 
+Before composing, invoke [clarify](../clarify/SKILL.md) when material outcome,
+scope or completion decisions are missing. Pass the original request and current
+evidence; reuse its confirmed brief without restarting the interview. Skip
+clarification when context is already sufficient. Explicitly deferred choices
+stay in the proposal; brief confirmation does not authorize child creation.
+An incomplete brief blocks complete artifact drafting.
+
 ## 2. Propose the planning shape
 
 Use the repository template or a small structure:
@@ -84,10 +91,16 @@ delivery genuinely warrants a separate issue.
 ## 3. Create only the approved records
 
 1. An explicit create request authorizes the parent. Draft/proposal requests
-   authorize no publication. Use `gh issue create` with body supplied as data.
+   authorize no publication. Invoke [new-issue](../new-issue/SKILL.md) with the
+   exact approved parent body, repository, **epic parent** delivery kind and
+   creation authority. It owns publication and automatic creation triage;
+   do not bypass that owner with a separate `gh issue create`.
 2. Create only approved missing children; reuse existing issues without changing
    their scope or status. Do not move an existing issue from another parent or
    change its metadata without specific permission.
+   For each authorized new child, invoke the same new-issue owner with its exact
+   approved body and **approved child** kind. Preserve requirement IDs and
+   distinguish requirement priority from project-board priority.
 3. Prefer native parent-child links when supported by the host and permissions.
    Discover the supported operation through `gh` rather than guessing schema.
    Otherwise add clearly labeled Markdown links/checklists to the new parent,
@@ -98,7 +111,8 @@ delivery genuinely warrants a separate issue.
    to the next item. On partial failure retain/report created URLs and remaining
    work; reconcile uncertain writes before retrying.
 
-Return the parent, created/reused children, actual linking state, and unresolved
+Return the parent, created/reused children, actual linking and priority application
+states, and unresolved
 decisions. Do not start implementation, create a spec automatically, or close
 existing work as a side effect.
 
@@ -110,3 +124,12 @@ existing work as a side effect.
 - Existing children with another parent are not silently reparented.
 - Markdown fallback is reported as Markdown, not native hierarchy.
 - Partial creation can resume without duplicating already-created records.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.
