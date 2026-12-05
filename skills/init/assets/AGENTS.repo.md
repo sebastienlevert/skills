@@ -32,7 +32,7 @@ delivery pipeline.
 | Assess or publish a finished change | `pr`: reuse existing evidence and the same task PR; readiness alone grants no ready/merge authority. |
 | Demonstrate delivery when required | `prove`: exercise acceptance and publish verified revision-bound evidence; green CI or a screenshot alone is not proof. |
 | Coordinate post-implementation delivery | `ship`: own resolve/review/repair/proof and permitted closure without duplicate pipelines or watchers. |
-| Deliver several issues | `factory`: one end-to-end feature executor at a time under its selection/limit rules; only the orchestrator advances after verified endpoint/cleanup, including bounded automatic mode. |
+| Deliver several issues | `factory`: sequential by default or `--parallel --max-agents N` with one executor/worktree per issue; only the parent releases verified endpoint/cleanup slots, and shared-branch merges use an exclusive turn. |
 | Approve or merge | `approve`, `merge`: enforce the actual policy/native gates and exact candidate under explicit authority. |
 
 ## Required development discipline

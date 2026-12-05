@@ -11,6 +11,8 @@ executor contracts are updated through `34b537e87e2b77c45d83e0c21c6fdc46075865ef
 This is not an inventory of every
 identifier or a reconstruction of hidden business intent. The new glossary
 owner is Proposed; pending feature changes are not presented as current contracts.
+Execution-mode and merge-turn entries record the proposed parallel extension
+tracked by issue59, not permission to launch or merge work.
 
 ## Terms
 
@@ -191,11 +193,26 @@ owner is Proposed; pending feature changes are not presented as current contract
 **Evidence:** [Prove](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/prove/SKILL.md), [prototype limits](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/prototype/SKILL.md).
 
 ### Factory batch
-**Definition:** A finite sequential delivery run over an ordered issue list or a bounded automatic selection scope, with one current item and retained admission/correction limits.
-**Relationships:** Is a [workflow](#workflow) processing [source issues](#source-issue) through a [feature executor](#feature-executor), creating [draft PRs](#draft-pr) and optionally using a [Ship run](#ship-run).
-**Distinctions:** A pending child or queued merge cannot advance the cursor.
+**Definition:** A finite delivery run over an ordered issue list or a bounded automatic selection scope, with retained admission/correction limits and per-item recovery state.
+**Relationships:** Is a [workflow](#workflow) processing [source issues](#source-issue) through [feature executors](#feature-executor), using an [execution mode](#execution-mode), creating [draft PRs](#draft-pr) and optionally using a [Ship run](#ship-run).
+**Distinctions:** Pending/queued is not completed; the completed-prefix cursor cannot skip an unfinished item.
 **Status:** Documented.
 **Evidence:** [Current Factory](https://github.com/sebastienlevert/workloom/blob/34b537e87e2b77c45d83e0c21c6fdc46075865ef/skills/factory/SKILL.md).
+
+### Execution mode
+**Definition:** Factory's sequential or explicitly bounded-parallel dispatch choice, independent of its draft/ready/merge endpoint.
+**Code mappings:** Sequential default or `--sequential`; `--parallel --max-agents N` supplies a positive finite occupied-slot cap.
+**Relationships:** Bounds concurrent [feature executors](#feature-executor) in a [Factory batch](#factory-batch); parallel closure uses a [merge turn](#merge-turn).
+**Distinctions:** Concurrency, total admissions and per-item correction budgets are different limits; waiting/starting/unknown cleanup still occupies a slot.
+**Status:** Proposed.
+**Evidence:** [Parallel execution work issue](https://github.com/sebastienlevert/workloom/issues/59), [implementation plan](https://github.com/sebastienlevert/workloom/issues/59#issuecomment-7438094142).
+
+### Merge turn
+**Definition:** The parent's exclusive coordination turn for one admitted feature executor's exact PR closure in a parallel Factory batch.
+**Relationships:** Coordinates a [feature executor](#feature-executor) and its [Ship run](#ship-run) within a [Factory batch](#factory-batch).
+**Distinctions:** It is not user authority, a cross-process GitHub lock or [queue admission](#queue-admission); queued/unknown closure retains the turn until reconciled.
+**Status:** Proposed.
+**Evidence:** [Parallel execution work issue](https://github.com/sebastienlevert/workloom/issues/59), [closure plan](https://github.com/sebastienlevert/workloom/issues/59#issuecomment-7438094142).
 
 ### Feature executor
 **Definition:** The single child agent or session owning one admitted feature through implementation, verification and its selected delivery endpoint.

@@ -64,6 +64,12 @@ Plain ship, review, approval and APPROVALS.md alone grant no merge authority.
    before direct merge or queue admission. Newly advanced target returns the
    candidate to its integration owner; do not merge stale evidence or mutate an
    already-queued candidate to chase target movement.
+   For a parallel Factory caller, require its exact live parent-granted exclusive
+   merge turn, admitted item/slot, executor generation, PR and turn ID before
+   submission. Missing/stale/foreign turns are waiting, not consent to merge.
+   Require refreshed target/evidence after grant; queued/unknown delivery retains
+   the turn until native reconciliation and parent-verified cleanup. This is
+   coordination, not a cross-process GitHub lock or a bypass of normal gates.
 5. Require **all merge prerequisites**, unlike merely contributing an approval:
    current required checks with accepted conclusions/source apps, independent
    approvals and CODEOWNER/path/team requirements, discussion resolution, no

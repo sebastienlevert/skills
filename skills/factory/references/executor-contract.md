@@ -11,8 +11,9 @@ publication and the selected Ship/optional merge endpoint.
 The parent supplies a bounded brief, not its private transcript:
 
 ```text
-Factory executor readiness: batch <id>, cursor <index>, generation <generation>.
+Factory executor readiness: batch <id>, item ordinal <index>, slot <id>, generation <generation>.
 Parent session <id>; parent binding <state reference>; report route <supported route>.
+Execution mode <sequential/parallel>; configured agent cap <N>.
 Issue <canonical URL>; original request/authority <scoped request and reference>.
 Endpoint <draft/ready/merge>; Ship arguments <normalized arguments or none>.
 Worktree <absolute path>; branch <name>; refreshed base <ref and revision>.
@@ -24,7 +25,7 @@ identity and binding; make no item writes until the parent's bound start.
 Load the actual registered skills and applicable project instructions; parent
 skill loading does not preload them here. Verify the issue, repository/host,
 worktree and original scope. Report your exact available agent/session identity,
-matching batch/cursor/generation and required-owner/capability gaps. The first
+matching batch/item ordinal/slot/generation and required-owner/capability gaps. The first
 turn performs no item writes.
 If the host does not expose your own ID, say so rather than inventing one.
 The parent's exact launch/read receipts correlate your readiness response; its
@@ -39,10 +40,16 @@ If a start arrives before its receipt is recorded, return **waiting**. Continue
 only after the parent reconciles that receipt and supplies the current binding;
 do not resend the original start or repeat already-executed work.
 
+Verify your immutable item ordinal/slot in the parent's admitted-item set.
+Parallel mode does not require you to be the sole current item; another item's
+completion or cursor movement does not revoke your valid binding. A released,
+missing or superseded slot blocks writes until a verified renewed same-item start.
+Keep all phases in this executor; do not add agents/sessions to bypass the cap.
+
 For automatic mode, also retain and verify the parent's current admission ordinal,
 immutable triage receipt/fingerprint and frozen scope/source. A ranking change
 does not replace this admitted issue or grant another admission; only the parent
-selects subsequent work after the verified endpoint and cleanup.
+selects subsequent work under the execution-mode capacity and endpoint gates.
 
 ## Execute in this session
 
@@ -50,7 +57,7 @@ selects subsequent work after the verified endpoint and cleanup.
    Verify/refresh its actual base under
    [Implement](../../implement/SKILL.md)'s isolation rules; preserve unrelated
    work and do not create a second task worktree.
-2. Run the [Factory owner chain](../SKILL.md#one-active-issue-one-owner-chain).
+2. Run the [Factory owner chain](../SKILL.md#per-issue-owner-chain).
    Implement posts/verifies the full-plan comment on the selected original issue
    through plan-issue before source edits, performs the scoped implementation and focused then
    functional/e2e verification, completes applicable final validation, and pushes
@@ -80,7 +87,7 @@ selects subsequent work after the verified endpoint and cleanup.
 ## Two-way coordination
 
 Send concise **ready**, **progress**, **context-needed**, **blocked**,
-**waiting**, or **terminal** reports. Bind each to batch/cursor/generation and
+**waiting**, or **terminal** reports. Bind each to batch/item ordinal/slot/generation and
 executor identity; include original issue and plan-comment receipt, exact PR/revision when known,
 consumed correction count, next step or precise question, and bounded evidence.
 Report meaningful milestones, not every tool call. Do not send raw transcripts,
@@ -101,6 +108,14 @@ If the answer needs a new product choice, repository or endpoint, return it to
 the orchestrator for user authority rather than deciding it yourself. Do not
 start another issue while waiting or treat silence as permission.
 
+For a parallel merge endpoint, report **merge-ready** after the current quality
+gates pass and wait for the parent's exclusive merge turn. Carry the exact turn
+ID, admitted item, executor generation and PR into Ship. Refresh the latest
+target and affected evidence after receiving it; the turn waives no native gate
+or user consent. A queued/unknown merge retains the turn and occupied slot until
+the parent verifies native closure/withdrawal and cleanup. Never grant or release
+your own turn or edit another executor's record.
+
 ## Terminal result and stop
 
 Before a terminal report, satisfy the
@@ -116,6 +131,8 @@ consumption, cleanup receipts, blockers and every generated artifact or a
 complete manifest. The parent independently verifies them and alone advances
 the cursor. Finished response, idle process and agent-reported success are not
 independent completion evidence.
+Include item ordinal/slot, execution mode/cap and any owned merge-turn receipt.
+Terminal delivery does not itself release capacity; the parent verifies it.
 
 On a parent stop, halt new item writes, stop only the bound Ship run's owned
 jobs and reconcile its queue intent under existing rules, then report remaining

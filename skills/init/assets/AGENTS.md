@@ -18,9 +18,9 @@ instead of duplicating its procedures in this file.
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
-| Deliver one issue or a finite ordered list sequentially | `factory`; `--ship` for Ship, `--merge` implies Ship through merge |
+| Deliver one issue or a finite ordered list | `factory`; sequential by default, `--parallel --max-agents N` for capped parallel work; `--ship` for Ship, `--merge` implies Ship through merge |
 | Rank a backlog, recommend next X issues, or publish weekly priorities | `triage`; recommendations are read-only, `--publish` saves order, optional `--setup` prepares a vanilla Project |
-| Fetch triaged issues one at a time through merge | `factory --auto`; default five admissions, `--limit N` overrides; reselect only after verified merge/cleanup |
+| Fetch a bounded triaged backlog through merge | `factory --auto`; default five admissions, `--limit N` overrides; sequential by default or explicit capped parallel; replacement slots need verified merge/cleanup |
 | Ship a finished change, watch pending work, then hand off | `ship` |
 | Publish, watch, approve, or risk-gate merge one PR independently | `pr`, `watch`, `approve`, `merge` |
 | Plan focused verification | `test-plan` |
@@ -64,8 +64,11 @@ Only a genuinely missing feature issue is created through new-issue before
 planning, never a linked planning tracker. Other callers reuse that comment
 owner; a local/chat or legacy issue-body plan does not replace its receipt.
 
-`factory` coordinates one end-to-end executor per selected issue, sequentially:
-use the Flight Deck plugin's native sessions when available, regular host
+`factory` coordinates one end-to-end executor per selected issue: sequential by
+default, or `--parallel --max-agents N` within an explicit positive cap. Starting,
+waiting and unknown cleanup occupy slots; only verified endpoints/cleanup release
+them. Merge submission uses one parent-granted turn with refreshed target/gates.
+Use the Flight Deck plugin's native sessions when available, regular host
 subagents otherwise. The same executor runs implement through the selected
 Ship/optional merge endpoint, communicating context, progress and receipts with
 the parent. Only the parent advances the cursor after verified completion and
@@ -103,8 +106,9 @@ is one-shot and never owns a watcher.
   `--merge` performs eligible closure or reports a real blocker, not another
   permission question. `--keep-watching` explicitly retains idle monitoring. A handoff
   choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`, `--auto`
-  or legacy merge mode supplies scoped caller authority for one current issue's
-  PR at a time; it does not start later issues while a child is pending/queued.
+  or legacy merge mode supplies scoped caller authority for each admitted issue's
+  PR; execution flags do not broaden it. Sequential does not start the next issue
+  while its child is pending/queued; parallel never reuses an occupied slot.
   Other skills don't silently start its watcher.
 - `triage` uses the configured GitHub Project or a maintained triage issue when
   none is configured. Denied/ambiguous Project access is a blocker, not silent

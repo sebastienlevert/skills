@@ -22,7 +22,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
 | [implement](skills/implement/SKILL.md) | Verify a full-plan comment on the work issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
-| [factory](skills/factory/SKILL.md) | Coordinate sequential feature executors for ordered lists or bounded `--auto`; use Flight Deck sessions when available, regular subagents otherwise. |
+| [factory](skills/factory/SKILL.md) | Coordinate sequential or explicitly capped parallel feature executors for ordered lists or bounded `--auto`; use Flight Deck sessions when available, regular subagents otherwise. |
 | [pr](skills/pr/SKILL.md) | Assess readiness or publish with Conventional Commit subjects/titles and real closing issues. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
@@ -86,9 +86,19 @@ lifecycle without merge, or no flags for the existing draft workflow.
 Default selection remains one issue; an explicit list is finite and ordered.
 The default budget is five correction cycles per issue, including review-driven
 fixes; stop earlier when complete and preserve consumed counts across Ship/resume.
-Each item reaches its selected endpoint before the next starts. A blocker,
-pending Ship child or queued merge pauses the batch, preserving its cursor and
-receipts for resume; queue admission is not a completed merge.
+Sequential is the default; `--sequential` selects it explicitly. Each item reaches
+its selected endpoint before the next starts. A pending/blocked child pauses that
+mode, preserving receipts for resume; queue admission is not a completed merge.
+
+Use `/factory owner/repo#123 owner/repo#124 --parallel --max-agents 2 --ship`
+to overlap independent features within a configurable positive cap. Parallel
+requires `--max-agents N`; it does not imply ready/merge authority. Starting,
+waiting and cleanup-unknown executors count, not just visibly running processes.
+Each feature keeps its own worktree/plan/PR. Verified free slots can refill
+without waiting for a whole wave; dependencies and supplied admission order
+still apply. Real blockers pause new admissions while admitted work may settle.
+Shared-branch merge/queue submission uses one parent-granted exclusive turn,
+with refreshed target and normal Ship/policy/native gates.
 
 Factory stays the orchestrator; **one fresh executor per issue** runs the whole
 implementation, verification and review/Ship lifecycle through the selected
@@ -99,7 +109,9 @@ budgets survive resume; uncertain launch/cleanup or an unusable advertised
 Flight Deck route never triggers a silent fallback or duplicate worker.
 The parent alone verifies completion and advances the batch. Without supported
 parent continuation, the batch pauses for resume rather than promising unattended
-progress. Child sessions are not automatically closed.
+progress. Child sessions are not automatically closed. The parent periodically
+summarizes all occupied executor slots for the developer, choosing suitable
+timing and delivery without a fixed mechanism or cadence.
 
 `/triage owner/repo --next 5` answers "what should I work on next?" without writes,
 using current priorities and readiness and explaining blocked higher priorities.
@@ -119,9 +131,12 @@ access blocks that source instead of silently replacing it.
 the **current** triaged next issue, strictly one at a time. The default limit is
 five issue admissions, distinct from the per-issue correction budget. It freezes
 the repository/selection scope and source, not tomorrow's issue list, and never
-publishes triage or sets up a Project. A queued/pending/blocked current issue
-pauses the run; only actual merge, completion evidence and verified child cleanup
-allow reselection. Manual lists and default draft behavior remain unchanged.
+publishes triage or sets up a Project. The default sequential run waits for its
+current item; only actual merge, completion evidence and verified child cleanup
+allow reselection. Add `--parallel --max-agents N` to fill verified
+available slots with fresh next-one selections; each replacement slot still
+requires its preceding item's verified merge/cleanup, and the finite total
+admission limit never resets. Manual lists and default draft behavior remain unchanged.
 
 `/ship --merge` is scoped conditional consent to ready and merge when current
 review, required tests and verified delivery proof pass: no second `--ready`,
