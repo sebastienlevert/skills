@@ -25,7 +25,13 @@ renaming, helper extraction, or a small bug fix does not require an ADR.
    choice, or records a genuinely new choice. Reuse existing records where
    appropriate; preserve supersession links and historical context.
 4. Distinguish established facts from proposed choices and reconstructed rationale.
-   Ask only about material unresolved decisions; never invent their approval.
+   When material context or decisions are missing, invoke
+   [clarify](../clarify/SKILL.md) before writing the record. Pass the original
+   request and researched evidence; reuse its confirmed brief without restarting
+   the interview. Skip clarification when context is already sufficient.
+   An incomplete brief blocks complete artifact drafting.
+   Deferred choices remain Proposed or explicitly unresolved; confirmation never
+   supplies architectural approval.
 
 ## Write the smallest useful record
 

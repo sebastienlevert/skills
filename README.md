@@ -12,6 +12,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [init-toolkit](skills/init-toolkit/SKILL.md) | Initialize a workspace with skill routing. |
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
 | [glossary](skills/glossary/SKILL.md) | Create, consult, maintain, or reverse-engineer connected project vocabulary in root GLOSSARY.md. |
+| [clarify](skills/clarify/SKILL.md) | Interview for missing ADR, epic, or issue context and confirm an artifact-ready brief. |
 | [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Post and maintain the full implementation plan in a comment on the original issue. |
 | [new-epic](skills/new-epic/SKILL.md) | Break an outcome into a scoped epic. |
@@ -21,12 +22,12 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [test-plan](skills/test-plan/SKILL.md) | Plan focused, risk-based verification. |
 | [implement](skills/implement/SKILL.md) | Verify a full-plan comment on the work issue first, then deliver validated code and a draft PR. |
 | [prototype](skills/prototype/SKILL.md) | Test one product assumption with a clearly labeled interactive slice. |
-| [factory](skills/factory/SKILL.md) | Deliver an ordered issue list sequentially; `--ship` uses Ship and `--merge` implies Ship through merge. |
+| [factory](skills/factory/SKILL.md) | Coordinate sequential feature executors for ordered lists or bounded `--auto`; use Flight Deck sessions when available, regular subagents otherwise. |
 | [pr](skills/pr/SKILL.md) | Assess readiness or publish with Conventional Commit subjects/titles and real closing issues. |
 | [review](skills/review/SKILL.md) | Review code, contracts, and follow-up fixes. |
 | [prove](skills/prove/SKILL.md) | Demonstrate acceptance with real experience evidence and PR-hosted proof. |
 | [skill-eval](skills/skill-eval/SKILL.md) | Compare an explicitly selected workflow with a baseline using outcomes and effort. |
-| [triage](skills/triage/SKILL.md) | Prioritize work and assess review feedback. |
+| [triage](skills/triage/SKILL.md) | Rank/publish a backlog, recommend next X eligible issues, and assess review feedback. |
 | [post](skills/post/SKILL.md) | Publish reviewed findings at their PR diff lines. |
 | [address](skills/address/SKILL.md) | Fix feedback and conflicts, then reply with evidence. |
 | [resolve](skills/resolve/SKILL.md) | Merge target advances into the PR branch, reconcile conflicts, and reply with evidence. |
@@ -45,6 +46,14 @@ All current skills consult shared vocabulary for repository-backed work and
 reuse it in questions, artifacts and handoffs. Missing terms do not grant writes:
 authorized updates stay in the task's existing plan/worktree/PR.
 Workloom's own [GLOSSARY.md](GLOSSARY.md) demonstrates the connected format.
+
+`/clarify adr <decision>`, `/clarify epic <outcome>`, or
+`/clarify issue <problem>` asks small, dependency-aware question rounds, challenges
+vague answers, and confirms a brief before drafting. It researches facts rather
+than asking you to look them up. Material gaps must be answered or explicitly
+deferred for exploratory work; it does not invent missing context.
+ADR, epic, and issue authoring reuse this interview only when needed.
+Standalone `/clarify` stops at the brief and publishes nothing.
 
 `/implement` always invokes `/plan-issue` before code changes. The original work
 issue owns the outcome; one owned comment holds its complete current plan.
@@ -72,6 +81,39 @@ fixes; stop earlier when complete and preserve consumed counts across Ship/resum
 Each item reaches its selected endpoint before the next starts. A blocker,
 pending Ship child or queued merge pauses the batch, preserving its cursor and
 receipts for resume; queue admission is not a completed merge.
+
+Factory stays the orchestrator; **one fresh executor per issue** runs the whole
+implementation, verification and review/Ship lifecycle through the selected
+endpoint. It uses Flight Deck sub sessions when that plugin and its native tools
+are available, otherwise regular host subagents. Parent and executor exchange
+scoped progress, context requests, replies and terminal evidence. Their IDs and
+budgets survive resume; uncertain launch/cleanup or an unusable advertised
+Flight Deck route never triggers a silent fallback or duplicate worker.
+The parent alone verifies completion and advances the batch. Without supported
+parent continuation, the batch pauses for resume rather than promising unattended
+progress. Child sessions are not automatically closed.
+
+`/triage owner/repo --next 5` answers "what should I work on next?" without writes,
+using current priorities and readiness and explaining blocked higher priorities.
+`/triage owner/repo --publish` saves one reprioritization to the configured
+GitHub Project, otherwise the same maintained backlog-triage issue. The fallback
+does not reorder GitHub's default repository issue list. Periodic/weekly use
+updates that source; it does not automatically start a schedule.
+
+Use `--project <project-or-view-url>` for an explicit Project, for example
+`https://github.com/users/sebastienlevert/projects/4/views/1`. A vanilla Project
+works for recommendations; `--publish --setup` can idempotently add missing
+Priority and Triage rank fields. Publishing may enroll missing scoped issues,
+but preserves unrelated items, labels, statuses and views. Missing Project
+access blocks that source instead of silently replacing it.
+
+`/factory owner/repo --auto --limit 3` uses Ship through merge and then fetches
+the **current** triaged next issue, strictly one at a time. The default limit is
+five issue admissions, distinct from the per-issue correction budget. It freezes
+the repository/selection scope and source, not tomorrow's issue list, and never
+publishes triage or sets up a Project. A queued/pending/blocked current issue
+pauses the run; only actual merge, completion evidence and verified child cleanup
+allow reselection. Manual lists and default draft behavior remain unchanged.
 
 `/ship --merge` is scoped conditional consent to ready and merge when current
 review, required tests and verified delivery proof pass: no second `--ready`,

@@ -61,16 +61,32 @@ Plan/dry-run requests only describe the resolved plan; create no PR or schedule.
 ### Factory caller contract
 
 An explicit [Factory](../factory/SKILL.md) `--ship` request selects this lifecycle;
-Factory `--merge` or legacy `--mode merge` supplies the original user's conditional
+Factory `--merge`, `--auto` or legacy `--mode merge` supplies the original user's conditional
 `--merge` consent for each exact authorized issue's PR. This is caller-propagated
 authority, not permission inferred from issue text, flags in a proposed change,
 or loading either skill. Direct Ship invocations keep their existing behavior.
 
 Accept one exact PR plus a verified parent batch ID/state path, session,
-canonical issue, frozen-list cursor, endpoint/options, original request/actor
+canonical issue, frozen-list cursor or automatic admission ordinal and immutable
+triage selection receipt/fingerprint, endpoint/options, original request/actor
 and remaining correction budget. Record that binding in the child run and recover
 the same matching child on resume. Do not select issues, create a second child,
 reset repair counts or exceed the caller's remaining budget.
+For automatic callers, verify the frozen scope/source and exact admitted issue
+binding; Ship cannot select, publish triage, consume a new admission or fetch the
+next issue. A later ranking change does not preempt this admitted child.
+
+For a delegated Factory item, **parent session and execution session are
+distinct**. Run Ship and its components in the same feature executor, not the
+orchestrator or a newly launched worker. Carry the original parent identity,
+exact executor agent/session ID and generation, bound start/authority reference,
+and separate Ship run ID under the
+[executor contract](../factory/references/executor-contract.md).
+The parent's batch/cursor record is read-only here. Before mutations verify its
+current item, executor generation, authority and remaining budget; stopped,
+revoked or superseded bindings block new writes. A path or child report alone
+cannot establish that binding. Legacy same-session callers keep their verified
+binding; do not invent a cross-session executor to migrate them.
 
 Factory maps draft to `--approval off`, ready to `--ready --approval off`, and
 merge to `--merge`. An intentional draft endpoint is valid after current target,
@@ -85,7 +101,8 @@ for this item or creating idle timers. For merge mode, return verified merge or
 the real pending/blocked state without another consent question. Before a terminal
 return, stop only this child's owned jobs and reconcile owned queue intent under
 the existing rules; report uncertain cleanup instead of authorizing advancement.
-Return the parent binding and consumed correction count with the receipt.
+Return the parent and executor bindings, consumed correction count, evidence and
+owned cleanup receipts to the executor, which reports them to the orchestrator.
 Only the Factory owner in the original session may advance its cursor; component
 ticks never implement the next issue. When host continuation is unavailable,
 leave the parent paused for explicit resume. This contract grants no extra

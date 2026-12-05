@@ -42,6 +42,13 @@ independently verifiable slices of that outcome.
 5. Keep user scenarios separate from implementation choices. Record dependencies
    and open decisions honestly; a POC or design proposal is not production proof.
 
+Before composing, invoke [clarify](../clarify/SKILL.md) when material outcome,
+scope or completion decisions are missing. Pass the original request and current
+evidence; reuse its confirmed brief without restarting the interview. Skip
+clarification when context is already sufficient. Explicitly deferred choices
+stay in the proposal; brief confirmation does not authorize child creation.
+An incomplete brief blocks complete artifact drafting.
+
 ## 2. Propose the planning shape
 
 Use the repository template or a small structure:

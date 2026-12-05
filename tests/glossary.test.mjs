@@ -76,7 +76,7 @@ test('the root glossary has unique connected concepts, resolvable relationships 
 
 test('existing owners and workspace routing share glossary terms without inheriting write authority', () => {
   const owners = [
-    'address', 'approve', 'factory', 'implement', 'init-toolkit', 'investigate',
+    'address', 'approve', 'clarify', 'factory', 'implement', 'init-toolkit', 'investigate',
     'merge', 'new-adr', 'new-epic', 'new-issue', 'new-spec', 'paper', 'plan-issue',
     'post', 'pr', 'prototype', 'prove', 'research-brief', 'resolve', 'review',
     'setup-repo', 'ship', 'skill-eval', 'test-plan', 'triage', 'watch',

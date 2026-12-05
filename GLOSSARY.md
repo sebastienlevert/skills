@@ -6,7 +6,9 @@ permission to perform an action. Native state names and user authority stay inta
 
 Coverage: workflow contracts and representative skill-discovery code at
 `b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0`, with comment-based planning updated at
-`86fa93b33859f31b9d1a8202cc9e1a327b7186cd`. This is not an inventory of every
+`86fa93b33859f31b9d1a8202cc9e1a327b7186cd`; automatic Factory, clarification and
+executor contracts are updated through `34b537e87e2b77c45d83e0c21c6fdc46075865ef`.
+This is not an inventory of every
 identifier or a reconstruction of hidden business intent. The new glossary
 owner is Proposed; pending feature changes are not presented as current contracts.
 
@@ -189,11 +191,32 @@ owner is Proposed; pending feature changes are not presented as current contract
 **Evidence:** [Prove](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/prove/SKILL.md), [prototype limits](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/prototype/SKILL.md).
 
 ### Factory batch
-**Definition:** A finite ordered list of canonical issues delivered sequentially to the user-selected endpoint, with one current item and retained limits/recovery state.
-**Relationships:** Is a [workflow](#workflow) processing [source issues](#source-issue), creating [draft PRs](#draft-pr) and optionally using a [Ship run](#ship-run).
+**Definition:** A finite sequential delivery run over an ordered issue list or a bounded automatic selection scope, with one current item and retained admission/correction limits.
+**Relationships:** Is a [workflow](#workflow) processing [source issues](#source-issue) through a [feature executor](#feature-executor), creating [draft PRs](#draft-pr) and optionally using a [Ship run](#ship-run).
 **Distinctions:** A pending child or queued merge cannot advance the cursor.
 **Status:** Documented.
-**Evidence:** [Factory](https://github.com/sebastienlevert/workloom/blob/b892dac2f2a5cb54a4305b2b14bc1eb7e04719c0/skills/factory/SKILL.md).
+**Evidence:** [Current Factory](https://github.com/sebastienlevert/workloom/blob/34b537e87e2b77c45d83e0c21c6fdc46075865ef/skills/factory/SKILL.md).
+
+### Feature executor
+**Definition:** The single child agent or session owning one admitted feature through implementation, verification and its selected delivery endpoint.
+**Relationships:** Executes one item of a [Factory batch](#factory-batch), preserves its [plan comment](#plan-comment), and runs the same feature's [Ship run](#ship-run) when selected.
+**Distinctions:** The orchestrator alone selects work and advances the parent cursor; an idle worker or terminal claim is not verified completion.
+**Status:** Documented.
+**Evidence:** [Executor contract](https://github.com/sebastienlevert/workloom/blob/34b537e87e2b77c45d83e0c21c6fdc46075865ef/skills/factory/references/executor-contract.md).
+
+### Automatic admission
+**Definition:** The parent's recorded selection of one current eligible issue within a frozen repository/source scope and finite admission limit.
+**Relationships:** Adds one [source issue](#source-issue) to a [Factory batch](#factory-batch), binding its [feature executor](#feature-executor) to an immutable triage receipt.
+**Distinctions:** A recommendation is not an admission; reprioritization cannot replace an active admitted issue; only verified completion and cleanup permit reselection.
+**Status:** Documented.
+**Evidence:** [Automatic delivery](https://github.com/sebastienlevert/workloom/blob/34b537e87e2b77c45d83e0c21c6fdc46075865ef/skills/factory/SKILL.md), [selection receipt](https://github.com/sebastienlevert/workloom/blob/34b537e87e2b77c45d83e0c21c6fdc46075865ef/skills/triage/SKILL.md).
+
+### Confirmed brief
+**Definition:** The user's confirmed context, decisions, scope, observable success and explicit deferrals for an ADR, epic or issue.
+**Relationships:** Informs an [ADR](#adr), [epic](#epic) or [issue](#issue) within its existing [authority](#authority).
+**Distinctions:** Confirmation does not resolve an incomplete material gap, accept architecture, authorize publication or permit child creation.
+**Status:** Documented.
+**Evidence:** [Clarify handoff](https://github.com/sebastienlevert/workloom/blob/34b537e87e2b77c45d83e0c21c6fdc46075865ef/skills/clarify/SKILL.md).
 
 ### Ship run
 **Definition:** One exact-PR lifecycle with bound authority, current evidence, owner sequencing and one native checkpoint while useful pending work remains.
