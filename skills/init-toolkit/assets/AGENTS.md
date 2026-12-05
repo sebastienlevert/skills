@@ -33,6 +33,13 @@ Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
 
+`new-issue` automatically invokes `triage` creation mode for each new record:
+prepare an impact-based assessment against the scoped board/backlog, then apply
+only the new issue's verified project-native priority/membership or priority
+labels. Missing priority mapping stays explicitly pending. Drafts/duplicates remain
+read-only; advisory backlog/review triage does not gain write authority.
+`new-epic` routes approved parent/child creation through that same owner.
+
 `implement` always invokes `plan-issue` and requires its verified new full-plan
 issue before code changes, including when a source issue/PR already exists.
 Plan-issue owns the full body and updates, reusing new-issue for creation.
