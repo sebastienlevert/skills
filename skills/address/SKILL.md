@@ -198,6 +198,14 @@ close an issue, or change reviewer assignments as part of this workflow.
   leave truthful pending states rather than a false clean result.
 - Ordinary comments/review bodies are never misreported as resolved threads.
 
+## Shared writing style
+
+Use the [Workloom writing guide](../../WRITING.md) for generated prose.
+Select the profile for each output, not the skill: technical for instructions
+and technical records; conversational for replies, papers and research.
+Reuse the guide when unchanged. Preserve facts, identifiers, source text,
+requirement force, uncertainty and authority; follow project language and formats.
+
 ## Shared project vocabulary
 
 For repo-backed work, resolve the authorized project, then invoke
