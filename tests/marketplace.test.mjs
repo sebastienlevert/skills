@@ -37,6 +37,7 @@ test('all native catalogs resolve the same toolkit and discover bundled skills',
   const result = validateMarketplace(root);
   assert(result.skills.includes('implement'));
   assert(result.skills.includes('new-issue'));
+  assert(result.skills.includes('clarify'));
   assert(result.skills.includes('plan-issue'));
   assert(result.skills.includes('prove'));
   assert(result.skills.includes('resolve'));
@@ -46,6 +47,47 @@ test('all native catalogs resolve the same toolkit and discover bundled skills',
   assert(result.skills.includes('post'));
   assert(!result.skills.includes('address-pr-feedback'));
   assert(!result.skills.includes('post-pr-comments'));
+});
+
+test('clarify researches facts and gates dependent questions on actual user answers', () => {
+  const text = readFileSync(join(root, 'skills', 'clarify', 'SKILL.md'), 'utf8');
+  assert.match(text, /Research discoverable facts yourself/);
+  assert.match(text, /Do not ask for context already supplied or confirmed/);
+  assert.match(text, /Ask a dependent question only after its prerequisites are settled/);
+  assert.match(text, /native question tool when available/);
+  assert.match(text, /Wait for the user's answers before the next round/);
+  assert.match(text, /silence, an empty field, or a skipped question is not assent/);
+  assert.match(text, /Surface contradictory answers[\s\S]*rather than\s+silently choosing/);
+  assert.match(text, /declines a material question,[\s\S]*\*\*incomplete brief\*\*/);
+});
+
+test('clarify requires artifact-specific readiness and confirmation without expanding authority', () => {
+  const text = readFileSync(join(root, 'skills', 'clarify', 'SKILL.md'), 'utf8');
+  assert.match(text, /\| \*\*ADR\*\* \|[^\n]*alternatives[^\n]*consequences[^\n]*approval evidence/);
+  assert.match(text, /\| \*\*Epic\*\* \|[^\n]*initial release[^\n]*completion criteria[^\n]*children/);
+  assert.match(text, /\| \*\*Issue\*\* \|[^\n]*actual versus expected[^\n]*acceptance[^\n]*verification/);
+  assert.match(text, /Before a complete artifact is drafted, every material gap must be answered/);
+  assert.match(text, /deferral prevents the requested outcome[\s\S]*brief remains incomplete/);
+  assert.match(text, /Missing reproduction remains \*\*reported\/unverified\*\*/);
+  assert.match(text, /confirm or correct this brief before drafting the artifact/);
+  assert.match(text, /Confirmation of an incomplete brief does not satisfy readiness/);
+  assert.match(text, /confirming this brief\s+does not make it Accepted/);
+  assert.match(text, /standalone `\/clarify`, return the brief and stop/);
+  assert.match(text, /clarification does not widen them/);
+  assert.match(text, /Never recursively invoke the caller/);
+});
+
+test('artifact owners share clarify only for material gaps and reuse its confirmed brief', () => {
+  for (const name of ['new-adr', 'new-epic', 'new-issue']) {
+    const text = readFileSync(join(root, 'skills', name, 'SKILL.md'), 'utf8');
+    assert.ok(text.includes('[clarify](../clarify/SKILL.md)'), name);
+    assert.match(text, /reuse its confirmed brief without restarting\s+the interview/i, name);
+    assert.match(text, /Skip\s+clarification when context is already sufficient/, name);
+    assert.match(text, /An incomplete brief blocks complete artifact drafting/, name);
+  }
+  const workspace = readFileSync(join(root, 'skills', 'init-toolkit', 'assets', 'AGENTS.md'), 'utf8');
+  assert.match(workspace, /\| Clarify missing context[^\n]*\| `clarify` \|/);
+  assert.match(workspace, /Standalone clarification does not authorize artifact publication/);
 });
 
 test('ship and its independent PR owners are discoverable with complete local contracts', () => {

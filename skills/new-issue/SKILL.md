@@ -52,6 +52,14 @@ the issue. Reproduce a bug only when the necessary execution is authorized.
 
 ## 2. Compose a proportionate issue
 
+Before composing, invoke [clarify](../clarify/SKILL.md) when material problem,
+scope or acceptance context is missing. Pass the original request and researched
+evidence; reuse its confirmed brief without restarting the interview. Skip
+clarification when context is already sufficient. Preserve explicitly deferred
+decisions and reported/unverified reproduction; confirmation adds no publication
+or implementation authority.
+An incomplete brief blocks complete artifact drafting.
+
 Follow the repository's form. Otherwise use this structure, omitting irrelevant
 sections rather than padding a small task:
 
