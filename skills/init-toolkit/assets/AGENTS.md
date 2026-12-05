@@ -11,12 +11,15 @@ instead of duplicating its procedures in this file.
 |---|---|
 | Clone, check out, reuse, or explicitly migrate a repository | `setup-repo` |
 | Investigate a failure or establish a root cause | `investigate` |
+| Clarify missing context or stress-test an ADR, epic, or issue before drafting | `clarify` |
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
 | Post or update the complete plan comment on the original issue | `plan-issue` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
 | Implement a scoped change through a draft PR | `implement` |
 | Explicitly test one product assumption with an interactive experiment | `prototype` |
 | Deliver one issue or a finite ordered list sequentially | `factory`; `--ship` for Ship, `--merge` implies Ship through merge |
+| Rank a backlog, recommend next X issues, or publish weekly priorities | `triage`; recommendations are read-only, `--publish` saves order, optional `--setup` prepares a vanilla Project |
+| Fetch triaged issues one at a time through merge | `factory --auto`; default five admissions, `--limit N` overrides; reselect only after verified merge/cleanup |
 | Ship a finished change, watch pending work, then hand off | `ship` |
 | Publish, watch, approve, or risk-gate merge one PR independently | `pr`, `watch`, `approve`, `merge` |
 | Plan focused verification | `test-plan` |
@@ -32,6 +35,11 @@ instead of duplicating its procedures in this file.
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
+
+`new-adr`, `new-epic` and `new-issue` reuse `clarify` for material context gaps
+before drafting, then continue from its confirmed brief. Complete requests skip
+the interview. Standalone clarification does not authorize artifact publication
+or implementation; deferred decisions remain explicit.
 
 `implement` resolves the original work issue, then invokes `plan-issue` for a
 verified full-plan comment before code changes. Plan-issue never creates an
@@ -78,10 +86,14 @@ is one-shot and never owns a watcher.
   enforce trusted policy and all native merge rules. Plain ship asks at handoff;
   `--merge` performs eligible closure or reports a real blocker, not another
   permission question. `--keep-watching` explicitly retains idle monitoring. A handoff
-  choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`
+  choice cannot waive repository gates. Factory's explicit `--ship`, `--merge`, `--auto`
   or legacy merge mode supplies scoped caller authority for one current issue's
   PR at a time; it does not start later issues while a child is pending/queued.
   Other skills don't silently start its watcher.
+- `triage` uses the configured GitHub Project or a maintained triage issue when
+  none is configured. Denied/ambiguous Project access is a blocker, not silent
+  fallback. Weekly publication is one authorized update, not a weekly timer.
+  Factory's automatic selection never publishes, enrolls items or sets up fields.
 
 Keep local overrides and machine-specific repository registry data outside this
 managed block. Refresh the block through `init-toolkit`, not by copying skill

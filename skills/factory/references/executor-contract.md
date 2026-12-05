@@ -39,6 +39,11 @@ If a start arrives before its receipt is recorded, return **waiting**. Continue
 only after the parent reconciles that receipt and supplies the current binding;
 do not resend the original start or repeat already-executed work.
 
+For automatic mode, also retain and verify the parent's current admission ordinal,
+immutable triage receipt/fingerprint and frozen scope/source. A ranking change
+does not replace this admitted issue or grant another admission; only the parent
+selects subsequent work after the verified endpoint and cleanup.
+
 ## Execute in this session
 
 1. Use the prepared task worktree, not the inherited parent working directory.

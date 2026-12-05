@@ -61,16 +61,20 @@ Plan/dry-run requests only describe the resolved plan; create no PR or schedule.
 ### Factory caller contract
 
 An explicit [Factory](../factory/SKILL.md) `--ship` request selects this lifecycle;
-Factory `--merge` or legacy `--mode merge` supplies the original user's conditional
+Factory `--merge`, `--auto` or legacy `--mode merge` supplies the original user's conditional
 `--merge` consent for each exact authorized issue's PR. This is caller-propagated
 authority, not permission inferred from issue text, flags in a proposed change,
 or loading either skill. Direct Ship invocations keep their existing behavior.
 
 Accept one exact PR plus a verified parent batch ID/state path, session,
-canonical issue, frozen-list cursor, endpoint/options, original request/actor
+canonical issue, frozen-list cursor or automatic admission ordinal and immutable
+triage selection receipt/fingerprint, endpoint/options, original request/actor
 and remaining correction budget. Record that binding in the child run and recover
 the same matching child on resume. Do not select issues, create a second child,
 reset repair counts or exceed the caller's remaining budget.
+For automatic callers, verify the frozen scope/source and exact admitted issue
+binding; Ship cannot select, publish triage, consume a new admission or fetch the
+next issue. A later ranking change does not preempt this admitted child.
 
 For a delegated Factory item, **parent session and execution session are
 distinct**. Run Ship and its components in the same feature executor, not the

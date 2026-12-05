@@ -106,7 +106,6 @@ work issue and recover its exact owned plan comment on follow-up/resume, not a
 new issue or duplicate comment. Keep the same task worktree/branch/PR. The issue
 owns the outcome; its verified comment owns planning, not permission to reopen
 closed work, change original scope or create another PR.
-
 ### Factory executor entry
 
 An actual Factory start authorizes its bound single-item delegation. In that
