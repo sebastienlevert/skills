@@ -149,3 +149,12 @@ Return **approved**, **already approved**, **pending** or **blocked**, exact
 reviewed head/policy source, verified review URL when present, requirement gaps
 and any remaining independent approvals. No code changes, readying, reviewer
 assignments, rule edits, merges or fabricated percent-confidence scores.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

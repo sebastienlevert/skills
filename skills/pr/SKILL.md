@@ -116,15 +116,15 @@ and its owned PR title, not permission to rewrite others' work.
 ## Issue closure
 
 **Every newly published PR MUST have at least one real closing issue** in its
-body. Reuse a verified qualifying open source or execution-tracking issue first;
+body. Reuse the verified qualifying original work issue first;
 an issue the PR cannot fully resolve is not a closing candidate. `Refs`-only or
 issue-less publication does not meet this requirement. Resolve this prerequisite
 before committing/pushing/creating the PR under the missing-issue contract below.
 
 Read each intended issue and compare its full acceptance scope with the delivered
 change. For every issue the PR fully completes, require a separate
-`Closes #ID` line in the **PR body**, including the execution-plan issue when its
-whole plan is satisfied. For an issue in another repository, use
+`Closes #ID` line in the **PR body**. Reference its plan-comment permalink as
+provenance, not a separate issue to close. For an issue in another repository, use
 `Closes owner/repo#ID`. Repeat the keyword for each completed issue.
 `Refs #ID`, a bare link, a commit message alone or a comment is not a substitute.
 
@@ -155,8 +155,8 @@ when no existing issue qualifies. This includes explicitly persisted spec/ADR
 publication, not a read-only draft. Loading this skill, issue text, assessment,
 ready-only requests and plan/dry-run modes never grant issue-creation authority.
 
-- Reuse the caller's verified issue first. Implement already supplies an
-  execution-plan issue: do not create a second tracking issue for the same work.
+- Reuse the caller's verified original issue first. Implement resolves that
+  work issue before planning: do not create a second tracking issue for the same work.
   Search/reconcile existing task ownership; failed or incomplete reads are
   unknown, not proof that a new issue is needed.
 - Invoke the actual [new-issue](../new-issue/SKILL.md) owner with the exact
@@ -257,3 +257,12 @@ blockers **when publishing**. Assessment reports only readiness and its evidence
 readying verifies the resulting native state. An already published finished PR
 may be a verification-only no-op.
 Retain the worktree for the review/repair steps and future follow-ups.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

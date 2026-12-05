@@ -42,6 +42,13 @@ independently verifiable slices of that outcome.
 5. Keep user scenarios separate from implementation choices. Record dependencies
    and open decisions honestly; a POC or design proposal is not production proof.
 
+Before composing, invoke [clarify](../clarify/SKILL.md) when material outcome,
+scope or completion decisions are missing. Pass the original request and current
+evidence; reuse its confirmed brief without restarting the interview. Skip
+clarification when context is already sufficient. Explicitly deferred choices
+stay in the proposal; brief confirmation does not authorize child creation.
+An incomplete brief blocks complete artifact drafting.
+
 ## 2. Propose the planning shape
 
 Use the repository template or a small structure:
@@ -117,3 +124,12 @@ existing work as a side effect.
 - Existing children with another parent are not silently reparented.
 - Markdown fallback is reported as Markdown, not native hierarchy.
 - Partial creation can resume without duplicating already-created records.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

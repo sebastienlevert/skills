@@ -58,6 +58,14 @@ the issue. Reproduce a bug only when the necessary execution is authorized.
 
 ## 2. Compose a proportionate issue
 
+Before composing, invoke [clarify](../clarify/SKILL.md) when material problem,
+scope or acceptance context is missing. Pass the original request and researched
+evidence; reuse its confirmed brief without restarting the interview. Skip
+clarification when context is already sufficient. Preserve explicitly deferred
+decisions and reported/unverified reproduction; confirmation adds no publication
+or implementation authority.
+An incomplete brief blocks complete artifact drafting.
+
 Automatically invoke [triage](../triage/SKILL.md) in **creation mode, prepare
 phase**, after research and before publication. Pass the complete request,
 proposed outcome/evidence, exact repository, authorized board context, explicit
@@ -152,3 +160,12 @@ Material unresolved choices, dependencies, and canonical issue/spec links.
 - An uncertain create response is reconciled, never blindly retried.
 - Every new issue receives creation triage; drafts and duplicates cause no priority writes.
 - Applied priority uses verified project-native values; missing setup stays explicitly pending.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

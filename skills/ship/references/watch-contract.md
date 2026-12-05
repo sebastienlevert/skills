@@ -19,7 +19,7 @@ Record these fields and persist after every meaningful transition:
 | Identity | Run ID, session binding, GitHub hostname, owner/repo, PR number/URL, authenticated login. |
 | Owners | Actual registered owner skill names, including resolve/prove, plugin version and absolute watch-contract path from the loaded skill. |
 | Target | Head repository/branch, actual base branch, verified task worktree and push remote. |
-| Factory caller, only when explicitly bound | Parent batch ID/state path, original session/request/actor, canonical source issue and frozen-list cursor, selected endpoint/Ship arguments, remaining and consumed correction cycles, and parent-owned terminal handoff/continuation. No second scheduler or authority inferred from issue content. |
+| Factory caller, only when explicitly bound | Parent batch ID/state reference, original orchestrator session/request/actor, canonical source issue and frozen-list cursor or automatic admission ordinal/immutable triage receipt fingerprint, frozen selection scope/source for automatic mode, distinct execution session/agent ID and generation with verified start binding when delegated, separate Ship run ID, selected endpoint/Ship arguments, remaining and consumed correction cycles, and parent-owned terminal handoff/continuation. Parent records are read-only to the executor. No second scheduler, guessed native ancestry or authority inferred from issue content. |
 | Authority | Exact allowed effects, target-into-feature merge and integration-comment scope, publication mode `COMMENT`, proof verification/capture and PR-comment/media scope, approval on/off, PR merge off by default/explicit on, ready authority from `--ready` or conditional `--merge`, original user-request reference and verified actor/access. Bind conditional consent to current head/base, trusted policy blobs, risk/recovery and positive review/test/proof receipts; it is not a new human reply or GitHub approval. |
 | Lifetime | Start/expiry timestamps, starting/active/handoff/stopped/blocked/expired/closed/merged run status, stop reason; separate step states/blockers. |
 | Handoff | Mode `until-handoff` (default) or explicitly authorized `keep-watching`; exact head/base, ready or human-blocked reason, pending work, cleanup receipts, decision-ask status and chosen effects. |
@@ -48,6 +48,16 @@ parent is not stopped or completed. A parent paused waiting for this same
 child may allow its scoped work to finish, never another issue. A mismatched
 or revoked binding blocks writes; use only the authorized stop/queue-cleanup
 path rather than reconstructing authority.
+For delegated Factory work, also match the recorded executor identity/generation
+and start binding. This watch's session is the executor, not the original
+orchestrator; component checkpoints stay in this same execution session.
+An unreadable parent binding or superseded executor blocks new writes, not a
+reason to launch a replacement. Return results through the executor without
+editing the parent cursor. Legacy same-session bindings remain same-session.
+For an automatic caller, also match the admission ordinal and immutable selection
+receipt fingerprint to the parent's current issue. Changed live backlog ranking
+does not revoke this already admitted binding; changed issue/parent authority
+does. Never select another issue, publish triage or reset the admission counter.
 At its selected draft/ready endpoint, return an inactive caller handoff rather
 than a standalone scope-expansion question. An intentional draft endpoint needs
 no ready transition. Pending/blocked work is not completed; native queue

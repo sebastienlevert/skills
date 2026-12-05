@@ -206,3 +206,12 @@ reference. No live test merges or queue submissions to validate this skill.
   rules, pending checks and required independent approvals remain blocked.
 - Changed head/base/policy is re-gated; policy removal in the PR cannot authorize
   itself, and queue admission remains queued rather than merged.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.
