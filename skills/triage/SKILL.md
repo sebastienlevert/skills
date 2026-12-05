@@ -120,3 +120,12 @@ reviewer stopped mentioning them.
 - Scope, severity and disposition remain separate.
 - Advisory triage publishes nothing and changes no source or thread state.
 - Authorized fixes reuse the same task and verify the actual changed behavior.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

@@ -391,3 +391,12 @@ and report exactly what remains; never silently present it as validated delivery
 - Delivery is a verified draft PR, not local-only commits or a launch command.
 - Fully completed issues have verified PR-body closing clauses, not merely
   references; partial work stays open and stacked closure is not overstated.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

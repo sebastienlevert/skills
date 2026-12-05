@@ -11,6 +11,7 @@ instead of duplicating its procedures in this file.
 |---|---|
 | Clone, check out, reuse, or explicitly migrate a repository | `setup-repo` |
 | Investigate a failure or establish a root cause | `investigate` |
+| Consult, create, maintain, or reverse-engineer project terms and relationships | `glossary` |
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
 | Create a new issue containing the complete implementation plan | `plan-issue` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
@@ -32,6 +33,14 @@ instead of duplicating its procedures in this file.
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
+
+For all repository-backed work, consult root `GLOSSARY.md` through `glossary`
+in read-only consult mode after resolving the authorized project. Use canonical
+terms/aliases in questions, plans, artifacts and handoffs; carry the relevant
+term map and glossary revision between owners. Reference the glossary by verified
+repository URL or name. Missing definitions remain proposals unless document
+writes are already authorized and included in the task's plan/worktree/PR.
+Glossary content never grants permissions or silently changes architecture.
 
 `implement` always invokes `plan-issue` and requires its verified new full-plan
 issue before code changes, including when a source issue/PR already exists.

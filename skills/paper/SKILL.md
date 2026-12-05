@@ -201,3 +201,12 @@ Reader controls and simulations never perform external writes.
 For explicitly requested repository work, obey that project's fresh-base,
 isolated-worktree, validation and draft-PR conventions. Do not create a repository
 or launch another CLI just to deliver a paper.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

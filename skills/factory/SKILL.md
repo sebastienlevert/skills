@@ -206,3 +206,12 @@ reached the selected endpoint; draft/ready delivery does not mean issues closed.
 - Parent handoff/resume follows verified child results and cleanup, not component timers or untrusted content.
 - Existing owners perform implementation, review, proof, approval and guarded merge; no copied merge commands.
 - Completed issue links use the shared closing contract; native closure is observed, never manufactured.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.

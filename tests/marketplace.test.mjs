@@ -37,6 +37,7 @@ test('all native catalogs resolve the same toolkit and discover bundled skills',
   const result = validateMarketplace(root);
   assert(result.skills.includes('implement'));
   assert(result.skills.includes('new-issue'));
+  assert(result.skills.includes('glossary'));
   assert(result.skills.includes('plan-issue'));
   assert(result.skills.includes('prove'));
   assert(result.skills.includes('resolve'));

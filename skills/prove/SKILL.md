@@ -171,3 +171,12 @@ remain a precise blocker. Ship must not call stale/failed/blocked proof ready.
 - Input/check/media tampering, missing acceptance or wrong comment: checker
   returns stale/blocked without executing record commands or making GitHub writes.
 - Prototype capture/evaluation stays visibly labeled and never unlocks delivery.
+
+## Shared project vocabulary
+
+For repo-backed work, resolve the authorized project, then invoke
+[glossary](../glossary/SKILL.md) in **consult** mode. Use root `GLOSSARY.md`
+canonical terms and aliases; reference the glossary in artifacts and pass its
+term map/revision to other owners. Consultation is read-only. Missing or changed
+terms remain proposals unless document writes are already authorized within scope;
+include needed edits in the task's existing plan/worktree/PR.
