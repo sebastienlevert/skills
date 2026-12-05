@@ -11,6 +11,7 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 |---|---|
 | [init-toolkit](skills/init-toolkit/SKILL.md) | Initialize a workspace with skill routing. |
 | [setup-repo](skills/setup-repo/SKILL.md) | Set up a repository and sibling worktrees. |
+| [clarify](skills/clarify/SKILL.md) | Interview for missing ADR, epic, or issue context and confirm an artifact-ready brief. |
 | [new-issue](skills/new-issue/SKILL.md) | Research, draft, or create an issue. |
 | [plan-issue](skills/plan-issue/SKILL.md) | Create and maintain a new issue containing the full implementation plan. |
 | [new-epic](skills/new-epic/SKILL.md) | Break an outcome into a scoped epic. |
@@ -35,6 +36,14 @@ and writing with **GitHub Copilot CLI**, **Claude Code**, and **Codex**.
 | [ship](skills/ship/SKILL.md) | Coordinate publication, review, fixes, proof, and approval. |
 | [paper](skills/paper/SKILL.md) | Create interactive HTML papers with an integrated light review. |
 | [research-brief](skills/research-brief/SKILL.md) | Produce source-grounded research for a decision. |
+
+`/clarify adr <decision>`, `/clarify epic <outcome>`, or
+`/clarify issue <problem>` asks small, dependency-aware question rounds, challenges
+vague answers, and confirms a brief before drafting. It researches facts rather
+than asking you to look them up. Material gaps must be answered or explicitly
+deferred for exploratory work; it does not invent missing context.
+ADR, epic, and issue authoring reuse this interview only when needed.
+Standalone `/clarify` stops at the brief and publishes nothing.
 
 `/implement` always invokes `/plan-issue` before code changes. The new tracking
 issue contains the complete current plan even when a source issue/PR already

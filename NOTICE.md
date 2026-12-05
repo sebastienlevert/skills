@@ -1,5 +1,11 @@
 # Adaptation acknowledgments
 
+Clarify's dependency-aware interview rounds and separation of researched facts
+from user decisions were informed by Matt Pocock's
+[grilling skill](https://github.com/mattpocock/skills/blob/72188b29f453b07d5759c56e303e1542cb1cea92/skills/productivity/grilling/SKILL.md).
+Workloom's artifact readiness, question-tool guidance, confirmation and authoring
+handoff contracts are independently written; no upstream runtime is bundled.
+
 The evidence-backed completion, focused experience-state checks, risk-first
 slice, prototype boundaries and paired skill-evaluation ideas in this update
 were informed by [100x](https://github.com/DeadInternetStudios/100x-engineer-skill)

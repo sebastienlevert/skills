@@ -11,6 +11,7 @@ instead of duplicating its procedures in this file.
 |---|---|
 | Clone, check out, reuse, or explicitly migrate a repository | `setup-repo` |
 | Investigate a failure or establish a root cause | `investigate` |
+| Clarify missing context or stress-test an ADR, epic, or issue before drafting | `clarify` |
 | Draft or create an issue or epic | `new-issue`, `new-epic` |
 | Create a new issue containing the complete implementation plan | `plan-issue` |
 | Write a specification or architecture decision | `new-spec`, `new-adr` |
@@ -32,6 +33,11 @@ instead of duplicating its procedures in this file.
 Use only the stages the task needs; a question or small lookup isn't a full
 delivery pipeline. If a required skill isn't available, report the missing
 dependency instead of inventing its behavior.
+
+`new-adr`, `new-epic` and `new-issue` reuse `clarify` for material context gaps
+before drafting, then continue from its confirmed brief. Complete requests skip
+the interview. Standalone clarification does not authorize artifact publication
+or implementation; deferred decisions remain explicit.
 
 `implement` always invokes `plan-issue` and requires its verified new full-plan
 issue before code changes, including when a source issue/PR already exists.
