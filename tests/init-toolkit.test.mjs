@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { initializeToolkit } from '../skills/init-toolkit/scripts/init-toolkit.mjs';
 
 const template = readFileSync(new URL('../skills/init-toolkit/assets/AGENTS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const repoTemplate = readFileSync(new URL('../skills/init-toolkit/assets/AGENTS.repo.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const script = fileURLToPath(new URL('../skills/init-toolkit/scripts/init-toolkit.mjs', import.meta.url));
 
 function fixture(t) {
@@ -15,6 +16,139 @@ function fixture(t) {
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   return directory;
 }
+
+function git(directory, args) {
+  const env = { ...process.env };
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR']) delete env[name];
+  const result = spawnSync('git', ['-C', directory, '-c', `core.hooksPath=${join(directory, '.git', 'hooks')}`, ...args], {
+    env, encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+}
+
+function repository(t) {
+  const directory = fixture(t);
+  git(directory, ['init', '--quiet', '--template=']);
+  return directory;
+}
+
+test('repo initialization creates engineering guidance at the verified root and repeats unchanged', (t) => {
+  const directory = repository(t);
+  const path = join(directory, 'AGENTS.md');
+  assert.equal(initializeToolkit(directory, { repo: true }).created, true);
+  const actual = readFileSync(path, 'utf8');
+  assert.equal(actual, repoTemplate);
+  assert.match(actual, /plan-issue[\s\S]*focused[\s\S]*functional[\s\S]*Closes #ID/i);
+  assert.doesNotMatch(actual, /`paper`|`research-brief`|`video`|`pensieve`|`workiq`/);
+  assert.equal(initializeToolkit(directory, { repo: true }).changed, false);
+  assert.deepEqual(readdirSync(directory).sort(), ['.git', 'AGENTS.md']);
+});
+
+test('repo initialization appends while preserving exact existing bytes, BOM, newlines and older blocks', (t) => {
+  const directory = repository(t);
+  const path = join(directory, 'AGENTS.md');
+  for (const original of [
+    '# Owner instructions without a trailing newline',
+    '\uFEFF# Owner instructions\r\n\r\nKeep this policy.\r\n',
+    '# Mixed newlines\nKeep this line.\r\n',
+    '<!-- workloom:start -->\nOwner-managed workspace block.\n<!-- workloom:end -->\n',
+    '<!-- personal-toolkit:start -->\nLegacy rules.\n<!-- personal-toolkit:end -->\n',
+  ]) {
+    const bytes = Buffer.from(original);
+    writeFileSync(path, bytes);
+    assert.equal(initializeToolkit(directory, { repo: true }).changed, true);
+    const actual = readFileSync(path);
+    assert.deepEqual(actual.subarray(0, bytes.length), bytes);
+    assert.equal(actual.toString('utf8').split('<!-- workloom:repo:start -->').length, 2);
+    if (original.includes('\r\n')) {
+      assert(actual.toString('utf8').endsWith(repoTemplate.replace(/\n/g, '\r\n')));
+    }
+    assert.equal(initializeToolkit(directory, { repo: true }).changed, false);
+    assert.deepEqual(readFileSync(path), actual);
+  }
+});
+
+test('repo initialization never refreshes an existing repository block or owner edits', (t) => {
+  const directory = repository(t);
+  const path = join(directory, 'AGENTS.md');
+  const original = '\uFEFF# Owner prefix\r\n<!-- workloom:repo:start -->\r\nApproved older instructions.\r\n<!-- workloom:repo:end -->\r\n# Owner suffix\r\n';
+  writeFileSync(path, original);
+  assert.equal(initializeToolkit(directory, { repo: true, dryRun: true }).changed, false);
+  assert.equal(initializeToolkit(directory, { repo: true }).changed, false);
+  assert.equal(readFileSync(path, 'utf8'), original);
+});
+
+test('repo initialization rejects malformed repository markers without modifying the file', (t) => {
+  const directory = repository(t);
+  const path = join(directory, 'AGENTS.md');
+  for (const original of [
+    '<!-- workloom:repo:start -->\nMissing end.\n',
+    '<!-- workloom:repo:end -->\n<!-- workloom:repo:start -->\n',
+    '<!-- workloom:repo:start -->\n<!-- workloom:repo:start -->\n<!-- workloom:repo:end -->\n',
+    'Inline <!-- workloom:repo:start -->\n<!-- workloom:repo:end -->\n',
+  ]) {
+    writeFileSync(path, original);
+    assert.throws(() => initializeToolkit(directory, { repo: true }), /malformed or duplicate repository markers/);
+    assert.equal(readFileSync(path, 'utf8'), original);
+  }
+});
+
+test('repo initialization rejects non-Git, nested and bare targets before writing', (t) => {
+  const plain = fixture(t);
+  assert.throws(() => initializeToolkit(plain, { repo: true }), /Git checkout root/);
+  assert.deepEqual(readdirSync(plain), []);
+  const directory = repository(t);
+  const child = join(directory, 'child');
+  mkdirSync(child);
+  assert.throws(() => initializeToolkit(child, { repo: true }), /Git checkout root/);
+  assert.deepEqual(readdirSync(child), []);
+  const bare = fixture(t);
+  git(bare, ['init', '--bare', '--quiet', '--template=']);
+  assert.throws(() => initializeToolkit(bare, { repo: true }), /Git checkout root/);
+  assert(!readdirSync(bare).includes('AGENTS.md'));
+});
+
+test('repo initialization accepts a linked task-worktree root with a git file', (t) => {
+  const parent = fixture(t);
+  const main = join(parent, 'main');
+  const task = join(parent, 'task');
+  mkdirSync(main);
+  git(main, ['init', '--quiet', '--template=']);
+  git(main, ['-c', 'user.name=Workloom Test', '-c', 'user.email=workloom-test@example.test',
+    '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '--quiet', '-m', 'Fixture']);
+  git(main, ['worktree', 'add', '--quiet', '-b', 'task', task]);
+  assert.match(readFileSync(join(task, '.git'), 'utf8'), /^gitdir:/);
+  assert.equal(initializeToolkit(task, { repo: true }).created, true);
+  assert.equal(readFileSync(join(task, 'AGENTS.md'), 'utf8'), repoTemplate);
+  assert(!readdirSync(main).includes('AGENTS.md'));
+});
+
+test('repo CLI dry-run, apply, repeat and invalid options preserve the selected target', (t) => {
+  const directory = repository(t);
+  const path = join(directory, 'AGENTS.md');
+  const original = Buffer.from('# Keep all existing rules\r\n');
+  writeFileSync(path, original);
+  const run = (args) => spawnSync(process.execPath, [script, ...args], { cwd: directory, encoding: 'utf8' });
+  const preview = run(['--repo', directory, '--dry-run']);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /Would append/);
+  assert.deepEqual(readFileSync(path), original);
+  const apply = run([directory, '--repo']);
+  assert.equal(apply.status, 0, apply.stderr);
+  assert.match(apply.stdout, /Completed: append/);
+  const actual = readFileSync(path);
+  assert.deepEqual(actual.subarray(0, original.length), original);
+  assert.match(actual.toString('utf8'), /This repository uses Workloom/);
+  const repeat = run([directory, '--repo']);
+  assert.equal(repeat.status, 0, repeat.stderr);
+  assert.match(repeat.stdout, /leave unchanged/);
+  for (const args of [['--repo'], [directory, '--repo', '--repo'], [directory, '--unknown']]) {
+    const invalid = run(args);
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /Usage:/);
+    assert.deepEqual(readFileSync(path), actual);
+  }
+});
 
 test('creates the workspace entry point and repeats without changing it', (t) => {
   const directory = fixture(t);

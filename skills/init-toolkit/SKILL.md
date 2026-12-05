@@ -1,29 +1,50 @@
 ---
 name: init-toolkit
 description: >
-  Explicitly initialize or refresh a selected folder or drive as a Workloom
-  workspace. Install the bundled AGENTS.md routing template while preserving
-  existing instructions and local registry data. Use only when the user explicitly
-  invokes init-toolkit; never infer initialization from ordinary repository work.
+  Initialize a selected workspace, or use --repo to append opinionated
+  software-engineering guidance to a repository's AGENTS.md without replacing
+  existing content. Use only for an explicit initialization request, including
+  "this repo will be using Workloom", or an init-toolkit slash invocation.
+  Never infer initialization from ordinary coding, review or cloning.
 user-invocable: true
-disable-model-invocation: true
+disable-model-invocation: false
 ---
 
-# Initialize a Workloom workspace
+# Initialize Workloom
 
-Run only when the user explicitly invokes this skill. A request to clone, review,
-implement, or work in a folder isn't permission to initialize it. The invocation
-metadata disables model-triggered invocation in Copilot/Claude; the bundled
-`agents/openai.yaml` disables implicit invocation in Codex.
+Run only when the user explicitly requests Workloom initialization. "This repo
+will be using Workloom" or "initialize this repo with Workloom" selects repository
+mode; an ordinary mention of Workloom does not. Ordinary repository work never
+authorizes initialization. A request to clone, review, implement, or work in a
+folder isn't permission to initialize it.
 
-## Resolve the workspace
+Discovery metadata allows explicit natural-language requests in addition to the
+user-invocable slash command. Discovery is not write authority or permission to
+initialize during another workflow. Never change host trust/settings or infer
+consent from instructions, comments, installation or an issue.
 
-1. Require one explicit existing directory. A project folder, repositories parent,
-   or whole drive root is valid. Ask for the target if it wasn't supplied; never
-   default to the current directory, home directory, filesystem root, or Git root.
-2. Read applicable instructions and the target's existing `AGENTS.md`, if any.
-   Read the bundled [workspace template](assets/AGENTS.md) before applying it.
-3. Use the template as the toolkit entry point, not a copy of every skill's
+## Resolve mode and target
+
+```text
+/init-toolkit <workspace-directory>
+/init-toolkit --repo <repository-directory>
+/init-toolkit --repo <repository-directory> --dry-run
+```
+
+1. Select **repository** mode for explicit `--repo` or the explicit repository
+   opt-in above. Resolve the supplied directory to the verified Git checkout root.
+   For an explicit "this repo", the current authorized checkout may identify
+   that root; ask if the intended repository is ambiguous. Do not select an
+   unrelated checkout or infer opt-in from normal repository work.
+2. Otherwise retain **workspace** mode: require one explicit existing directory.
+   A project folder, repositories parent, or whole drive root is valid. Ask if
+   it wasn't supplied; never default to cwd, home, a drive root or Git root.
+   Repository mode rejects non-Git folders, subdirectories and bare containers;
+   linked task-worktree roots with a `.git` file are valid.
+3. Read applicable instructions and the target's existing `AGENTS.md`, if any.
+   Read the selected [repository template](assets/AGENTS.repo.md) or
+   [workspace template](assets/AGENTS.md) before applying it.
+4. Use the template as the toolkit entry point, not a copy of every skill's
    procedures. Keep repository-specific rules, local overrides and registry data
    outside its managed block. Never copy a user's registry into this repository.
 
@@ -36,11 +57,33 @@ For example, on Windows:
 ```powershell
 node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects' --dry-run
 node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects'
+node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects\repo' --repo --dry-run
+node '<skill-directory>\scripts\init-toolkit.mjs' 'E:\Projects\repo' --repo
 ```
 
-For an explicitly selected drive, the target can be `'E:\'`. Use native paths on
+For an explicitly selected workspace drive, the target can be `'E:\'`. Use native paths on
 other systems. The helper requires an absolute existing directory and changes
 only that directory's `AGENTS.md`, never child repositories or host settings.
+Even for an explicit "this repo" skill request, pass the resolved absolute root
+to the helper; the executable never uses an implicit current-directory target.
+
+### Repository mode: append only
+
+- Verify the actual non-bare Git checkout root before writes.
+- If no file exists, create the engineering-only repository template.
+- Otherwise append one `workloom:repo` block, preserving the complete existing
+  byte prefix, BOM, line endings, owner instructions and workspace/legacy blocks.
+- If one valid repository block exists, leave the entire file unchanged,
+  including owner edits or an older template. Do not refresh it automatically.
+- Malformed/inline/reversed/duplicate repository markers fail without changes.
+  Do not remove an existing block, append another copy or replace the file as
+  a fallback. A later refresh is a separately authorized edit.
+
+Existing rules remain authoritative; name any conflict rather than overwriting
+it. The appended block covers software engineering only, not general workspace
+research/productivity routing.
+
+### Workspace mode: existing behavior
 
 - If no file exists, create it from the template.
 - If an unmarked file exists, prepend the toolkit block and preserve the original.
@@ -54,18 +97,22 @@ only that directory's `AGENTS.md`, never child repositories or host settings.
 An explicit initialization request authorizes this scoped write; don't demand a
 second confirmation just because the target is a drive. Respect native approvals.
 Don't remove conflicting local instructions silently: explain the conflict and
-get authorization for any edits outside the managed block. Never use a whole-file
+get authorization for any edits outside the workspace-managed block. Never use a whole-file
 copy over an existing file as a fallback after the helper refuses it.
 
 ## Verify and hand off
 
-Read the resulting file. Verify exactly one toolkit block, correct skill names,
-and preserved non-toolkit content and registry data. Rerunning initialization
+Read the resulting file. In repository mode verify exactly one repository block
+and the complete original byte prefix unchanged, with no research/productivity
+routes added. In workspace mode verify the toolkit block and preserved outside
+content/registry data. Rerunning initialization
 should report unchanged.
 
 Report the exact file and whether it was created, updated, or unchanged. This
 doesn't install/update the plugin, clone or migrate repositories, authenticate,
-create a PR, or grant permission for subsequent workflows.
+stage/commit/push, create a PR, schedule work, or grant permission for subsequent
+workflows. Do not initialize the author's repository merely because asked to
+implement this feature.
 
 An `AGENTS.md` file supplies guidance only where the host loads it. Initializing a
 drive doesn't register global instructions or guarantee inheritance across every

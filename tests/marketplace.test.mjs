@@ -277,10 +277,12 @@ test('rejects missing skill entrypoints and undocumented bundled skills', (t) =>
   assert.throws(() => validateMarketplace(directory), /README must link/);
 });
 
-test('rejects workspace initialization that permits implicit invocation', (t) => {
+test('rejects initialization metadata that loses user discovery or the explicit-intent boundary', (t) => {
   for (const [path, from, to, expected] of [
-    ['skills/init-toolkit/SKILL.md', 'disable-model-invocation: true', 'disable-model-invocation: false', /disable implicit invocation/],
-    ['skills/init-toolkit/agents/openai.yaml', 'allow_implicit_invocation: false', 'allow_implicit_invocation: true', /disable Codex implicit invocation/],
+    ['skills/init-toolkit/SKILL.md', 'disable-model-invocation: false', 'disable-model-invocation: true', /natural-language discovery/],
+    ['skills/init-toolkit/SKILL.md', 'user-invocable: true', 'user-invocable: false', /retain user invocation/],
+    ['skills/init-toolkit/SKILL.md', 'Ordinary repository work never', 'Ordinary repository work always', /explicit initialization-intent boundary/],
+    ['skills/init-toolkit/agents/openai.yaml', 'allow_implicit_invocation: true', 'allow_implicit_invocation: false', /Codex natural-language discovery/],
   ]) {
     const directory = fixture(t);
     const file = join(directory, path);
